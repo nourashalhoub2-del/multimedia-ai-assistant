@@ -1,0 +1,7 @@
+# M3-01 — minimal backend foundation (see backend/README.md)
+fastapi>=0.115.0,<0.116.0
+uvicorn[standard]>=0.32.0,<0.33.0
+pydantic-settings>=2.6.0,<3.0.0
+pytest>=8.3.0,<9.0.0
+httpx>=0.27.0,<0.28.0
+livekit-api>=0.8.0,<1.0.0

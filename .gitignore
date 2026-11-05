@@ -18,8 +18,8 @@ dist/
 build/
 coverage/
 
-# Local media
-storage/
+# Local media (repo root only — not backend/app/services/storage/)
+/storage/
 *.mp4
 *.webm
 

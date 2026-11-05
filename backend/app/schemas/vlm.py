@@ -1,0 +1,77 @@
+"""VLM adapter input/output models (docs/vlm-adapter-design.md)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, Field, field_validator
+
+from app.core.datetime_utils import require_utc_aware
+from app.schemas.evidence import (
+    EvidenceRef,
+    FrameEvidence,
+    ObjectDetection,
+    OcrLine,
+    Uncertainty,
+    UuidV4,
+    _require_uuid_v4,
+)
+from app.schemas.questions import SupportedLanguage
+
+
+class EvidenceFrame(BaseModel):
+    """Adapter view of one retrieved frame (may include retrieval score)."""
+
+    frame_id: UuidV4
+    captured_at: datetime
+    ocr_lines: list[OcrLine] = Field(default_factory=list)
+    detections: list[ObjectDetection] = Field(default_factory=list)
+    relevance_score: float | None = Field(default=None, ge=0.0, le=1.0)
+
+    @field_validator("frame_id", mode="after")
+    @classmethod
+    def uuid_v4(cls, value: UUID) -> UUID:
+        return _require_uuid_v4(value)
+
+    @field_validator("captured_at", mode="after")
+    @classmethod
+    def utc_aware(cls, value: datetime) -> datetime:
+        return require_utc_aware(value)
+
+    @classmethod
+    def from_frame_evidence(
+        cls,
+        evidence: FrameEvidence,
+        *,
+        relevance_score: float | None = None,
+    ) -> EvidenceFrame:
+        return cls(
+            frame_id=evidence.frame_id,
+            captured_at=evidence.captured_at,
+            ocr_lines=list(evidence.ocr_lines),
+            detections=list(evidence.detections),
+            relevance_score=relevance_score,
+        )
+
+
+class QuestionContext(BaseModel):
+    session_id: UuidV4
+    question_text: str = Field(min_length=1)
+    language: SupportedLanguage
+    evidence_frames: list[EvidenceFrame] = Field(default_factory=list)
+    retrieval_notes: str | None = None
+
+    @field_validator("session_id", mode="after")
+    @classmethod
+    def uuid_v4(cls, value: UUID) -> UUID:
+        return _require_uuid_v4(value)
+
+
+class VlmAnswerDraft(BaseModel):
+    answer_text: str
+    language: SupportedLanguage
+    uncertainty: Uncertainty
+    evidence_refs: list[EvidenceRef]
+    provider_name: str = "mock"
+    used_fallback: bool = False
