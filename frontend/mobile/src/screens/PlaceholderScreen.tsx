@@ -1,6 +1,8 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { LocalizedText as Text } from '../localization/LocalizedText';
+import { useLocalization } from '../localization/LocalizationProvider';
 import { COLORS } from '../theme';
 
 type PlaceholderScreenProps = {
@@ -12,15 +14,16 @@ export function PlaceholderScreen({
   description,
   title,
 }: PlaceholderScreenProps) {
+  const { copy, direction } = useLocalization();
   return (
     <SafeAreaView edges={['top', 'right', 'left']} style={styles.safeArea}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         contentInsetAdjustmentBehavior="automatic"
       >
-        <View style={styles.content}>
+        <View style={[styles.content, { direction }]}>
           <Text accessibilityRole="header" style={styles.brand}>
-            ViewSense
+            {copy.common.appName}
           </Text>
           <View style={styles.card}>
             <Text accessibilityRole="header" style={styles.title}>

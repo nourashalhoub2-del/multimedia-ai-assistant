@@ -1,16 +1,20 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HistoryScreen } from '../screens/HistoryScreen';
 import { HomeScreen } from '../screens/HomeScreen';
+import { SettingsScreen } from '../screens/SettingsScreen';
 import { StreamScreen } from '../screens/StreamScreen';
+import { LocalizedText as Text } from '../localization/LocalizedText';
+import { useLocalization } from '../localization/LocalizationProvider';
 import { COLORS } from '../theme';
 
 export type RootTabParamList = {
   Home: undefined;
   Stream: undefined;
   History: undefined;
+  Settings: undefined;
 };
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
@@ -110,15 +114,32 @@ function TabIcon({
           <View style={[styles.historyMinuteHand, { backgroundColor: color }]} />
         </View>
       ) : null}
+
+      {name === 'Settings' ? (
+        <View
+          style={[
+            styles.settingsRing,
+            { borderColor: color, borderWidth: focused ? 3 : 2 },
+          ]}
+        >
+          <View
+            style={[
+              styles.settingsCenter,
+              { backgroundColor: focused ? color : 'transparent' },
+            ]}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
 
 export function AppNavigator() {
+  const { copy, direction } = useLocalization();
   const { fontScale } = useWindowDimensions();
   const { bottom: bottomInset } = useSafeAreaInsets();
   const tabBarHeight = Math.ceil(
-    Math.max(68, 56 + 20 * fontScale) + bottomInset,
+    Math.max(68, 56 + 22 * fontScale) + bottomInset,
   );
 
   return (
@@ -138,31 +159,43 @@ export function AppNavigator() {
         ),
         tabBarItemStyle: styles.tabItem,
         tabBarLabel: TabLabel,
-        tabBarStyle: [styles.tabBar, { height: tabBarHeight }],
+        tabBarStyle: [styles.tabBar, { direction, height: tabBarHeight }],
       })}
     >
       <Tab.Screen
         component={HomeScreen}
         name="Home"
         options={{
-          tabBarAccessibilityLabel: 'Home tab',
+          tabBarAccessibilityLabel: copy.navigation.homeLabel,
           tabBarButtonTestID: 'home-tab',
+          title: copy.navigation.home,
         }}
       />
       <Tab.Screen
         component={StreamScreen}
         name="Stream"
         options={{
-          tabBarAccessibilityLabel: 'Stream tab',
-          tabBarButtonTestID: 'stream-tab',
+          tabBarAccessibilityLabel: copy.navigation.cameraLabel,
+          tabBarButtonTestID: 'camera-tab',
+          title: copy.navigation.camera,
         }}
       />
       <Tab.Screen
         component={HistoryScreen}
         name="History"
         options={{
-          tabBarAccessibilityLabel: 'History tab',
+          tabBarAccessibilityLabel: copy.navigation.historyLabel,
           tabBarButtonTestID: 'history-tab',
+          title: copy.navigation.history,
+        }}
+      />
+      <Tab.Screen
+        component={SettingsScreen}
+        name="Settings"
+        options={{
+          tabBarAccessibilityLabel: copy.navigation.settingsLabel,
+          tabBarButtonTestID: 'settings-tab',
+          title: copy.navigation.settings,
         }}
       />
     </Tab.Navigator>
@@ -186,9 +219,9 @@ const styles = StyleSheet.create({
     minWidth: 48,
   },
   tabLabel: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
-    lineHeight: 20,
+    lineHeight: 17,
     textAlign: 'center',
   },
   tabLabelSelected: {
@@ -247,5 +280,19 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 9,
     width: 7,
+  },
+  settingsRing: {
+    alignItems: 'center',
+    borderRadius: 12,
+    height: 24,
+    justifyContent: 'center',
+    width: 24,
+  },
+  settingsCenter: {
+    borderColor: COLORS.textMuted,
+    borderRadius: 4,
+    borderWidth: 1,
+    height: 8,
+    width: 8,
   },
 });

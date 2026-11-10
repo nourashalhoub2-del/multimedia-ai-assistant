@@ -12,6 +12,7 @@ export type CameraPermissionPhase =
   | 'error';
 
 type Operation = 'checking' | 'requesting' | 'settings' | null;
+export type CameraPermissionError = 'check' | 'request' | 'settings';
 
 export function useCameraPermission() {
   const initialAppState =
@@ -20,7 +21,7 @@ export function useCameraPermission() {
       : 'active';
   const [permission, setPermission] = useState<PermissionResponse | null>(null);
   const [operation, setOperation] = useState<Operation>('checking');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<CameraPermissionError | null>(null);
   const [appState, setAppState] = useState<AppStateStatus>(initialAppState);
   const mounted = useRef(true);
   const activeOperation = useRef<Exclude<Operation, null> | null>(null);
@@ -34,7 +35,7 @@ export function useCameraPermission() {
     activeOperation.current = 'checking';
     if (mounted.current) {
       setOperation('checking');
-      setErrorMessage(null);
+      setErrorCode(null);
     }
 
     try {
@@ -45,9 +46,7 @@ export function useCameraPermission() {
     } catch {
       if (mounted.current) {
         setPermission(null);
-        setErrorMessage(
-          'Camera permission could not be checked. Please try again.',
-        );
+        setErrorCode('check');
       }
     } finally {
       activeOperation.current = null;
@@ -65,7 +64,7 @@ export function useCameraPermission() {
     activeOperation.current = 'requesting';
     if (mounted.current) {
       setOperation('requesting');
-      setErrorMessage(null);
+      setErrorCode(null);
     }
 
     try {
@@ -75,9 +74,7 @@ export function useCameraPermission() {
       }
     } catch {
       if (mounted.current) {
-        setErrorMessage(
-          'Camera permission could not be requested. Please try again.',
-        );
+        setErrorCode('request');
       }
     } finally {
       activeOperation.current = null;
@@ -95,16 +92,14 @@ export function useCameraPermission() {
     activeOperation.current = 'settings';
     if (mounted.current) {
       setOperation('settings');
-      setErrorMessage(null);
+      setErrorCode(null);
     }
 
     try {
       await Linking.openSettings();
     } catch {
       if (mounted.current) {
-        setErrorMessage(
-          'Android settings could not be opened. Open Settings, Apps, this app, Permissions, then Camera.',
-        );
+        setErrorCode('settings');
       }
     } finally {
       activeOperation.current = null;
@@ -139,12 +134,12 @@ export function useCameraPermission() {
 
   return {
     appState,
-    errorMessage,
+    errorCode,
     isBusy: operation !== null,
     isOpeningSettings: operation === 'settings',
     openSettings,
     permission,
-    phase: getPermissionPhase(permission, operation, errorMessage),
+    phase: getPermissionPhase(permission, operation, errorCode),
     refreshPermission,
     requestPermission,
   };
@@ -153,7 +148,7 @@ export function useCameraPermission() {
 function getPermissionPhase(
   permission: PermissionResponse | null,
   operation: Operation,
-  errorMessage: string | null,
+  errorCode: CameraPermissionError | null,
 ): CameraPermissionPhase {
   if (operation === 'requesting') {
     return 'requesting';
@@ -163,7 +158,7 @@ function getPermissionPhase(
     return 'checking';
   }
 
-  if (!permission && errorMessage) {
+  if (!permission && errorCode) {
     return 'error';
   }
 

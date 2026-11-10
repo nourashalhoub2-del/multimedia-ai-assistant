@@ -5,7 +5,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,57 +14,16 @@ import {
   type CameraPermissionPhase,
   useCameraPermission,
 } from '../hooks/useCameraPermission';
+import { LocalizedText as Text } from '../localization/LocalizedText';
+import { useLocalization } from '../localization/LocalizationProvider';
+import type { AppCopy } from '../localization/translations';
 import { COLORS } from '../theme';
 
-const COPY: Record<
-  CameraPermissionPhase,
-  { badge: string; description: string; title: string }
-> = {
-  checking: {
-    badge: 'CHECKING',
-    title: 'Checking camera access',
-    description: 'Reading the current camera permission status.',
-  },
-  requesting: {
-    badge: 'REQUESTING',
-    title: 'Requesting camera access',
-    description: 'Waiting for your response to the Android permission prompt.',
-  },
-  requestable: {
-    badge: 'OPTIONAL',
-    title: 'Camera access is optional',
-    description:
-      'Camera access will support a future live scene feature. No preview or streaming is implemented yet.',
-  },
-  denied: {
-    badge: 'NOT ALLOWED',
-    title: 'Camera access denied',
-    description:
-      'ViewSense will not ask again unless you choose to retry. No camera preview or streaming is active.',
-  },
-  blocked: {
-    badge: 'SETTINGS NEEDED',
-    title: 'Camera access is blocked',
-    description:
-      'Open Android settings, choose Permissions, then allow Camera. Return to ViewSense afterward.',
-  },
-  granted: {
-    badge: 'ALLOWED',
-    title: 'Camera permission granted',
-    description:
-      'Camera access is ready. Start the local preview only when you choose.',
-  },
-  error: {
-    badge: 'UNAVAILABLE',
-    title: 'Camera permission unavailable',
-    description: 'Camera permission could not be checked. Please try again.',
-  },
-};
-
 export function StreamScreen() {
+  const { copy, direction, isRTL } = useLocalization();
   const {
     appState,
-    errorMessage,
+    errorCode,
     isBusy,
     isOpeningSettings,
     openSettings,
@@ -74,9 +32,9 @@ export function StreamScreen() {
     requestPermission,
   } = useCameraPermission();
   const lastAnnouncement = useRef<string | null>(null);
-  const copy = COPY[phase];
-  const description = errorMessage ?? copy.description;
-  const announcement = `${copy.title}. ${description}`;
+  const permissionCopy = copy.camera.permission[phase];
+  const description = errorCode ? copy.camera.errors[errorCode] : permissionCopy.description;
+  const announcement = `${permissionCopy.title}. ${description}`;
 
   useEffect(() => {
     if (lastAnnouncement.current === announcement) {
@@ -87,7 +45,7 @@ export function StreamScreen() {
     AccessibilityInfo.announceForAccessibility(announcement);
   }, [announcement]);
 
-  const action = getAction(phase, isOpeningSettings);
+  const action = getAction(phase, isOpeningSettings, copy.camera.actions);
 
   return (
     <SafeAreaView edges={['top', 'right', 'left']} style={styles.safeArea}>
@@ -95,15 +53,15 @@ export function StreamScreen() {
         contentContainerStyle={styles.scrollContent}
         contentInsetAdjustmentBehavior="automatic"
       >
-        <View style={styles.content}>
+        <View style={[styles.content, { direction }]}>
           <Text accessibilityRole="header" style={styles.brand}>
-            ViewSense
+            {copy.common.appName}
           </Text>
 
           <View style={styles.card}>
-            <Text style={styles.eyebrow}>STREAM FOUNDATION</Text>
+            <Text style={[styles.eyebrow, isRTL && styles.arabicLabel]}>{copy.camera.eyebrow}</Text>
             <Text accessibilityRole="header" style={styles.screenTitle}>
-              Camera permission
+              {copy.camera.title}
             </Text>
 
             <View
@@ -121,9 +79,9 @@ export function StreamScreen() {
                     <View style={styles.statusMarkerCenter} />
                   )}
                 </View>
-                <Text style={styles.badge}>{copy.badge}</Text>
+                <Text style={[styles.badge, isRTL && styles.arabicLabel]}>{permissionCopy.badge}</Text>
               </View>
-              <Text style={styles.statusTitle}>{copy.title}</Text>
+              <Text style={styles.statusTitle}>{permissionCopy.title}</Text>
               <Text style={styles.description}>{description}</Text>
             </View>
 
@@ -169,36 +127,40 @@ export function StreamScreen() {
   );
 }
 
-function getAction(phase: CameraPermissionPhase, isOpeningSettings: boolean) {
+function getAction(
+  phase: CameraPermissionPhase,
+  isOpeningSettings: boolean,
+  actions: AppCopy['camera']['actions'],
+) {
   if (phase === 'requestable') {
     return {
       kind: 'request' as const,
-      label: 'Allow camera access',
-      hint: 'Opens the Android camera permission prompt',
+      label: actions.allow,
+      hint: actions.allowHint,
     };
   }
 
   if (phase === 'denied') {
     return {
       kind: 'request' as const,
-      label: 'Try camera permission again',
-      hint: 'Requests camera permission again only when activated',
+      label: actions.retry,
+      hint: actions.retryHint,
     };
   }
 
   if (phase === 'blocked') {
     return {
       kind: 'settings' as const,
-      label: isOpeningSettings ? 'Opening settings' : 'Open settings',
-      hint: 'Opens this app permission page in Android settings',
+      label: isOpeningSettings ? actions.opening : actions.open,
+      hint: actions.openHint,
     };
   }
 
   if (phase === 'error') {
     return {
       kind: 'refresh' as const,
-      label: 'Check permission again',
-      hint: 'Checks the current camera permission without requesting it',
+      label: actions.check,
+      hint: actions.checkHint,
     };
   }
 
@@ -322,5 +284,8 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     lineHeight: 24,
     textAlign: 'center',
+  },
+  arabicLabel: {
+    letterSpacing: 0,
   },
 });
