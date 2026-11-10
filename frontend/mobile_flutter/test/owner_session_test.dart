@@ -1,0 +1,206 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:viewsense_flutter/session/owner_session.dart';
+
+class _Request {
+  const _Request(this.method, this.uri, this.headers, this.body);
+
+  final String method;
+  final Uri uri;
+  final Map<String, String> headers;
+  final Map<String, Object> body;
+}
+
+class _FakeTransport implements JsonHttpTransport {
+  _FakeTransport(this.responses);
+
+  final List<JsonHttpResponse> responses;
+  final List<_Request> requests = [];
+
+  @override
+  Future<JsonHttpResponse> send({
+    required String method,
+    required Uri uri,
+    required Map<String, String> headers,
+    required Map<String, Object> body,
+  }) async {
+    requests.add(_Request(method, uri, Map.of(headers), Map.of(body)));
+    return responses.removeAt(0);
+  }
+}
+
+const _consent = SessionConsent(
+  camera: true,
+  microphone: false,
+  liveStream: false,
+);
+
+JsonHttpResponse _createResponse() => const JsonHttpResponse(
+  statusCode: 201,
+  body: {
+    'session': {'session_id': 'server-generated-id'},
+    'credential': {
+      'access_token': 'vs_owner-secret',
+      'token_type': 'bearer',
+      'role': 'owner',
+      'expires_at': '2026-11-10T00:00:00Z',
+    },
+  },
+);
+
+void main() {
+  test('POST sessions uses separate consent and server-generated ID', () async {
+    final transport = _FakeTransport([_createResponse()]);
+    final gateway = ConfiguredOwnerSessionGateway(
+      baseUrl: 'https://backend.example/api/v1',
+      transport: transport,
+    );
+
+    final session = await gateway.create(_consent);
+
+    expect(session.sessionId, 'server-generated-id');
+    expect(session.accessToken, 'vs_owner-secret');
+    final request = transport.requests.single;
+    expect(request.method, 'POST');
+    expect(request.uri, Uri.parse('https://backend.example/api/v1/sessions'));
+    expect(request.headers, isEmpty);
+    expect(request.body, {
+      'consent': {
+        'policy_version': '2026-11-draft',
+        'camera': true,
+        'microphone': false,
+        'live_stream': false,
+        'media_persistence': false,
+      },
+    });
+    expect(request.body.toString(), isNot(contains('server-generated-id')));
+  });
+
+  test('consent replacement and end use owner bearer header only', () async {
+    final transport = _FakeTransport([
+      const JsonHttpResponse(statusCode: 200, body: {}),
+      const JsonHttpResponse(statusCode: 200, body: {}),
+    ]);
+    final gateway = ConfiguredOwnerSessionGateway(
+      baseUrl: 'https://backend.example/api/v1/',
+      transport: transport,
+    );
+    final owner = OwnerSession(
+      sessionId: 'server-generated-id',
+      accessToken: 'vs_owner-secret',
+      expiresAt: DateTime.utc(2026, 11, 10),
+      consent: _consent,
+    );
+
+    final withdrawn = await gateway.replaceConsent(
+      owner,
+      const SessionConsent.none(),
+    );
+    await gateway.end(withdrawn);
+
+    expect(transport.requests, hasLength(2));
+    for (final request in transport.requests) {
+      expect(request.headers, {'Authorization': 'Bearer vs_owner-secret'});
+      expect(request.uri.toString(), isNot(contains('vs_owner-secret')));
+      expect(request.body.toString(), isNot(contains('vs_owner-secret')));
+    }
+    expect(transport.requests.first.method, 'PUT');
+    expect(
+      transport.requests.first.uri.path,
+      '/api/v1/sessions/server-generated-id/consent',
+    );
+    expect(transport.requests.last.method, 'POST');
+    expect(
+      transport.requests.last.uri.path,
+      '/api/v1/sessions/server-generated-id/end',
+    );
+  });
+
+  test('all 401 variants become unauthorized credential loss', () async {
+    final transport = _FakeTransport([
+      const JsonHttpResponse(
+        statusCode: 401,
+        body: {'error': 'session_expired'},
+      ),
+    ]);
+    final gateway = ConfiguredOwnerSessionGateway(
+      baseUrl: 'https://backend.example/api/v1/',
+      transport: transport,
+    );
+
+    await expectLater(
+      gateway.create(_consent),
+      throwsA(
+        isA<SessionException>().having(
+          (error) => error.failure,
+          'failure',
+          SessionFailure.unauthorized,
+        ),
+      ),
+    );
+  });
+
+  test('403 is distinct and does not retry', () async {
+    final transport = _FakeTransport([
+      const JsonHttpResponse(statusCode: 403, body: {'error': 'forbidden'}),
+    ]);
+    final gateway = ConfiguredOwnerSessionGateway(
+      baseUrl: 'https://backend.example/api/v1/',
+      transport: transport,
+    );
+
+    await expectLater(
+      gateway.create(_consent),
+      throwsA(
+        isA<SessionException>().having(
+          (error) => error.failure,
+          'failure',
+          SessionFailure.forbidden,
+        ),
+      ),
+    );
+    expect(transport.requests, hasLength(1));
+  });
+
+  test('429 exposes Retry-After without an automatic retry', () async {
+    final transport = _FakeTransport([
+      const JsonHttpResponse(
+        statusCode: 429,
+        body: {'error': 'rate_limited'},
+        headers: {'retry-after': '12'},
+      ),
+    ]);
+    final gateway = ConfiguredOwnerSessionGateway(
+      baseUrl: 'https://backend.example/api/v1/',
+      transport: transport,
+    );
+
+    try {
+      await gateway.create(_consent);
+      fail('Expected rate limit failure.');
+    } on SessionException catch (error) {
+      expect(error.failure, SessionFailure.rateLimited);
+      expect(error.retryAfter, const Duration(seconds: 12));
+    }
+    expect(transport.requests, hasLength(1));
+  });
+
+  test('missing base URL fails closed before network access', () async {
+    final transport = _FakeTransport([]);
+    final gateway = ConfiguredOwnerSessionGateway(
+      baseUrl: '',
+      transport: transport,
+    );
+
+    await expectLater(
+      gateway.create(_consent),
+      throwsA(
+        isA<SessionException>().having(
+          (error) => error.failure,
+          'failure',
+          SessionFailure.notConfigured,
+        ),
+      ),
+    );
+    expect(transport.requests, isEmpty);
+  });
+}

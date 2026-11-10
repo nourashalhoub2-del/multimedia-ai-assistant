@@ -6,13 +6,14 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react-native';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { Camera, type PermissionStatus } from 'expo-camera';
 
 import App from './App';
 import { getHealth } from './src/api/health';
 
 jest.mock('./src/api/health', () => ({
+  ...jest.requireActual<typeof import('./src/api/health')>('./src/api/health'),
   getHealth: jest.fn(),
 }));
 
@@ -26,6 +27,26 @@ jest.mock('expo-camera', () => ({
 
 jest.mock('expo-status-bar', () => ({
   StatusBar: () => null,
+}));
+
+jest.mock('expo-speech', () => ({
+  getAvailableVoicesAsync: jest.fn(async () => []),
+  isSpeakingAsync: jest.fn(async () => false),
+  maxSpeechInputLength: 4000,
+  speak: jest.fn(),
+  stop: jest.fn(async () => undefined),
+}));
+
+jest.mock('expo-speech-recognition', () => ({
+  ExpoSpeechRecognitionModule: {
+    abort: jest.fn(),
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+    getPermissionsAsync: jest.fn(() => new Promise(() => undefined)),
+    isRecognitionAvailable: jest.fn(() => true),
+    requestPermissionsAsync: jest.fn(),
+    start: jest.fn(),
+    stop: jest.fn(),
+  },
 }));
 
 jest.mock('react-native-safe-area-context', () => {
@@ -52,6 +73,10 @@ const mockedGetCameraPermission = jest.mocked(
   Camera.getCameraPermissionsAsync,
 );
 
+function openSettings() {
+  fireEvent.press(screen.getByTestId('settings-tab'));
+}
+
 describe('App', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -66,7 +91,24 @@ describe('App', () => {
       .mockImplementation((_announcement: string) => undefined);
   });
 
-  it('shows loading and then the connected backend details', async () => {
+  it('shows the honest question composer on Home without checking health', () => {
+    render(<App />);
+
+    expect(
+      screen.getByRole('header', {
+        name: 'ViewSense. Visual voice assistant.',
+      }),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Ask ViewSense' })).toBeOnTheScreen();
+    expect(
+      screen.getByText('Question answering is not connected yet.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByLabelText('Question')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /ask|send/i })).toBeNull();
+    expect(mockedGetHealth).not.toHaveBeenCalled();
+  });
+
+  it('shows loading and then the connected backend details in Settings', async () => {
     const health = {
       status: 'ok',
       service: 'multimedia-ai-assistant-api',
@@ -80,12 +122,8 @@ describe('App', () => {
       }),
     );
 
-    await render(<App />);
-    expect(
-      screen.getByRole('header', {
-        name: 'ViewSense. Visual voice assistant.',
-      }),
-    ).toBeOnTheScreen();
+    render(<App />);
+    openSettings();
     expect(screen.getByText('Checking connection')).toBeOnTheScreen();
     expect(
       screen.getByRole('button', { name: 'Checking connection' }).props
@@ -130,7 +168,8 @@ describe('App', () => {
         environment: 'development',
       });
 
-    await render(<App />);
+    render(<App />);
+    openSettings();
     await act(async () => {
       rejectHealth(new Error('Network request failed'));
     });
@@ -164,6 +203,7 @@ describe('App', () => {
     );
 
     const view = render(<App />);
+    openSettings();
     await act(async () => {
       resolveHealth(health);
     });
@@ -180,21 +220,12 @@ describe('App', () => {
     expect(connectedAnnouncements()).toHaveLength(1);
   });
 
-  it('switches between the camera permission foundation and History', async () => {
-    mockedGetHealth.mockResolvedValue({
-      status: 'ok',
-      service: 'multimedia-ai-assistant-api',
-      version: '0.1.0',
-      environment: 'development',
-    });
-
+  it('switches between Camera, History, and Settings destinations', async () => {
     render(<App />);
-    expect(await screen.findByText('Backend connected')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Ask ViewSense' })).toBeOnTheScreen();
 
-    fireEvent.press(screen.getByTestId('stream-tab'));
-    expect(
-      screen.getByRole('header', { name: 'Camera permission' }),
-    ).toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId('camera-tab'));
+    expect(screen.getByRole('header', { name: 'Camera' })).toBeOnTheScreen();
     expect(
       await screen.findByText('Camera access is optional'),
     ).toBeOnTheScreen();
@@ -206,25 +237,27 @@ describe('App', () => {
         'Question history is not connected yet. No sessions, questions, or answers are available on this screen.',
       ),
     ).toBeOnTheScreen();
-  });
 
-  it('exposes selected tab state without repeating the health request', async () => {
     mockedGetHealth.mockResolvedValue({
       status: 'ok',
       service: 'multimedia-ai-assistant-api',
       version: '0.1.0',
       environment: 'development',
     });
-
-    render(<App />);
+    openSettings();
+    expect(screen.getByRole('header', { name: 'Settings' })).toBeOnTheScreen();
     expect(await screen.findByText('Backend connected')).toBeOnTheScreen();
+  });
+
+  it('exposes selected state and visible labels for all four tabs', () => {
+    render(<App />);
 
     const homeTab = screen.getByTestId('home-tab');
-    const streamTab = screen.getByTestId('stream-tab');
+    const cameraTab = screen.getByTestId('camera-tab');
     expect(homeTab.props.accessibilityState).toEqual(
       expect.objectContaining({ selected: true }),
     );
-    expect(streamTab.props.accessibilityState).toEqual(
+    expect(cameraTab.props.accessibilityState).toEqual(
       expect.objectContaining({ selected: false }),
     );
     expect(
@@ -236,17 +269,56 @@ describe('App', () => {
     expect(
       screen.getAllByTestId('tab-icon-history', { includeHiddenElements: true }),
     ).not.toHaveLength(0);
+    expect(
+      screen.getAllByTestId('tab-icon-settings', { includeHiddenElements: true }),
+    ).not.toHaveLength(0);
 
-    fireEvent.press(streamTab);
+    fireEvent.press(cameraTab);
     expect(screen.getByTestId('home-tab').props.accessibilityState).toEqual(
       expect.objectContaining({ selected: false }),
     );
-    expect(screen.getByTestId('stream-tab').props.accessibilityState).toEqual(
+    expect(screen.getByTestId('camera-tab').props.accessibilityState).toEqual(
       expect.objectContaining({ selected: true }),
     );
 
     fireEvent.press(screen.getByTestId('home-tab'));
-    expect(await screen.findByText('Backend connected')).toBeOnTheScreen();
-    expect(mockedGetHealth).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('header', { name: 'Ask ViewSense' })).toBeOnTheScreen();
+    expect(mockedGetHealth).not.toHaveBeenCalled();
+  });
+
+  it('switches the interface to Arabic and preserves the question transcript', async () => {
+    mockedGetHealth.mockResolvedValue({
+      status: 'ok',
+      service: 'multimedia-ai-assistant-api',
+      version: '0.1.0',
+      environment: 'development',
+    });
+    render(<App />);
+    fireEvent.changeText(screen.getByLabelText('Question'), 'Keep this question');
+
+    openSettings();
+    await screen.findByText('Backend connected');
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('language-ar'));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('language-ar').props.accessibilityState).toEqual(
+        expect.objectContaining({ checked: true }),
+      ),
+    );
+    expect(screen.getByTestId('home-tab').props.accessibilityLabel).toBe(
+      'تبويب الرئيسية',
+    );
+    expect(screen.getAllByText('الإعدادات').length).toBeGreaterThan(0);
+    expect(StyleSheet.flatten(screen.getByRole('tablist').parent?.props.style)).toEqual(
+      expect.objectContaining({ direction: 'rtl' }),
+    );
+
+    fireEvent.press(screen.getByTestId('home-tab'));
+    expect(screen.getByLabelText('السؤال')).toHaveDisplayValue('Keep this question');
+    expect(
+      screen.getByText('الإجابة عن الأسئلة غير متصلة بعد.'),
+    ).toBeOnTheScreen();
   });
 });

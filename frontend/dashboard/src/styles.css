@@ -235,3 +235,99 @@ h1 {
     transition: transform 120ms ease-out;
   }
 }
+
+
+/* ----- Session viewer (read-only backend integration) ----- */
+.panel {
+  width: min(100%, 56rem);
+  margin: 0 auto;
+  padding: var(--space-6);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-large);
+}
+.panel h1 { margin-top: 0; }
+.panel h2 { margin-top: var(--space-6); font-size: 1.25rem; }
+.panel-header { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; }
+.actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.muted, .hint { color: var(--color-muted); }
+.hint { margin: 0 0 var(--space-3); font-size: 0.9rem; }
+.connect-form { display: grid; gap: var(--space-2); max-width: 32rem; }
+.connect-form label { font-weight: 600; }
+.connect-form input {
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-muted);
+  border-radius: var(--radius-small);
+  font: inherit;
+  color: inherit;
+}
+.panel button {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: var(--color-navy);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.panel button.secondary { background: var(--color-teal-soft); color: var(--color-navy); }
+.panel button:disabled { opacity: 0.55; cursor: not-allowed; }
+.panel input:focus-visible, .panel button:focus-visible { outline: 3px solid var(--color-teal-dark); outline-offset: 2px; }
+.error {
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid #a3122a;
+  background: #fdecee;
+  color: #6d0b1c;
+}
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-3); }
+.facts div { padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-small); }
+.facts dt { color: var(--color-muted); font-size: 0.9rem; }
+.facts dd { margin: 0; font-weight: 600; }
+.evidence-list, .history-list { list-style: none; padding: 0; display: grid; gap: var(--space-3); }
+.evidence-list li, .history-list li { padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-small); }
+.evidence-list p, .history-list p { margin: var(--space-1) 0; overflow-wrap: anywhere; }
+.uncertainty-low { color: var(--color-teal-dark); }
+.uncertainty-medium { color: #7a4d00; }
+.uncertainty-high { color: #a3122a; }
+.empty { color: var(--color-muted); font-style: italic; }
+@media (max-width: 40rem) {
+  .panel { padding: var(--space-4); border-radius: var(--radius-small); }
+}
+.toggle { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; font-weight: 600; }
+.toggle input { width: 1.25rem; height: 1.25rem; }
+.badge { display: inline-block; padding: 0 var(--space-2); border-radius: 999px; border: 1px solid currentColor; text-transform: capitalize; }
+.badge-active { color: var(--color-teal-dark); }
+.badge-ended, .badge-expired { color: #a3122a; }
+.filter-label { display: block; margin-top: var(--space-6); font-weight: 600; }
+.filter-input {
+  width: 100%;
+  max-width: 32rem;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+}
+.filter-input:focus-visible { outline: 3px solid var(--color-teal-dark); outline-offset: 2px; }
+.timeline-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-3); align-items: end; }
+.timeline-filters label { display: block; font-weight: 600; margin-bottom: var(--space-1); }
+.timeline-filters input, .timeline-filters select {
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: #fff;
+}
+.timeline-filters input:focus-visible, .timeline-filters select:focus-visible, .frame-summary summary:focus-visible {
+  outline: 3px solid var(--color-teal-dark);
+  outline-offset: 2px;
+}
+.ocr-snippet { display: inline-block; margin-inline-end: var(--space-2); unicode-bidi: isolate; }
+.quality-warning { color: #7a4d00; font-weight: 600; }
+.frame-summary { margin-top: var(--space-6); }
+.frame-summary summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.connectivity { margin-top: var(--space-3); }

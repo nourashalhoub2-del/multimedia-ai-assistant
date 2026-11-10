@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ViewSense cream background, matches the Flutter app background. -->
+    <color name="viewsense_cream">#FEF9F1</color>
+</resources>

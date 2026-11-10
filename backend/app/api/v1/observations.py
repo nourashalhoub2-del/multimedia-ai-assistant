@@ -1,0 +1,91 @@
+"""GET /api/v1/sessions/{session_id}/observations — full-session visual-memory search.
+
+Owner or viewer of THIS session only. Returns derived evidence (labels, boxes,
+OCR text, provenance); never images. Filters: repeated ``label``, ``text``
+(substring), ``since`` (inclusive) / ``until`` (exclusive) RFC 3339 times,
+``order`` (desc|asc), ``limit`` (1-100), opaque ``cursor`` from the previous page.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
+
+from app.api.auth import PrincipalDep, authorize_session
+from app.api.deps import get_visual_memory
+from app.core.exceptions import FrameRejectedError
+from app.schemas.errors import ErrorResponse
+from app.schemas.evidence import AnalysisRun, FrameEvidence, ObjectDetection, OcrLine
+from app.services.memory.query import InvalidCursor, InvalidQuery, ObservationQuery
+from app.services.memory.visual_memory import VisualMemory
+
+router = APIRouter(tags=["observations"])
+
+
+class Observation(BaseModel):
+    observation_id: UUID
+    captured_at: datetime
+    detections: list[ObjectDetection] = Field(default_factory=list)
+    ocr_lines: list[OcrLine] = Field(default_factory=list)
+    quality_score: float | None = None
+    quality_issues: list[str] = Field(default_factory=list)
+    detection: AnalysisRun | None = None
+    ocr: AnalysisRun | None = None
+
+    @classmethod
+    def from_evidence(cls, ev: FrameEvidence) -> "Observation":
+        p = ev.provenance
+        return cls(
+            observation_id=ev.frame_id,
+            captured_at=ev.captured_at,
+            detections=list(ev.detections),
+            ocr_lines=list(ev.ocr_lines),
+            quality_score=ev.quality_score,
+            quality_issues=list(p.quality_issues) if p else [],
+            detection=p.detection if p else None,
+            ocr=p.ocr if p else None,
+        )
+
+
+class ObservationsResponse(BaseModel):
+    session_id: UUID
+    observations: list[Observation]
+    next_cursor: str | None = None
+
+
+@router.get(
+    "/sessions/{session_id}/observations",
+    response_model=ObservationsResponse,
+    responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+    summary="Search this session's visual memory (derived evidence only)",
+)
+def list_observations(
+    session_id: UUID,
+    principal: PrincipalDep,
+    memory: Annotated[VisualMemory, Depends(get_visual_memory)],
+    label: Annotated[list[str] | None, Query(max_length=64)] = None,
+    text: Annotated[str | None, Query(max_length=100)] = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    order: Literal["desc", "asc"] = "desc",
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    cursor: Annotated[str | None, Query(max_length=200)] = None,
+) -> ObservationsResponse:
+    authorize_session(principal, session_id, ("owner", "viewer"))
+    try:
+        query = ObservationQuery(
+            labels=tuple(label or ()), text=text, since=since, until=until,
+            order=order, limit=limit, cursor=cursor,
+        )
+    except (InvalidCursor, InvalidQuery) as exc:
+        raise FrameRejectedError(str(exc), status_code=422, error="invalid_query") from exc
+    page = memory.query(session_id, query)
+    return ObservationsResponse(
+        session_id=session_id,
+        observations=[Observation.from_evidence(e) for e in page.observations],
+        next_cursor=page.next_cursor,
+    )

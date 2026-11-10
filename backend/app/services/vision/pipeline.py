@@ -1,0 +1,312 @@
+"""Vision pipeline: validate -> plan -> decode -> detect/OCR -> normalised evidence.
+
+Library-level. The only HTTP entry point is the owner-only, disabled-by-default
+``POST /sessions/{id}/frames`` route (app/api/v1/frame_ingest.py).
+
+Guarantees:
+  * consent is checked first: no camera consent, ended session, or
+    ``media_persistence`` requested -> refused before the bytes are inspected;
+  * the frame is validated (format, size, pixels, integrity, timestamp) before
+    any decoder or model sees it;
+  * raw bytes and decoded pixels never leave this call: ``storage_ref`` is
+    always None (no raw-frame persistence by default);
+  * per-step provenance records whether detection/OCR actually ran, so 'not
+    observed' is never reported as 'nothing there';
+  * when no decoder is available the pipeline returns ``status="unavailable"``
+    with NO evidence object, rather than empty evidence;
+  * each inference step can be bounded by a timeout (``InferenceExecutor``);
+    a timed-out step is recorded as ``failed`` with ``issue="timeout"``;
+  * ``should_continue`` is checked between stages, so a consent withdrawal
+    during processing stops further work (``ProcessingCancelled``).
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID, uuid4
+
+from app.core.datetime_utils import utc_now
+from app.schemas.evidence import (
+    AnalysisRun,
+    EvidenceProvenance,
+    FrameEvidence,
+    ObjectDetection,
+    OcrLine,
+)
+from app.schemas.sessions import ConsentRecord
+from app.services.vision.image_validation import (
+    ImageLimits,
+    ImageValidationError,
+    validate_capture_time,
+    validate_image,
+)
+from app.services.vision.preprocessing import (
+    DecodedImage,
+    ImageDecoder,
+    PreprocessingUnavailable,
+    UnavailableDecoder,
+    plan_preprocessing,
+)
+from app.services.vision.providers import (
+    DetectionConfig,
+    InvalidProviderOutput,
+    ObjectDetector,
+    OcrConfig,
+    OcrEngine,
+    ProviderUnavailable,
+    UnsupportedOcrLanguage,
+    normalize_detections,
+    normalize_ocr,
+)
+
+logger = logging.getLogger(__name__)
+
+PIPELINE_VERSION = "vision-pipeline/0.2"
+PipelineStatus = Literal["complete", "partial", "unavailable"]
+
+
+class ConsentRequired(PermissionError):
+    """Frame refused: camera consent missing/withdrawn or session not active."""
+
+
+class ProcessingCancelled(RuntimeError):
+    """``should_continue`` returned False between stages (e.g. consent withdrawn)."""
+
+
+class StepTimeout(TimeoutError):
+    pass
+
+
+@dataclass(frozen=True)
+class VisionResult:
+    status: PipelineStatus
+    evidence: FrameEvidence | None
+    issues: tuple[str, ...] = field(default_factory=tuple)
+    quality_issues: tuple[str, ...] = field(default_factory=tuple)
+    timings_ms: dict[str, float] = field(default_factory=dict)
+
+
+class InferenceExecutor:
+    """Bounded worker pool that enforces per-call timeouts.
+
+    Python threads cannot be killed: on timeout the result is discarded and the
+    worker finishes in the background. ``max_workers`` therefore bounds how many
+    runaway inferences can exist at once; callers beyond it wait in the queue
+    and are themselves subject to the same timeout.
+    """
+
+    def __init__(self, *, max_workers: int = 2) -> None:
+        if max_workers < 1:
+            raise ValueError("max_workers must be >= 1")
+        self._pool = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="vision")
+
+    def run(self, fn: Callable[..., Any], *args: Any, timeout: float | None) -> Any:
+        if timeout is None:
+            return fn(*args)
+        future = self._pool.submit(fn, *args)
+        try:
+            return future.result(timeout=timeout)
+        except FutureTimeout as exc:
+            future.cancel()
+            raise StepTimeout() from exc
+
+    def shutdown(self) -> None:
+        self._pool.shutdown(wait=False, cancel_futures=True)
+
+
+def _ms(start: float) -> float:
+    return round((time.perf_counter() - start) * 1000.0, 2)
+
+
+@dataclass
+class VisionPipeline:
+    detector: ObjectDetector | None = None
+    ocr: OcrEngine | None = None
+    decoder: ImageDecoder = field(default_factory=UnavailableDecoder)
+    limits: ImageLimits = field(default_factory=ImageLimits)
+    detection_config: DetectionConfig = field(default_factory=DetectionConfig)
+    ocr_config: OcrConfig = field(default_factory=OcrConfig)
+    max_side: int = 1280
+    clock: Callable[[], datetime] = utc_now
+    # Per-step inference timeout in seconds (None = run inline, no timeout).
+    step_timeout_seconds: float | None = None
+    executor: InferenceExecutor | None = None
+    quality_fn: Callable[[DecodedImage], Any] | None = None
+
+    @property
+    def detector_ready(self) -> bool:
+        return self.detector is not None
+
+    @property
+    def ocr_ready(self) -> bool:
+        return self.ocr is not None
+
+    def process_frame(
+        self,
+        *,
+        session_id: UUID,
+        consent: ConsentRecord,
+        session_active: bool,
+        captured_at: datetime,
+        image_bytes: bytes,
+        declared_mime: str | None = None,
+        should_continue: Callable[[], bool] | None = None,
+    ) -> VisionResult:
+        if not session_active:
+            raise ConsentRequired("Session is not active.")
+        if not consent.camera:
+            raise ConsentRequired("Camera consent is required to analyse frames.")
+        if consent.media_persistence:
+            # Contract: media persistence is not offered; never analyse under it.
+            raise ConsentRequired("Media persistence is not supported.")
+
+        def checkpoint() -> None:
+            if should_continue is not None and not should_continue():
+                raise ProcessingCancelled("frame processing cancelled")
+
+        timings: dict[str, float] = {}
+        validate_capture_time(captured_at, now=self.clock(), limits=self.limits)
+        image = validate_image(image_bytes, limits=self.limits, declared_mime=declared_mime)
+        plan = plan_preprocessing(image, max_side=self.max_side)
+
+        started = time.perf_counter()
+        try:
+            decoded = self.decoder.decode(image_bytes, plan)
+        except PreprocessingUnavailable:
+            return VisionResult("unavailable", None, ("decoder_unavailable",))
+        timings["decode"] = _ms(started)
+        if (decoded.width, decoded.height) != plan.target_size:
+            raise InvalidProviderOutput("decoder output size does not match the plan")
+
+        quality = self.quality_fn(decoded) if self.quality_fn is not None else None
+        quality_issues = tuple(quality.issues) if quality is not None else ()
+        checkpoint()
+
+        issues: list[str] = []
+        detections, detection_run = self._detect(decoded, issues)
+        timings["detection"] = detection_run.latency_ms or 0.0
+        checkpoint()
+        ocr_lines, ocr_run = self._read(decoded, issues)
+        timings["ocr"] = ocr_run.latency_ms or 0.0
+        checkpoint()
+        if detection_run.status != "ok" and ocr_run.status != "ok":
+            return VisionResult("unavailable", None, tuple(issues), quality_issues, timings)
+
+        evidence = FrameEvidence(
+            frame_id=uuid4(),
+            session_id=session_id,
+            captured_at=captured_at,
+            quality_score=quality.score if quality is not None else None,
+            ocr_lines=ocr_lines,
+            detections=detections,
+            storage_ref=None,
+            provenance=EvidenceProvenance(
+                pipeline_version=PIPELINE_VERSION,
+                processed_width=decoded.width,
+                processed_height=decoded.height,
+                detection=detection_run,
+                ocr=ocr_run,
+                quality_issues=list(quality_issues),
+                decoder=getattr(self.decoder, "version", None) or getattr(self.decoder, "name", None),
+            ),
+        )
+        status: PipelineStatus = "complete" if not issues else "partial"
+        return VisionResult(status, evidence, tuple(issues), quality_issues, timings)
+
+    # ----- steps ------------------------------------------------------------
+
+    def _invoke(self, fn: Callable[..., Any], *args: Any) -> Any:
+        if self.executor is None or self.step_timeout_seconds is None:
+            return fn(*args)
+        return self.executor.run(fn, *args, timeout=self.step_timeout_seconds)
+
+    def _detect(self, decoded, issues: list[str]) -> tuple[list[ObjectDetection], AnalysisRun]:
+        if self.detector is None:
+            issues.append("detector_not_configured")
+            return [], AnalysisRun(provider="none", status="unavailable")
+        run = dict(
+            provider=self.detector.name,
+            model_version=self.detector.model_version,
+            min_confidence=self.detection_config.min_confidence,
+        )
+        started = time.perf_counter()
+        try:
+            raw = self._invoke(self.detector.detect, decoded)
+            result = normalize_detections(
+                raw,
+                allowed_labels=self.detector.labels,
+                width=decoded.width,
+                height=decoded.height,
+                config=self.detection_config,
+            )
+        except StepTimeout:
+            issues.append("detector_timeout")
+            logger.warning("vision: detector timed out (result discarded)")
+            return [], AnalysisRun(status="failed", issue="timeout", latency_ms=_ms(started), **run)
+        except ProviderUnavailable:
+            issues.append("detector_unavailable")
+            return [], AnalysisRun(status="unavailable", latency_ms=_ms(started), **run)
+        except InvalidProviderOutput:
+            issues.append("detector_invalid_output")
+            logger.warning("vision: detector returned invalid output (discarded)")
+            return [], AnalysisRun(status="failed", issue="invalid_output", latency_ms=_ms(started), **run)
+        except Exception as exc:  # noqa: BLE001 - provider failures are isolated
+            issues.append("detector_failed")
+            logger.error("vision: detector failed: %s", type(exc).__name__)
+            return [], AnalysisRun(status="failed", issue="error", latency_ms=_ms(started), **run)
+        return result, AnalysisRun(status="ok", latency_ms=_ms(started), **run)
+
+    def _read(self, decoded, issues: list[str]) -> tuple[list[OcrLine], AnalysisRun]:
+        if self.ocr is None:
+            issues.append("ocr_not_configured")
+            return [], AnalysisRun(provider="none", status="unavailable")
+        run = dict(
+            provider=self.ocr.name,
+            model_version=self.ocr.model_version,
+            min_confidence=self.ocr_config.min_confidence,
+        )
+        missing = self.ocr_config.languages - self.ocr.languages
+        if missing:
+            issues.append("ocr_language_unsupported")
+            return [], AnalysisRun(status="unavailable", issue="language_unsupported", **run)
+        started = time.perf_counter()
+        try:
+            raw = self._invoke(self.ocr.read, decoded, self.ocr_config.languages)
+            result = normalize_ocr(
+                raw, width=decoded.width, height=decoded.height, config=self.ocr_config
+            )
+        except StepTimeout:
+            issues.append("ocr_timeout")
+            logger.warning("vision: OCR timed out (result discarded)")
+            return [], AnalysisRun(status="failed", issue="timeout", latency_ms=_ms(started), **run)
+        except ProviderUnavailable:
+            issues.append("ocr_unavailable")
+            return [], AnalysisRun(status="unavailable", latency_ms=_ms(started), **run)
+        except (InvalidProviderOutput, UnsupportedOcrLanguage):
+            issues.append("ocr_invalid_output")
+            logger.warning("vision: OCR returned invalid output (discarded)")
+            return [], AnalysisRun(status="failed", issue="invalid_output", latency_ms=_ms(started), **run)
+        except Exception as exc:  # noqa: BLE001
+            issues.append("ocr_failed")
+            logger.error("vision: OCR failed: %s", type(exc).__name__)
+            return [], AnalysisRun(status="failed", issue="error", latency_ms=_ms(started), **run)
+        return result, AnalysisRun(status="ok", latency_ms=_ms(started), **run)
+
+
+__all__ = [
+    "ConsentRequired",
+    "ImageValidationError",
+    "InferenceExecutor",
+    "PIPELINE_VERSION",
+    "ProcessingCancelled",
+    "StepTimeout",
+    "VisionPipeline",
+    "VisionResult",
+]

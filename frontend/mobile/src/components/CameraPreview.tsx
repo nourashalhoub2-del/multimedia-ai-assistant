@@ -6,10 +6,11 @@ import {
   type AppStateStatus,
   Pressable,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 
+import { LocalizedText as Text } from '../localization/LocalizedText';
+import { useLocalization } from '../localization/LocalizationProvider';
 import { COLORS } from '../theme';
 
 type PreviewState = 'idle' | 'starting' | 'active' | 'error';
@@ -23,6 +24,8 @@ export function CameraPreview({
   appState,
   permissionGranted,
 }: CameraPreviewProps) {
+  const { copy, direction } = useLocalization();
+  const previewCopy = copy.camera.preview;
   const isFocused = useIsFocused();
   const [facing, setFacing] = useState<CameraType>('back');
   const [previewRequested, setPreviewRequested] = useState(false);
@@ -65,12 +68,12 @@ export function CameraPreview({
     setErrorMessage(null);
     setPreviewState('starting');
     setPreviewRequested(true);
-    announce('Starting rear camera preview.');
+    announce(previewCopy.announcements.starting);
   };
 
   const stopPreview = () => {
     resetPreview();
-    announce('Camera preview stopped.');
+    announce(previewCopy.announcements.stopped);
   };
 
   const switchCamera = () => {
@@ -81,8 +84,8 @@ export function CameraPreview({
     setFacing((current) => (current === 'back' ? 'front' : 'back'));
     announce(
       facing === 'back'
-        ? 'Switching to front camera.'
-        : 'Switching to rear camera.',
+        ? previewCopy.announcements.front
+        : previewCopy.announcements.rear,
     );
   };
 
@@ -90,7 +93,9 @@ export function CameraPreview({
     setCameraReady(true);
     setPreviewState('active');
     announce(
-      `${facing === 'back' ? 'Rear' : 'Front'} camera preview active. Preview only. Video is not being streamed or saved.`,
+      facing === 'back'
+        ? previewCopy.announcements.rearActive
+        : previewCopy.announcements.frontActive,
     );
   };
 
@@ -99,26 +104,26 @@ export function CameraPreview({
     setCameraReady(false);
     setPreviewState('error');
     setErrorMessage(
-      'The selected camera could not start. It may be unavailable or unsupported on this device.',
+      previewCopy.errorMessage,
     );
-    announce('Camera preview could not start.');
+    announce(previewCopy.announcements.error);
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { direction }]}>
       <Text style={styles.disclaimer}>
-        Preview only. Video is not being streamed or saved.
+        {previewCopy.disclaimer}
       </Text>
 
       {shouldMountCamera ? (
         <>
           <Text accessibilityLiveRegion="polite" style={styles.previewStatus}>
             {previewState === 'starting'
-              ? 'Starting camera preview…'
-              : `${facing === 'back' ? 'Rear' : 'Front'} camera preview active`}
+              ? previewCopy.starting
+              : facing === 'back' ? previewCopy.rearActive : previewCopy.frontActive}
           </Text>
           <View
-            accessibilityLabel={`${facing === 'back' ? 'Rear' : 'Front'} camera preview. Preview only.`}
+            accessibilityLabel={facing === 'back' ? previewCopy.rearLabel : previewCopy.frontLabel}
             accessible
             style={styles.previewFrame}
           >
@@ -132,18 +137,18 @@ export function CameraPreview({
           </View>
           <View style={styles.controls}>
             <PreviewButton
-              hint="Stops and unmounts the local camera preview"
-              label="Stop preview"
+              hint={previewCopy.stopHint}
+              label={previewCopy.stop}
               onPress={stopPreview}
             />
             <PreviewButton
               disabled={!cameraReady}
               hint={
                 cameraReady
-                  ? `Switches to the ${facing === 'back' ? 'front' : 'rear'} camera`
-                  : 'Available after the camera preview is ready'
+                  ? facing === 'back' ? previewCopy.switchFrontHint : previewCopy.switchRearHint
+                  : previewCopy.switchDisabledHint
               }
-              label="Switch camera"
+              label={previewCopy.switch}
               onPress={switchCamera}
               secondary
             />
@@ -153,18 +158,18 @@ export function CameraPreview({
         <>
           {previewState === 'error' && errorMessage ? (
             <View
-              accessibilityLabel={`Camera preview error. ${errorMessage}`}
+              accessibilityLabel={`${previewCopy.errorLabel}. ${errorMessage}`}
               accessibilityRole="alert"
               accessible
               style={styles.errorPanel}
             >
-              <Text style={styles.errorTitle}>Camera preview unavailable</Text>
+              <Text style={styles.errorTitle}>{previewCopy.errorTitle}</Text>
               <Text style={styles.errorText}>{errorMessage}</Text>
             </View>
           ) : null}
           <PreviewButton
-            hint="Starts a local rear-camera preview without recording or streaming"
-            label={previewState === 'error' ? 'Try preview again' : 'Start preview'}
+            hint={previewCopy.startHint}
+            label={previewState === 'error' ? previewCopy.retry : previewCopy.start}
             onPress={startPreview}
           />
         </>

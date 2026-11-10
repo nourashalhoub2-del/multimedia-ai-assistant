@@ -1,0 +1,178 @@
+"""Real model adapters (Ultralytics YOLO, PaddleOCR). NOT EXERCISED in this environment.
+
+Neither ``ultralytics`` nor ``paddleocr`` is installed, and model weights are
+not in the repository (AGENTS rule 7). These adapters:
+  * import their runtime lazily, so the app never loads them unless selected;
+  * require an EXISTING local model path, so nothing is downloaded implicitly
+    (``ultralytics`` would otherwise fetch e.g. ``yolov8n.pt`` by name);
+  * raise ``ProviderUnavailable`` when the runtime or files are missing;
+  * return raw output only; ``providers.normalize_*`` validates it.
+
+For CPU-only laptops prefer ``onnx_yolo.OnnxYoloDetector`` (no PyTorch).
+
+PaddleOCR changed its API between 2.x (``ocr()`` -> nested lists) and 3.x
+(``predict()`` -> result dicts with ``rec_texts`` / ``rec_scores`` /
+``rec_polys``). ``parse_paddle_output`` accepts both shapes and is unit-tested
+on representative structures; the real engine is verified only by the opt-in
+integration test.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from pathlib import Path
+from typing import Any
+
+from app.services.vision.preprocessing import DecodedImage
+from app.services.vision.providers import ProviderUnavailable, RawDetection, RawOcrLine
+
+_PADDLE_LANG = {"en": "en", "ar": "arabic"}
+
+
+def _require_file(path: str | Path, what: str) -> Path:
+    resolved = Path(path).expanduser()
+    if not resolved.is_absolute() or not resolved.exists():
+        raise ProviderUnavailable(f"{what} must be an existing absolute local path (no downloads)", reason="model_files_missing")
+    return resolved
+
+
+def _to_array(image: DecodedImage):
+    try:
+        import numpy as np
+    except ImportError as exc:  # pragma: no cover - depends on environment
+        raise ProviderUnavailable("numpy is not installed", reason="runtime_not_installed") from exc
+    return np.frombuffer(image.rgb, dtype=np.uint8).reshape(image.height, image.width, 3)
+
+
+class YoloDetector:
+    name = "ultralytics-yolo"
+
+    def __init__(self, model_path: str | Path, *, device: str = "cpu") -> None:
+        path = _require_file(model_path, "YOLO model path")
+        try:
+            from ultralytics import YOLO
+        except ImportError as exc:
+            raise ProviderUnavailable("ultralytics is not installed", reason="runtime_not_installed") from exc
+        self._model = YOLO(str(path))
+        self._device = device
+        self.model_version = path.name
+        self.labels = frozenset(str(v).strip().lower() for v in self._model.names.values())
+
+    def detect(self, image: DecodedImage) -> list[RawDetection]:
+        results = self._model.predict(_to_array(image), device=self._device, verbose=False)
+        raw: list[RawDetection] = []
+        for result in results:
+            names = result.names
+            for box in result.boxes:
+                x0, y0, x1, y1 = (float(v) for v in box.xyxy[0].tolist())
+                raw.append(
+                    RawDetection(
+                        label=str(names[int(box.cls[0])]),
+                        confidence=float(box.conf[0]),
+                        box=(x0, y0, x1, y1),
+                        normalized=False,
+                    )
+                )
+        return raw
+
+
+def _polygon_box(points: Any) -> tuple[float, float, float, float]:
+    pts = points.tolist() if hasattr(points, "tolist") else points
+    if not isinstance(pts, Iterable):
+        raise ValueError("polygon is not iterable")
+    pts = list(pts)
+    if len(pts) == 4 and all(isinstance(v, (int, float)) for v in pts):
+        x0, y0, x1, y1 = (float(v) for v in pts)  # already a box
+        return x0, y0, x1, y1
+    xs = [float(p[0]) for p in pts]
+    ys = [float(p[1]) for p in pts]
+    if not xs:
+        raise ValueError("empty polygon")
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def parse_paddle_output(output: Any, *, language: str) -> list[RawOcrLine]:
+    """Normalise PaddleOCR 2.x or 3.x output into ``RawOcrLine`` (pixel boxes).
+
+    Malformed entries are skipped, never guessed. Validation of the values
+    (confidence range, box bounds) happens later in ``normalize_ocr``.
+    """
+    raw: list[RawOcrLine] = []
+    for page in output or []:
+        if page is None:
+            continue
+        mapping = page if isinstance(page, Mapping) else getattr(page, "json", None)
+        if isinstance(mapping, Mapping) and "res" in mapping and isinstance(mapping["res"], Mapping):
+            mapping = mapping["res"]
+        if isinstance(mapping, Mapping) and "rec_texts" in mapping:
+            # PaddleOCR 3.x result
+            texts = list(mapping.get("rec_texts") or [])
+            scores = list(mapping.get("rec_scores") or [])
+            polys = mapping.get("rec_polys")
+            if polys is None:
+                polys = mapping.get("rec_boxes")
+            polys = list(polys) if polys is not None else []
+            for text, score, poly in zip(texts, scores, polys):
+                try:
+                    box = _polygon_box(poly)
+                    raw.append(RawOcrLine(str(text), float(score), box, False, language))
+                except (TypeError, ValueError, IndexError):
+                    continue
+            continue
+        # PaddleOCR 2.x: list of [points, (text, confidence)]
+        for entry in page:
+            try:
+                points, (text, confidence) = entry
+                box = _polygon_box(points)
+                raw.append(RawOcrLine(str(text), float(confidence), box, False, language))
+            except (TypeError, ValueError, IndexError):
+                continue
+    return raw
+
+
+class PaddleOcrEngine:
+    name = "paddleocr"
+
+    def __init__(self, *, language: str, det_model_dir: str, rec_model_dir: str) -> None:
+        if language not in _PADDLE_LANG:
+            raise ProviderUnavailable(f"PaddleOCR language '{language}' is not configured", reason="language_unavailable")
+        det = _require_file(det_model_dir, "PaddleOCR detection model dir")
+        rec = _require_file(rec_model_dir, "PaddleOCR recognition model dir")
+        try:
+            import paddleocr
+            from paddleocr import PaddleOCR
+        except ImportError as exc:
+            raise ProviderUnavailable("paddleocr is not installed", reason="runtime_not_installed") from exc
+        major = str(getattr(paddleocr, "__version__", "2")).split(".", 1)[0]
+        self._v3 = major.isdigit() and int(major) >= 3
+        if self._v3:
+            self._engine = PaddleOCR(
+                lang=_PADDLE_LANG[language],
+                text_detection_model_dir=str(det),
+                text_recognition_model_dir=str(rec),
+                use_textline_orientation=True,
+                use_doc_orientation_classify=False,
+                use_doc_unwarping=False,
+            )
+        else:
+            self._engine = PaddleOCR(
+                lang=_PADDLE_LANG[language],
+                det_model_dir=str(det),
+                rec_model_dir=str(rec),
+                use_angle_cls=True,
+                show_log=False,
+            )
+        self._language = language
+        self.model_version = f"paddleocr-{getattr(paddleocr, '__version__', '?')}:{det.name}+{rec.name}"
+        self.languages = frozenset({language})
+
+    def read(self, image: DecodedImage, languages: frozenset[str]) -> list[RawOcrLine]:
+        if languages - self.languages:
+            raise ProviderUnavailable("requested OCR language is not loaded", reason="language_unavailable")
+        # PaddleOCR expects BGR arrays (OpenCV convention).
+        bgr = _to_array(image)[:, :, ::-1].copy()
+        if self._v3:
+            output = self._engine.predict(bgr)
+        else:
+            output = self._engine.ocr(bgr, cls=True)
+        return parse_paddle_output(output, language=self._language)

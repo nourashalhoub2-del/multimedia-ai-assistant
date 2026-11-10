@@ -1,10 +1,12 @@
 import { PlaceholderScreen } from './PlaceholderScreen';
+import { useLocalization } from '../localization/LocalizationProvider';
 
 export function HistoryScreen() {
+  const { copy } = useLocalization();
   return (
     <PlaceholderScreen
-      description="Question history is not connected yet. No sessions, questions, or answers are available on this screen."
-      title="History"
+      description={copy.history.description}
+      title={copy.history.title}
     />
   );
 }

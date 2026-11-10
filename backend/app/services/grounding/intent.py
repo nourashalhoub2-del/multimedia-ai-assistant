@@ -1,0 +1,140 @@
+"""Question intent classification (English + Arabic keywords; deterministic)."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from datetime import timedelta
+from typing import Literal
+
+Intent = Literal[
+    "safety",  # "is it safe to cross?" -> never answered affirmatively
+    "change",  # "what changed?"
+    "history",  # "what did you see earlier?", "when did you see X?"
+    "text_presence",  # "is there any text?"
+    "read_text",  # "read the sign"
+    "scene",  # "what is in front of me?", "what objects can you see?"
+    "find",  # "is there a chair?", "where is the door?" (needs a known label)
+    "count",  # "how many chairs?" (needs a known label)
+    "unknown",
+]
+
+_PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
+    (
+        "safety",
+        re.compile(
+            r"\b(safe|dangerous|danger|cross the (road|street)|clear path|can i (walk|go|cross))\b"
+            r"|آمن|خطر|أعبر|اعبر",
+        ),
+    ),
+    (
+        "change",
+        re.compile(r"\b(what (has )?changed|anything (new|different)|what'?s different)\b|تغير|تغيّر|اختلف"),
+    ),
+    (
+        "history",
+        re.compile(
+            r"\b(earlier|before|previously|last time|when did you see|what did you see)\b"
+            r"|سابقا|سابقاً|من قبل|قبل قليل|متى رأيت|ماذا رأيت",
+        ),
+    ),
+    (
+        "text_presence",
+        re.compile(r"\b(is there|are there|any)\b.*\b(text|writing|words|sign)\b|هل يوجد (نص|كتابة)"),
+    ),
+    ("read_text", re.compile(r"\b(read|sign|text|says?|written|label)\b|اقرأ|إقرأ|لافتة|لوحة|مكتوب|نص")),
+    (
+        "scene",
+        re.compile(
+            r"\b(in front|around me|what (do|can) you see|what objects|what is (this|that|here)|describe)\b"
+            r"|أمامي|حولي|ماذا ترى|ما هذا|صف",
+        ),
+    ),
+]
+
+
+def normalize_question(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text).lower()
+    # Arabic: strip tatweel and harakat so keyword matching is robust.
+    text = re.sub(r"[ـً-ْ]", "", text)
+    return " ".join(text.split())
+
+
+def classify(question: str) -> Intent:
+    q = normalize_question(question)
+    for intent, pattern in _PATTERNS:
+        if pattern.search(q):
+            return intent
+    return "unknown"
+
+
+_FIND_CUE = re.compile(
+    r"\b(is there|are there|do you see|can you see|where('s| is| are)?|find|any|see (a|an|the|any))\b"
+    r"|هل يوجد|هل توجد|هل ترى|هل تري|اين|أين|ابحث|يوجد"
+)
+
+
+_COUNT_CUE = re.compile(r"\bhow many\b|\bnumber of\b|كم عدد|^كم |\sكم ")
+
+_ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_WORD_NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "five": 5, "ten": 10, "fifteen": 15,
+                 "twenty": 20, "thirty": 30, "few": 3}
+_EN_WINDOW = re.compile(
+    r"\b(?:last|past|previous)\s+(?:(\d{1,3}|a|an|one|two|three|five|ten|fifteen|twenty|thirty|few)\s+)?"
+    r"(seconds?|secs?|minutes?|mins?|hours?)\b"
+)
+_AR_WINDOW = re.compile(r"(?:اخر|آخر|خلال)\s+(?:(\d{1,3})\s+)?(ثانيه|ثانية|ثوان|ثواني|دقيقه|دقيقة|دقائق|ساعه|ساعة|ساعات)")
+MAX_WINDOW = timedelta(hours=24)
+
+
+def parse_time_window(question: str) -> timedelta | None:
+    """'in the last 5 minutes' / 'آخر ٥ دقائق' -> timedelta. None when absent.
+
+    Bounded to 24 h; a bare unit ('the last minute') means one unit.
+    """
+    q = normalize_question(question).translate(_ARABIC_DIGITS)
+    m = _EN_WINDOW.search(q)
+    if m:
+        raw, unit = m.group(1), m.group(2)
+        n = _WORD_NUMBERS.get(raw, None) if raw and not raw.isdigit() else int(raw) if raw else 1
+    else:
+        m = _AR_WINDOW.search(q)
+        if not m:
+            return None
+        n, unit = (int(m.group(1)) if m.group(1) else 1), m.group(2)
+    if not n:
+        return None
+    if unit.startswith(("sec", "ثان", "ثو")):
+        delta = timedelta(seconds=n)
+    elif unit.startswith(("hour", "ساع")):
+        delta = timedelta(hours=n)
+    else:
+        delta = timedelta(minutes=n)
+    return min(delta, MAX_WINDOW)
+
+
+def classify_with_target(question: str, vocabulary) -> tuple[Intent, str | None]:
+    """Intent plus the detector label the question is about (if any).
+
+    ``find`` is only returned when a known label is named, e.g. "is there a
+    chair?"; otherwise the base intent stands. History questions keep their
+    intent but carry the label so earlier sightings can be filtered.
+    """
+    from app.services.grounding.labels import find_requested_label
+
+    base = classify(question)
+    if base in ("safety", "change"):
+        return base, None
+    q = normalize_question(question)
+    label = find_requested_label(q, vocabulary)
+    if base == "history":
+        return base, label
+    if label is None:
+        return base, None
+    if _COUNT_CUE.search(q):
+        return "count", label
+    if base in ("read_text", "text_presence") and "sign" not in label and "إشارة" not in label:
+        return base, None
+    if _FIND_CUE.search(q):
+        return "find", label
+    return base, None

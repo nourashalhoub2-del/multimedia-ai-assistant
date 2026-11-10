@@ -2,11 +2,14 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+_LOCAL_ENVIRONMENTS = frozenset({"development", "test"})
+LEGACY_AUTH_ACK_VALUE = "local-development-only-no-auth"
 
 
 class Settings(BaseSettings):
@@ -28,6 +31,9 @@ class Settings(BaseSettings):
 
     vlm_provider: str = Field(default="mock", alias="VLM_PROVIDER")
     vlm_timeout_seconds: int = Field(default=30, alias="VLM_TIMEOUT_SECONDS")
+    # VLM_PROVIDER=local_llm only: OpenAI-compatible server on loopback/LAN (no cloud).
+    local_llm_url: str = Field(default="", alias="LOCAL_LLM_URL")
+    local_llm_model: str = Field(default="", alias="LOCAL_LLM_MODEL")
     mock_ocr_confidence_threshold: float = Field(
         default=0.75,
         alias="MOCK_OCR_CONFIDENCE_THRESHOLD",
@@ -47,9 +53,218 @@ class Settings(BaseSettings):
         le=86400,
     )
 
+    # Session-bound authentication (docs/session-auth-contract.md).
+    # "enforced": every session-scoped route requires a session bearer credential.
+    # "legacy": unauthenticated v0.1 behaviour is still accepted; development/test only.
+    session_auth_mode: Literal["enforced", "legacy"] = Field(
+        default="enforced",
+        alias="SESSION_AUTH_MODE",
+    )
+    session_ttl_seconds: int = Field(
+        default=7200,
+        alias="SESSION_TTL_SECONDS",
+        ge=300,
+        le=86400,
+    )
+    viewer_grant_ttl_seconds: int = Field(
+        default=3600,
+        alias="VIEWER_GRANT_TTL_SECONDS",
+        ge=60,
+        le=86400,
+    )
+    # "memory" is the only implemented backend. "postgres" is refused at startup
+    # until the PostgreSQL registry is approved, implemented and verified.
+    session_registry_backend: Literal["memory", "postgres"] = Field(
+        default="memory",
+        alias="SESSION_REGISTRY_BACKEND",
+    )
+    # Abuse protection for unauthenticated POST /sessions (provisional defaults,
+    # pending team approval: docs/session-auth-contract.md D8).
+    session_create_rate_limit: int = Field(
+        default=10,
+        alias="SESSION_CREATE_RATE_LIMIT",
+        ge=1,
+        le=1000,
+    )
+    session_create_rate_window_seconds: int = Field(
+        default=60,
+        alias="SESSION_CREATE_RATE_WINDOW_SECONDS",
+        ge=1,
+        le=3600,
+    )
+    max_active_sessions: int = Field(
+        default=500,
+        alias="MAX_ACTIVE_SESSIONS",
+        ge=1,
+        le=100_000,
+    )
+    # Hard bound on all stored sessions (active + ended/expired awaiting cleanup).
+    # When reached, inactive sessions are evicted early; must be >= MAX_ACTIVE_SESSIONS.
+    max_stored_sessions: int = Field(
+        default=5_000,
+        alias="MAX_STORED_SESSIONS",
+        ge=1,
+        le=1_000_000,
+    )
+    max_audit_events: int = Field(
+        default=10_000,
+        alias="MAX_AUDIT_EVENTS",
+        ge=100,
+        le=1_000_000,
+    )
+    # Automatic expiration cleanup of in-memory session METADATA only (never media,
+    # frames or history). The retention value is a provisional in-memory default,
+    # not an approved durable retention period (plan R1 remains pending).
+    session_cleanup_enabled: bool = Field(default=True, alias="SESSION_CLEANUP_ENABLED")
+    session_cleanup_interval_seconds: int = Field(
+        default=300,
+        alias="SESSION_CLEANUP_INTERVAL_SECONDS",
+        ge=10,
+        le=3600,
+    )
+    session_cleanup_batch_limit: int = Field(
+        default=500,
+        alias="SESSION_CLEANUP_BATCH_LIMIT",
+        ge=1,
+        le=10_000,
+    )
+    session_metadata_retention_seconds: int = Field(
+        default=3600,
+        alias="SESSION_METADATA_RETENTION_SECONDS",
+        ge=0,
+        le=604_800,
+    )
+    max_viewer_grants_per_session: int = Field(
+        default=3,
+        alias="MAX_VIEWER_GRANTS_PER_SESSION",
+        ge=0,
+        le=20,
+    )
+
+    # Second, deliberate step required for legacy mode. Intentionally absent from
+    # .env.example so copying the example file can never enable legacy mode.
+    session_auth_legacy_ack: str = Field(default="", alias="SESSION_AUTH_LEGACY_ACK")
+
+    # Real media streaming (LiveKit token issuance) gate. Off by default and only
+    # permitted in development/test until consent-withdrawal enforcement (server-side
+    # participant removal) and retention requirements are approved and implemented.
+    media_streaming_enabled: bool = Field(default=False, alias="MEDIA_STREAMING_ENABLED")
+
+    # Server-side LiveKit room control (D6). "none" = no network calls (default).
+    # "livekit" = real controller, NOT verified against a real server; refused
+    # outside development/test until it is.
+    livekit_room_control: Literal["none", "livekit"] = Field(
+        default="none",
+        alias="LIVEKIT_ROOM_CONTROL",
+    )
+    livekit_room_control_timeout_seconds: float = Field(
+        default=5.0,
+        alias="LIVEKIT_ROOM_CONTROL_TIMEOUT_SECONDS",
+        ge=0.5,
+        le=30.0,
+    )
+    livekit_room_control_retry_interval_seconds: int = Field(
+        default=30,
+        alias="LIVEKIT_ROOM_CONTROL_RETRY_INTERVAL_SECONDS",
+        ge=5,
+        le=600,
+    )
+    livekit_room_control_max_pending: int = Field(
+        default=1000,
+        alias="LIVEKIT_ROOM_CONTROL_MAX_PENDING",
+        ge=10,
+        le=100_000,
+    )
+
+    # Delete derived visual evidence (labels/OCR/provenance) when camera consent is
+    # withdrawn. Q&A history is unaffected (D9). Privacy-first default.
+    purge_evidence_on_camera_withdrawal: bool = Field(
+        default=True, alias="PURGE_EVIDENCE_ON_CAMERA_WITHDRAWAL"
+    )
+    # ----- Voice questions (speech in/out). Disabled; not mounted unless enabled. -----
+    voice_questions_enabled: bool = Field(default=False, alias="VOICE_QUESTIONS_ENABLED")
+    stt_provider: Literal["none", "faster_whisper"] = Field(default="none", alias="STT_PROVIDER")
+    stt_model_dir: str = Field(default="", alias="STT_MODEL_DIR")
+    stt_device: Literal["cpu", "cuda"] = Field(default="cpu", alias="STT_DEVICE")
+    stt_timeout_seconds: float = Field(default=15.0, alias="STT_TIMEOUT_SECONDS", ge=1.0, le=120.0)
+    tts_provider: Literal["none", "piper"] = Field(default="none", alias="TTS_PROVIDER")
+    piper_executable: str = Field(default="", alias="PIPER_EXECUTABLE")
+    piper_voice_en: str = Field(default="", alias="PIPER_VOICE_EN")
+    piper_voice_ar: str = Field(default="", alias="PIPER_VOICE_AR")
+    tts_timeout_seconds: float = Field(default=10.0, alias="TTS_TIMEOUT_SECONDS", ge=1.0, le=120.0)
+    voice_max_concurrent: int = Field(default=1, alias="VOICE_MAX_CONCURRENT", ge=1, le=8)
+    voice_rate_limit_per_minute: int = Field(default=10, alias="VOICE_RATE_LIMIT_PER_MINUTE", ge=1, le=120)
+
+    # Per-session LiveKit token issuance limit (each token may create a room server-side).
+    livekit_token_rate_limit_per_minute: int = Field(
+        default=20, alias="LIVEKIT_TOKEN_RATE_LIMIT_PER_MINUTE", ge=1, le=600
+    )
+    # Redact session IDs, query values and credentials from access/app logs.
+    access_log_redaction: bool = Field(default=True, alias="ACCESS_LOG_REDACTION")
+
+    # ----- Controlled frame ingestion (proposal D12-B, docs/frame-ingestion-contract.md) -----
+    # Off by default. When off, POST /sessions/{id}/frames is NOT MOUNTED at all.
+    # Refused outside development/test until the team approves D12.
+    frame_ingestion_enabled: bool = Field(default=False, alias="FRAME_INGESTION_ENABLED")
+    frame_max_bytes: int = Field(default=2 * 1024 * 1024, alias="FRAME_MAX_BYTES", ge=1024, le=4 * 1024 * 1024)
+    frame_max_dimension: int = Field(default=4096, alias="FRAME_MAX_DIMENSION", ge=64, le=4096)
+    # Sampling: minimum spacing between accepted frames of one session.
+    frame_min_interval_ms: int = Field(default=1000, alias="FRAME_MIN_INTERVAL_MS", ge=100, le=60_000)
+    frame_rate_limit_per_minute: int = Field(default=30, alias="FRAME_RATE_LIMIT_PER_MINUTE", ge=1, le=600)
+    # Backpressure: frames processed concurrently across ALL sessions.
+    frame_max_concurrent: int = Field(default=2, alias="FRAME_MAX_CONCURRENT", ge=1, le=32)
+    frame_max_age_seconds: int = Field(default=30, alias="FRAME_MAX_AGE_SECONDS", ge=1, le=300)
+    frame_max_stored_per_session: int = Field(default=200, alias="FRAME_MAX_STORED_PER_SESSION", ge=1, le=5000)
+    # Derived-evidence (labels/OCR text, never pixels) retention in visual memory.
+    visual_memory_retention_seconds: int = Field(
+        default=3600, alias="VISUAL_MEMORY_RETENTION_SECONDS", ge=60, le=86_400
+    )
+
+    # ----- Vision providers (local files only; nothing is downloaded) -----
+    vision_detector: Literal["none", "yolo_onnx", "ultralytics"] = Field(default="none", alias="VISION_DETECTOR")
+    vision_detector_model_path: str = Field(default="", alias="VISION_DETECTOR_MODEL_PATH")
+    vision_detector_labels_path: str = Field(default="", alias="VISION_DETECTOR_LABELS_PATH")
+    vision_device: Literal["cpu", "cuda"] = Field(default="cpu", alias="VISION_DEVICE")
+    vision_detection_min_confidence: float = Field(
+        default=0.35, alias="VISION_DETECTION_MIN_CONFIDENCE", ge=0.0, le=1.0
+    )
+    vision_detection_iou: float = Field(default=0.45, alias="VISION_DETECTION_IOU", ge=0.0, le=1.0)
+    vision_ocr: Literal["none", "paddleocr"] = Field(default="none", alias="VISION_OCR")
+    vision_ocr_language: Literal["en", "ar"] = Field(default="en", alias="VISION_OCR_LANGUAGE")
+    vision_ocr_det_model_dir: str = Field(default="", alias="VISION_OCR_DET_MODEL_DIR")
+    vision_ocr_rec_model_dir: str = Field(default="", alias="VISION_OCR_REC_MODEL_DIR")
+    vision_ocr_min_confidence: float = Field(default=0.5, alias="VISION_OCR_MIN_CONFIDENCE", ge=0.0, le=1.0)
+    vision_step_timeout_seconds: float = Field(default=10.0, alias="VISION_STEP_TIMEOUT_SECONDS", ge=0.5, le=120.0)
+    vision_max_side: int = Field(default=1280, alias="VISION_MAX_SIDE", ge=64, le=4096)
+    vision_threads: int = Field(default=2, alias="VISION_THREADS", ge=1, le=16)
+    vision_reload_cooldown_seconds: float = Field(
+        default=60.0, alias="VISION_RELOAD_COOLDOWN_SECONDS", ge=1.0, le=3600.0
+    )
+
+    @model_validator(mode="after")
+    def _stored_bound_covers_active_cap(self) -> "Settings":
+        if self.max_stored_sessions < self.max_active_sessions:
+            raise ValueError("MAX_STORED_SESSIONS must be >= MAX_ACTIVE_SESSIONS")
+        return self
+
+    @property
+    def is_local_environment(self) -> bool:
+        return self.app_env.strip().lower() in _LOCAL_ENVIRONMENTS
+
+    @property
+    def legacy_auth_allowed(self) -> bool:
+        return (
+            self.is_local_environment
+            and self.session_auth_legacy_ack.strip() == LEGACY_AUTH_ACK_VALUE
+            and not self.media_streaming_enabled
+        )
+
     @property
     def cors_origin_list(self) -> list[str]:
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        origins = [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        if "*" in origins and not self.is_local_environment:
+            raise ValueError("CORS_ORIGINS='*' is only allowed when APP_ENV is development/test.")
+        return origins
 
 
 @lru_cache

@@ -17,7 +17,10 @@ LiveKitRole = Literal["publisher", "viewer"]
 class LiveKitTokenCreate(BaseModel):
     session_id: UuidV4
     role: LiveKitRole
-    participant_identity: str = Field(min_length=1, max_length=256)
+    # Optional since v0.2 (session-bound auth): the server derives the identity
+    # and room. If supplied with a session credential they must match the
+    # server-derived values or the request is rejected with 403.
+    participant_identity: str | None = Field(default=None, min_length=1, max_length=256)
     room_name: str | None = Field(default=None, max_length=256)
 
     @field_validator("session_id", mode="after")

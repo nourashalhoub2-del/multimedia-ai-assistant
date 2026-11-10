@@ -1,0 +1,627 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:viewsense_flutter/camera/local_camera.dart';
+import 'package:viewsense_flutter/session/owner_session.dart';
+
+import 'helpers.dart';
+
+class _FakeCameraSession implements LocalCameraSession {
+  _FakeCameraSession({this.initializeFailure, this.initializeGate});
+
+  final LocalCameraException? initializeFailure;
+
+  /// When set, initialize() waits for it (e.g. an OS permission dialog).
+  final Completer<void>? initializeGate;
+  int initializeCalls = 0;
+  int disposeCalls = 0;
+
+  @override
+  double get aspectRatio => 4 / 3;
+
+  // Like the plugin's CameraPreview: sizes itself to the rotated
+  // (portrait 3:4) ratio from the width it is given.
+  @override
+  Widget buildPreview() => const AspectRatio(
+    aspectRatio: 3 / 4,
+    child: ColoredBox(key: Key('fake-camera-preview'), color: Colors.black),
+  );
+
+  @override
+  Future<void> initialize() async {
+    initializeCalls += 1;
+    if (initializeGate case final gate?) await gate.future;
+    if (initializeFailure case final failure?) throw failure;
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposeCalls += 1;
+  }
+}
+
+class _FakeCameraGateway implements LocalCameraGateway {
+  _FakeCameraGateway(this.session);
+
+  final _FakeCameraSession session;
+  int createCalls = 0;
+
+  @override
+  Future<LocalCameraSession> createRearSession() async {
+    createCalls += 1;
+    return session;
+  }
+}
+
+class _FakeOwnerSessionGateway implements OwnerSessionGateway {
+  _FakeOwnerSessionGateway({
+    this.createFailure,
+    this.lifetime = const Duration(hours: 1),
+    this.replaceFailure,
+    this.endFailure,
+    this.createGate,
+  });
+
+  final SessionException? createFailure;
+  final SessionException? replaceFailure;
+  final SessionException? endFailure;
+
+  /// When set, create() waits for it (a slow backend).
+  final Completer<void>? createGate;
+  int createCalls = 0;
+  final Duration lifetime;
+  final List<SessionConsent> createdConsents = [];
+  final List<SessionConsent> replacementConsents = [];
+  int endCalls = 0;
+
+  @override
+  Future<OwnerSession> create(SessionConsent consent) async {
+    createCalls += 1;
+    if (createGate case final gate?) await gate.future;
+    if (createFailure case final failure?) throw failure;
+    createdConsents.add(consent);
+    return OwnerSession(
+      sessionId: 'server-generated-session',
+      accessToken: 'owner-token-kept-in-memory',
+      expiresAt: DateTime.now().toUtc().add(lifetime),
+      consent: consent,
+    );
+  }
+
+  @override
+  Future<OwnerSession> replaceConsent(
+    OwnerSession session,
+    SessionConsent consent,
+  ) async {
+    replacementConsents.add(consent);
+    if (replaceFailure case final failure?) throw failure;
+    return session.withConsent(consent);
+  }
+
+  @override
+  Future<void> end(OwnerSession session) async {
+    endCalls += 1;
+    if (endFailure case final failure?) throw failure;
+  }
+}
+
+Future<void> _openCamera(
+  WidgetTester tester,
+  _FakeCameraGateway gateway,
+  _FakeOwnerSessionGateway sessions,
+) async {
+  await pumpApp(tester, cameraGateway: gateway, sessionGateway: sessions);
+  await tapTab(tester, 'nav-camera');
+}
+
+Future<void> _consentAndStart(WidgetTester tester) async {
+  await scrollAndTap(tester, find.byKey(const Key('camera-consent-camera')));
+  await scrollAndTap(tester, find.byKey(const Key('camera-start')));
+}
+
+void main() {
+  testWidgets('does not touch camera hardware before explicit consent', (
+    tester,
+  ) async {
+    final gateway = _FakeCameraGateway(_FakeCameraSession());
+    final sessions = _FakeOwnerSessionGateway();
+    await _openCamera(tester, gateway, sessions);
+
+    expect(gateway.createCalls, 0);
+    expect(sessions.createdConsents, isEmpty);
+    final start = tester.widget<FilledButton>(
+      find.byKey(const Key('camera-start')),
+    );
+    expect(start.onPressed, isNull);
+    expect(
+      find.text('No photos or videos are captured or saved.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Nothing is uploaded, streamed, or sent to the backend.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('explicit consent starts a local preview and stop releases it', (
+    tester,
+  ) async {
+    final session = _FakeCameraSession();
+    final gateway = _FakeCameraGateway(session);
+    final sessions = _FakeOwnerSessionGateway();
+    await _openCamera(tester, gateway, sessions);
+
+    await _consentAndStart(tester);
+
+    expect(gateway.createCalls, 1);
+    expect(sessions.createdConsents, hasLength(1));
+    expect(sessions.createdConsents.single.camera, isTrue);
+    expect(sessions.createdConsents.single.microphone, isFalse);
+    expect(sessions.createdConsents.single.liveStream, isFalse);
+    expect(session.initializeCalls, 1);
+    expect(find.byKey(const Key('fake-camera-preview')), findsOneWidget);
+    expect(find.text('Local preview active'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('camera-stop')));
+    await tester.pumpAndSettle();
+
+    expect(session.disposeCalls, 1);
+    expect(sessions.replacementConsents.single.camera, isFalse);
+    expect(sessions.replacementConsents.single.microphone, isFalse);
+    expect(sessions.replacementConsents.single.liveStream, isFalse);
+    expect(sessions.endCalls, 1);
+    expect(find.text('Before using the camera'), findsOneWidget);
+    expect(find.byKey(const Key('fake-camera-preview')), findsNothing);
+  });
+
+  testWidgets('leaving the Camera tab stops preview and withdraws consent', (
+    tester,
+  ) async {
+    final session = _FakeCameraSession();
+    final gateway = _FakeCameraGateway(session);
+    final sessions = _FakeOwnerSessionGateway();
+    await _openCamera(tester, gateway, sessions);
+    await _consentAndStart(tester);
+
+    await tapTab(tester, 'nav-home');
+    expect(session.disposeCalls, 1);
+
+    await tapTab(tester, 'nav-camera');
+    expect(find.text('Before using the camera'), findsOneWidget);
+    expect(find.byKey(const Key('fake-camera-preview')), findsNothing);
+    expect(
+      gateway.createCalls,
+      1,
+      reason: 'tab return must not restart the camera',
+    );
+  });
+
+  for (final background in [
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+    AppLifecycleState.detached,
+  ]) {
+    testWidgets(
+      'backgrounding ($background) stops preview and requires consent again',
+      (tester) async {
+        final session = _FakeCameraSession();
+        final gateway = _FakeCameraGateway(session);
+        final sessions = _FakeOwnerSessionGateway();
+        await _openCamera(tester, gateway, sessions);
+        await _consentAndStart(tester);
+
+        tester.binding.handleAppLifecycleStateChanged(background);
+        await tester.pumpAndSettle();
+
+        expect(session.disposeCalls, 1);
+        expect(sessions.replacementConsents.single.camera, isFalse);
+        expect(sessions.endCalls, 1);
+        // No frames are drawn while hidden/paused; check the UI after resume.
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Before using the camera'), findsOneWidget);
+        expect(
+          gateway.createCalls,
+          1,
+          reason: 'resume must not restart the camera',
+        );
+        expect(find.byKey(const Key('fake-camera-preview')), findsNothing);
+      },
+    );
+  }
+
+  testWidgets(
+    'focus loss while visible (screenshot toolbar) keeps the preview',
+    (tester) async {
+      // Reproduced on Samsung A51: the screenshot toolbar takes window focus;
+      // Flutter reports `inactive` while the activity is still resumed.
+      final session = _FakeCameraSession();
+      final gateway = _FakeCameraGateway(session);
+      final sessions = _FakeOwnerSessionGateway();
+      await _openCamera(tester, gateway, sessions);
+      await _consentAndStart(tester);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pumpAndSettle();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(session.disposeCalls, 0);
+      expect(sessions.endCalls, 0);
+      expect(find.byKey(const Key('fake-camera-preview')), findsOneWidget);
+      expect(find.byKey(const Key('camera-stop')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'permission dialog (inactive while starting) does not cancel the start',
+    (tester) async {
+      // Reproduced on Samsung A51: the OS permission dialog made the app
+      // inactive during initialize(), which used to cancel the first start.
+      final gate = Completer<void>();
+      final session = _FakeCameraSession(initializeGate: gate);
+      final gateway = _FakeCameraGateway(session);
+      final sessions = _FakeOwnerSessionGateway();
+      await _openCamera(tester, gateway, sessions);
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('camera-consent-camera')),
+      );
+      await tester.tap(find.byKey(const Key('camera-start')));
+      await tester.pump();
+      expect(session.initializeCalls, 1);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(session.disposeCalls, 0);
+      expect(sessions.endCalls, 0);
+      expect(find.byKey(const Key('fake-camera-preview')), findsOneWidget);
+      expect(gateway.createCalls, 1, reason: 'one tap must be enough');
+
+      // Real backgrounding still stops and releases everything.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pumpAndSettle();
+      expect(session.disposeCalls, 1);
+      expect(sessions.endCalls, 1);
+    },
+  );
+
+  testWidgets('backgrounding during a pending start cancels it', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final session = _FakeCameraSession(initializeGate: gate);
+    final gateway = _FakeCameraGateway(session);
+    final sessions = _FakeOwnerSessionGateway();
+    await _openCamera(tester, gateway, sessions);
+    await scrollAndTap(tester, find.byKey(const Key('camera-consent-camera')));
+    await tester.tap(find.byKey(const Key('camera-start')));
+    await tester.pump();
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.pump();
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(session.disposeCalls, 1);
+    expect(sessions.endCalls, 1);
+    expect(find.byKey(const Key('fake-camera-preview')), findsNothing);
+    expect(find.text('Before using the camera'), findsOneWidget);
+  });
+
+  for (final (name, size) in [
+    ('portrait', const Size(412, 915)),
+    ('landscape', const Size(915, 412)),
+  ]) {
+    testWidgets('$name viewfinder fills the width, crops, keeps Stop visible', (
+      tester,
+    ) async {
+      final session = _FakeCameraSession();
+      final gateway = _FakeCameraGateway(session);
+      final sessions = _FakeOwnerSessionGateway();
+      await pumpApp(
+        tester,
+        logicalSize: size,
+        cameraGateway: gateway,
+        sessionGateway: sessions,
+      );
+      await tapTab(tester, 'nav-camera');
+      await _consentAndStart(tester);
+
+      final viewfinder = tester.getRect(
+        find.byKey(const Key('camera-viewfinder')),
+      );
+      final preview = tester.getRect(
+        find.byKey(const Key('fake-camera-preview')),
+      );
+      if (size.height > size.width) {
+        expect(viewfinder.height, greaterThan(viewfinder.width));
+        expect(viewfinder.height, greaterThanOrEqualTo(size.height * 0.55));
+      } else {
+        expect(viewfinder.height, greaterThanOrEqualTo(size.height * 0.7));
+      }
+      // Cover: the 3:4 preview fills the viewfinder in both directions
+      // (cropped, never letterboxed) and keeps its own aspect ratio.
+      expect(preview.width, greaterThanOrEqualTo(viewfinder.width - 0.5));
+      expect(preview.height, greaterThanOrEqualTo(viewfinder.height - 0.5));
+      expect(preview.width / preview.height, closeTo(3 / 4, 0.001));
+
+      // Stop is within the visible screen without scrolling.
+      final stop = tester.getRect(find.byKey(const Key('camera-stop')));
+      expect(stop.top, greaterThanOrEqualTo(0));
+      expect(stop.bottom, lessThanOrEqualTo(size.height));
+      await tester.tap(find.byKey(const Key('camera-stop')));
+      await tester.pumpAndSettle();
+      expect(session.disposeCalls, 1);
+      expect(sessions.endCalls, 1);
+    });
+  }
+
+  testWidgets('permission denial is recoverable and honestly reported', (
+    tester,
+  ) async {
+    final session = _FakeCameraSession(
+      initializeFailure: const LocalCameraException(LocalCameraFailure.denied),
+    );
+    final gateway = _FakeCameraGateway(session);
+    final sessions = _FakeOwnerSessionGateway();
+    await _openCamera(tester, gateway, sessions);
+
+    await _consentAndStart(tester);
+
+    expect(session.disposeCalls, 1);
+    expect(find.text('Camera could not start'), findsOneWidget);
+    expect(
+      find.text(
+        'Camera access was denied. You can review the consent and try again.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('camera-start')), findsOneWidget);
+  });
+
+  testWidgets('separate consent flags are sent without starting other media', (
+    tester,
+  ) async {
+    final camera = _FakeCameraSession();
+    final gateway = _FakeCameraGateway(camera);
+    final sessions = _FakeOwnerSessionGateway();
+    await _openCamera(tester, gateway, sessions);
+
+    await scrollAndTap(tester, find.byKey(const Key('camera-consent-camera')));
+    await scrollAndTap(
+      tester,
+      find.byKey(const Key('camera-consent-microphone')),
+    );
+    await scrollAndTap(
+      tester,
+      find.byKey(const Key('camera-consent-streaming')),
+    );
+    await scrollAndTap(tester, find.byKey(const Key('camera-start')));
+
+    final consent = sessions.createdConsents.single;
+    expect(consent.camera, isTrue);
+    expect(consent.microphone, isTrue);
+    expect(consent.liveStream, isTrue);
+    expect(camera.initializeCalls, 1);
+    expect(find.text('Local preview active'), findsOneWidget);
+  });
+
+  testWidgets('401 drops the credential and returns to safe consent flow', (
+    tester,
+  ) async {
+    final gateway = _FakeCameraGateway(_FakeCameraSession());
+    final sessions = _FakeOwnerSessionGateway(
+      createFailure: const SessionException(SessionFailure.unauthorized),
+    );
+    await _openCamera(tester, gateway, sessions);
+
+    await _consentAndStart(tester);
+
+    expect(gateway.createCalls, 0);
+    expect(find.textContaining('no longer authorized'), findsOneWidget);
+    expect(find.byKey(const Key('camera-start')), findsOneWidget);
+  });
+
+  testWidgets('403 does not open the camera', (tester) async {
+    final gateway = _FakeCameraGateway(_FakeCameraSession());
+    final sessions = _FakeOwnerSessionGateway(
+      createFailure: const SessionException(SessionFailure.forbidden),
+    );
+    await _openCamera(tester, gateway, sessions);
+
+    await _consentAndStart(tester);
+
+    expect(gateway.createCalls, 0);
+    expect(find.textContaining('cannot perform this action'), findsOneWidget);
+  });
+
+  testWidgets('server expiry stops preview and drops the owner credential', (
+    tester,
+  ) async {
+    final camera = _FakeCameraSession();
+    final gateway = _FakeCameraGateway(camera);
+    final sessions = _FakeOwnerSessionGateway(
+      lifetime: const Duration(seconds: 1),
+    );
+    await _openCamera(tester, gateway, sessions);
+    await _consentAndStart(tester);
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(camera.disposeCalls, 1);
+    expect(find.byKey(const Key('fake-camera-preview')), findsNothing);
+    expect(find.textContaining('no longer authorized'), findsOneWidget);
+    expect(
+      sessions.replacementConsents,
+      isEmpty,
+      reason: 'an expired credential must be dropped, not reused',
+    );
+  });
+
+  group('backend failure paths', () {
+    for (final (failure, message) in [
+      (
+        SessionFailure.unavailable,
+        'The protected session service is unavailable. Check the connection and try again.',
+      ),
+      (
+        SessionFailure.invalidResponse,
+        'The session service returned an unexpected response. Do not start the camera.',
+      ),
+    ]) {
+      testWidgets('$failure at start never opens the camera', (tester) async {
+        final gateway = _FakeCameraGateway(_FakeCameraSession());
+        final sessions = _FakeOwnerSessionGateway(
+          createFailure: SessionException(failure),
+        );
+        await _openCamera(tester, gateway, sessions);
+        await _consentAndStart(tester);
+
+        expect(gateway.createCalls, 0);
+        expect(find.text('Camera could not start'), findsOneWidget);
+        expect(find.text(message), findsOneWidget);
+        expect(find.byKey(const Key('fake-camera-preview')), findsNothing);
+      });
+    }
+
+    testWidgets('Stop still ends the session when withdrawal fails', (
+      tester,
+    ) async {
+      final session = _FakeCameraSession();
+      final gateway = _FakeCameraGateway(session);
+      final sessions = _FakeOwnerSessionGateway(
+        replaceFailure: const SessionException(SessionFailure.unavailable),
+      );
+      await _openCamera(tester, gateway, sessions);
+      await _consentAndStart(tester);
+
+      await tester.tap(find.byKey(const Key('camera-stop')));
+      await tester.pumpAndSettle();
+
+      expect(session.disposeCalls, 1, reason: 'camera released first');
+      expect(sessions.endCalls, 1, reason: 'end attempted despite failure');
+      expect(find.text('Before using the camera'), findsOneWidget);
+    });
+
+    testWidgets('unreachable server on Stop never keeps the camera on', (
+      tester,
+    ) async {
+      final session = _FakeCameraSession();
+      final gateway = _FakeCameraGateway(session);
+      final sessions = _FakeOwnerSessionGateway(
+        replaceFailure: const SessionException(SessionFailure.unavailable),
+        endFailure: const SessionException(SessionFailure.unavailable),
+      );
+      await _openCamera(tester, gateway, sessions);
+      await _consentAndStart(tester);
+
+      await tester.tap(find.byKey(const Key('camera-stop')));
+      await tester.pumpAndSettle();
+
+      expect(session.disposeCalls, 1);
+      expect(find.byKey(const Key('fake-camera-preview')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Stop is idempotent', (tester) async {
+      final session = _FakeCameraSession();
+      final gateway = _FakeCameraGateway(session);
+      final sessions = _FakeOwnerSessionGateway();
+      await _openCamera(tester, gateway, sessions);
+      await _consentAndStart(tester);
+
+      await tester.tap(find.byKey(const Key('camera-stop')));
+      await tester.pump();
+      expect(find.byKey(const Key('camera-stop')), findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pumpAndSettle();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(session.disposeCalls, 1);
+      expect(sessions.endCalls, 1);
+    });
+  });
+
+  group('startup races', () {
+    testWidgets('duplicate Start taps create one session', (tester) async {
+      final createGate = Completer<void>();
+      final gateway = _FakeCameraGateway(_FakeCameraSession());
+      final sessions = _FakeOwnerSessionGateway(createGate: createGate);
+      await _openCamera(tester, gateway, sessions);
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('camera-consent-camera')),
+      );
+      final start = find.byKey(const Key('camera-start'));
+      await tester.tap(start);
+      await tester.pump();
+      await tester.tap(start, warnIfMissed: false);
+      await tester.pump();
+      createGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(sessions.createCalls, 1);
+      expect(gateway.createCalls, 1);
+    });
+
+    testWidgets('leaving during session creation never opens the camera', (
+      tester,
+    ) async {
+      final createGate = Completer<void>();
+      final gateway = _FakeCameraGateway(_FakeCameraSession());
+      final sessions = _FakeOwnerSessionGateway(createGate: createGate);
+      await _openCamera(tester, gateway, sessions);
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('camera-consent-camera')),
+      );
+      await tester.tap(find.byKey(const Key('camera-start')));
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('nav-home')));
+      await tester.pump();
+      createGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(gateway.createCalls, 0, reason: 'camera never opened');
+      expect(sessions.endCalls, 1, reason: 'late session is closed');
+      expect(sessions.replacementConsents.single.camera, isFalse);
+    });
+
+    testWidgets('backgrounding during session creation closes it', (
+      tester,
+    ) async {
+      final createGate = Completer<void>();
+      final gateway = _FakeCameraGateway(_FakeCameraSession());
+      final sessions = _FakeOwnerSessionGateway(createGate: createGate);
+      await _openCamera(tester, gateway, sessions);
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('camera-consent-camera')),
+      );
+      await tester.tap(find.byKey(const Key('camera-start')));
+      await tester.pump();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      createGate.complete();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(gateway.createCalls, 0);
+      expect(sessions.endCalls, 1);
+      expect(find.text('Before using the camera'), findsOneWidget);
+    });
+  });
+}

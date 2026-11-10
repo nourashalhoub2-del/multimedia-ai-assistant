@@ -1,0 +1,312 @@
+"""Controlled frame ingestion: owner frame -> vision pipeline -> evidence stores.
+
+Order of checks (cheapest and most privacy-relevant first; nothing touches the
+image bytes until all of them pass):
+  1. session active and camera consent granted (403 / 409);
+  2. per-session rate limit and minimum sampling interval (429 + Retry-After);
+  3. one frame in flight per session (429) and a global concurrency bound
+     (503 + Retry-After): backpressure instead of an unbounded queue;
+  4. duplicate suppression: an identical frame (SHA-256 of the bytes) recently
+     seen in this session is answered from the earlier result, not re-run;
+  5. the pipeline validates format/size/dimensions/timestamp, decodes, runs the
+     configured providers with timeouts, and is CANCELLED between stages if
+     consent is withdrawn or the session ends meanwhile;
+  6. consent is re-checked AFTER processing; evidence is only stored if it is
+     still granted (a withdrawal during inference discards the result).
+
+Never stored or logged: image bytes, pixels, hashes, OCR text, tokens.
+Logged: reason codes, counts, latencies.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import threading
+import time
+from collections import OrderedDict
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from uuid import UUID
+
+from app.core.datetime_utils import utc_now
+from app.core.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    ServiceUnavailableError,
+    TooManyRequestsError,
+)
+from app.schemas.evidence import FrameEvidence
+from app.services.memory.visual_memory import VisualMemory, VisualMemoryRefused
+from app.services.sessions.rate_limit import SlidingWindowRateLimiter
+from app.services.sessions.registry import SessionRegistry
+from app.services.storage.memory_store import SessionStore
+from app.services.vision.image_validation import ImageValidationError
+from app.services.vision.pipeline import ConsentRequired, ProcessingCancelled, VisionResult
+from app.services.vision.factory import VisionRuntime
+
+logger = logging.getLogger(__name__)
+
+_DEDUP_WINDOW = 8
+
+
+@dataclass(frozen=True)
+class IngestOutcome:
+    status: str  # complete | partial | unavailable | duplicate
+    frame_id: UUID | None
+    evidence: FrameEvidence | None
+    issues: tuple[str, ...]
+    quality_issues: tuple[str, ...]
+    timings_ms: dict[str, float]
+    stored: bool
+
+
+@dataclass
+class _SessionState:
+    last_accepted: float | None = None
+    in_flight: bool = False
+    recent: OrderedDict[str, IngestOutcome] = field(default_factory=OrderedDict)
+
+
+class FrameIngestionService:
+    def __init__(
+        self,
+        *,
+        registry: SessionRegistry,
+        store: SessionStore,
+        visual_memory: VisualMemory,
+        runtime: VisionRuntime,
+        min_interval_ms: int,
+        rate_limit_per_minute: int,
+        max_concurrent: int,
+        retention: timedelta,
+        clock: Callable[[], datetime] = utc_now,
+        monotonic: Callable[[], float] = time.monotonic,
+        max_tracked_sessions: int = 10_000,
+    ) -> None:
+        self._registry = registry
+        self._store = store
+        self._memory = visual_memory
+        self._runtime = runtime
+        self._min_interval = min_interval_ms / 1000.0
+        self._limiter = SlidingWindowRateLimiter(
+            max_requests=rate_limit_per_minute, window_seconds=60, clock=clock, max_tracked_keys=max_tracked_sessions
+        )
+        self._slots = threading.BoundedSemaphore(max_concurrent)
+        self._retention = retention
+        self._clock = clock
+        self._monotonic = monotonic
+        self._lock = threading.Lock()
+        self._sessions: OrderedDict[UUID, _SessionState] = OrderedDict()
+        self._max_sessions = max_tracked_sessions
+        self.counters: dict[str, int] = {}
+
+    # ----- public ---------------------------------------------------------------------
+
+    def ingest(
+        self,
+        *,
+        session_id: UUID,
+        image_bytes: bytes,
+        content_type: str | None,
+        captured_at: datetime,
+    ) -> IngestOutcome:
+        self._require_camera_consent(session_id)
+
+        decision = self._limiter.check(str(session_id))
+        if not decision.allowed:
+            self._count("rejected_rate_limit")
+            raise TooManyRequestsError(
+                "Frame rate limit exceeded for this session.",
+                retry_after_seconds=decision.retry_after_seconds,
+                error="frame_rate_limited",
+            )
+
+        digest = hashlib.sha256(image_bytes).hexdigest()
+        with self._lock:
+            state = self._state(session_id)
+            if digest in state.recent:
+                self._count("duplicate")
+                previous = state.recent[digest]
+                return IngestOutcome("duplicate", previous.frame_id, None, previous.issues,
+                                     previous.quality_issues, {}, False)
+            now = self._monotonic()
+            if state.last_accepted is not None and now - state.last_accepted < self._min_interval:
+                wait = self._min_interval - (now - state.last_accepted)
+                self._count("rejected_sampling_interval")
+                raise TooManyRequestsError(
+                    "Frames are being sent faster than the sampling interval.",
+                    retry_after_seconds=max(1, round(wait + 0.499)),
+                    error="frame_sampling_interval",
+                )
+            if state.in_flight:
+                self._count("rejected_in_flight")
+                raise TooManyRequestsError(
+                    "A frame for this session is still being processed.",
+                    retry_after_seconds=1,
+                    error="frame_in_flight",
+                )
+            if not self._slots.acquire(blocking=False):
+                self._count("rejected_backpressure")
+                raise ServiceUnavailableError(
+                    "Frame processing is at capacity. Retry shortly.",
+                    error="frame_backpressure",
+                    retry_after_seconds=1,
+                )
+            state.in_flight = True
+            previous_accepted, state.last_accepted = state.last_accepted, now
+
+        try:
+            result = self._process(session_id, image_bytes, content_type, captured_at)
+            stored = self._store_if_still_consented(session_id, result)
+        except ImageValidationError:
+            # A rejected (invalid/stale) frame does not use up the sampling slot,
+            # so the client's next valid frame is not delayed. It still counted
+            # against the per-minute rate limit above.
+            self._count("rejected_validation")
+            with self._lock:
+                self._state(session_id).last_accepted = previous_accepted
+            raise
+        finally:
+            self._slots.release()
+            with self._lock:
+                self._state(session_id).in_flight = False
+
+        outcome = IngestOutcome(
+            status=result.status,
+            frame_id=result.evidence.frame_id if result.evidence else None,
+            evidence=result.evidence if stored else None,
+            issues=result.issues,
+            quality_issues=result.quality_issues,
+            timings_ms=result.timings_ms,
+            stored=stored,
+        )
+        with self._lock:
+            recent = self._state(session_id).recent
+            recent[digest] = outcome
+            while len(recent) > _DEDUP_WINDOW:
+                recent.popitem(last=False)
+        self._count(f"processed_{result.status}")
+        stats = getattr(self._runtime, "latency", None)
+        if stats is not None:
+            stats.add(result.timings_ms)
+        logger.info(
+            "frame ingest: status=%s issues=%s stored=%s decode_ms=%s detection_ms=%s ocr_ms=%s",
+            result.status, ",".join(result.issues) or "-", stored,
+            result.timings_ms.get("decode"), result.timings_ms.get("detection"), result.timings_ms.get("ocr"),
+        )
+        return outcome
+
+    def forget_session(self, session_id: UUID) -> int:
+        """Delete derived evidence and ingestion state of an ended/expired session."""
+        with self._lock:
+            self._sessions.pop(session_id, None)
+        removed = self._store.delete_frames(session_id)
+        removed_memory = self._memory.delete_session(session_id)
+        return removed + removed_memory
+
+    def sweep(self) -> int:
+        """Forget sessions that are no longer active; purge expired visual memory.
+
+        Called after each session-cleanup run, so expiry (which has no request)
+        also deletes derived evidence.
+        """
+        with self._lock:
+            tracked = list(self._sessions)
+        removed = 0
+        for session_id in tracked:
+            if not self._is_active(session_id):
+                removed += self.forget_session(session_id)
+        removed += self._memory.purge_expired(self._clock())
+        return removed
+
+    # ----- internals -------------------------------------------------------------------
+
+    def _count(self, key: str) -> None:
+        self.counters[key] = self.counters.get(key, 0) + 1
+
+    def _state(self, session_id: UUID) -> _SessionState:
+        state = self._sessions.get(session_id)
+        if state is None:
+            state = _SessionState()
+            self._sessions[session_id] = state
+            while len(self._sessions) > self._max_sessions:
+                self._sessions.popitem(last=False)
+        else:
+            self._sessions.move_to_end(session_id)
+        return state
+
+    def _is_active(self, session_id: UUID) -> bool:
+        try:
+            return self._registry.get_session(session_id).status == "active"
+        except Exception:  # noqa: BLE001 - unknown/purged session counts as inactive
+            return False
+
+    def _require_camera_consent(self, session_id: UUID) -> None:
+        session = self._registry.get_session(session_id)
+        if session.status != "active":
+            raise ConflictError("Session is not active.", error="session_not_active")
+        if not session.consent.camera:
+            raise ForbiddenError("Camera consent is required to analyse frames.", error="consent_required")
+
+    def _still_consented(self, session_id: UUID) -> bool:
+        try:
+            session = self._registry.get_session(session_id)
+        except Exception:  # noqa: BLE001
+            return False
+        return session.status == "active" and session.consent.camera
+
+    def _process(self, session_id, image_bytes, content_type, captured_at) -> VisionResult:
+        session = self._registry.get_session(session_id)
+        try:
+            return self._runtime.pipeline().process_frame(
+                session_id=session_id,
+                consent=session.consent,
+                session_active=session.status == "active",
+                captured_at=captured_at,
+                image_bytes=image_bytes,
+                declared_mime=content_type,
+                should_continue=lambda: self._still_consented(session_id),
+            )
+        except (ConsentRequired, ProcessingCancelled) as exc:
+            self._count("cancelled_consent")
+            raise ForbiddenError(
+                "Camera consent was withdrawn or the session ended; the frame was discarded.",
+                error="consent_withdrawn",
+            ) from exc
+
+    def _store_if_still_consented(self, session_id: UUID, result: VisionResult) -> bool:
+        if result.evidence is None:
+            return False
+        session = self._registry.get_session(session_id)
+        if session.status != "active" or not session.consent.camera:
+            self._count("discarded_after_withdrawal")
+            raise ForbiddenError(
+                "Camera consent was withdrawn during processing; the result was discarded.",
+                error="consent_withdrawn",
+            )
+        self._store.add_frame(result.evidence)
+        try:
+            self._memory.record(
+                result.evidence,
+                consent=session.consent,
+                session_active=True,
+                retention=self._retention,
+                now=self._clock(),
+            )
+        except VisualMemoryRefused:
+            self._count("memory_refused")
+        return True
+
+    def runtime_status(self):
+        return self._runtime.status()
+
+    def metrics(self) -> dict:
+        """Content-free counters and latency aggregates (no IDs, text or bytes)."""
+        stats = getattr(self._runtime, "latency", None)
+        return {
+            "counters": dict(self.counters),
+            "latency": stats.snapshot() if stats is not None else {},
+            "tracked_sessions": len(self._sessions),
+        }

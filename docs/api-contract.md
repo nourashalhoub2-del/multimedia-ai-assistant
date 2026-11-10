@@ -5,6 +5,7 @@
 | **Document version** | `0.1.0` |
 | **Status** | Draft for team workshop (Members 1, 2, 3) |
 | **Implementation** | Only `GET /api/v1/health` is implemented (M3-01). All other routes below are **specified, not implemented**. |
+| **Security addendum** | `docs/session-auth-contract.md` (v0.2.0-proposed, pending approval): session-bound bearer auth and consent for all session-scoped routes. Routes in §4.1–4.4 are implemented over in-memory/mock services. |
 
 **Base URL (local dev):** `http://127.0.0.1:8000`  
 **API prefix:** `/api/v1`  
@@ -540,6 +541,7 @@ Internal or test-only: accept a frame for processing (e.g. upload or worker call
 
 | Version | Date | Changes |
 |---------|------|---------|
+| *0.2.0 (proposed)* | 2026-11-10 | **Not yet approved.** Additive endpoints and fields implemented behind flags or as optional fields: `GET /capabilities`, `GET /sessions/{id}/observations`, flag-gated `POST /sessions/{id}/frames` and `POST /sessions/{id}/voice-questions`, LiveKit token 429, redacted logs, no client tracebacks. Details: `docs/api-additions-2026-11.md`, `docs/frame-ingestion-contract.md`. No existing field or status code changed meaning. |
 | **0.1.0** | 2026-11-05 | Initial team draft: conventions, shared types (`BoundingBox`, `FrameEvidence`, `EvidenceRef`, `Uncertainty`), planned endpoint request/response examples, LiveKit token shape, open decisions table. Health endpoint aligned with M3-01 implementation. |
 
 ---

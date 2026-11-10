@@ -7,18 +7,129 @@ from typing import Annotated
 from fastapi import Depends
 
 from app.config import Settings, get_settings
+from app.services.livekit.room_control import RoomController
+from app.services.memory.visual_memory import VisualMemory
 from app.services.questions.question_service import QuestionService
+from app.services.sessions.rate_limit import SlidingWindowRateLimiter
+from app.services.sessions.registry import SessionRegistry
 from app.services.storage.memory_store import MemoryStore, SessionStore
 from app.services.vlm.factory import create_vlm_provider
 from app.services.vlm.protocol import VlmProvider
 
 _STORE: MemoryStore | None = None
+_REGISTRY: SessionRegistry | None = None
+_SESSION_RATE_LIMITER: SlidingWindowRateLimiter | None = None
+_ROOM_CONTROLLER: RoomController | None = None
+_VISUAL_MEMORY: VisualMemory | None = None
+
+
+def init_visual_memory(memory: VisualMemory | None) -> None:
+    """Bind (or clear) the app-scoped visual memory (called from lifespan)."""
+    global _VISUAL_MEMORY
+    _VISUAL_MEMORY = memory
+
+
+def get_visual_memory_optional() -> VisualMemory | None:
+    return _VISUAL_MEMORY
+
+
+_SPEECH_RUNTIME: object | None = None
+
+
+def init_speech_runtime(runtime: object | None) -> None:
+    global _SPEECH_RUNTIME
+    _SPEECH_RUNTIME = runtime
+
+
+def get_speech_runtime_optional() -> object | None:
+    return _SPEECH_RUNTIME
+
+
+def get_speech_runtime():
+    if _SPEECH_RUNTIME is None:
+        raise RuntimeError("Speech runtime is not initialized")
+    return _SPEECH_RUNTIME
+
+
+def get_visual_memory() -> VisualMemory:
+    if _VISUAL_MEMORY is None:
+        raise RuntimeError("Visual memory is not initialized")
+    return _VISUAL_MEMORY
+
+
+# Set only when FRAME_INGESTION_ENABLED=true (typed loosely to avoid importing vision here).
+_FRAME_INGESTION: object | None = None
+
+
+def init_frame_ingestion(service: object | None) -> None:
+    """Bind (or clear) the frame-ingestion service (called from lifespan)."""
+    global _FRAME_INGESTION
+    _FRAME_INGESTION = service
+
+
+def get_frame_ingestion_optional() -> object | None:
+    """The ingestion service, or None when ingestion is disabled."""
+    return _FRAME_INGESTION
+
+
+def get_frame_ingestion():
+    if _FRAME_INGESTION is None:
+        raise RuntimeError("Frame ingestion is not initialized")
+    return _FRAME_INGESTION
 
 
 def init_app_store(store: MemoryStore) -> None:
     """Bind the application-scoped MemoryStore (called from lifespan)."""
     global _STORE
     _STORE = store
+
+
+def init_session_registry(registry: SessionRegistry) -> None:
+    """Bind the application-scoped SessionRegistry (called from lifespan)."""
+    global _REGISTRY
+    _REGISTRY = registry
+
+
+def get_session_registry() -> SessionRegistry:
+    if _REGISTRY is None:
+        raise RuntimeError("SessionRegistry is not initialized")
+    return _REGISTRY
+
+
+def init_session_rate_limiter(limiter: SlidingWindowRateLimiter) -> None:
+    """Bind the application-scoped POST /sessions rate limiter (called from lifespan)."""
+    global _SESSION_RATE_LIMITER
+    _SESSION_RATE_LIMITER = limiter
+
+
+def get_session_rate_limiter() -> SlidingWindowRateLimiter:
+    if _SESSION_RATE_LIMITER is None:
+        raise RuntimeError("Session rate limiter is not initialized")
+    return _SESSION_RATE_LIMITER
+
+
+_TOKEN_RATE_LIMITER: SlidingWindowRateLimiter | None = None
+
+
+def init_token_rate_limiter(limiter: SlidingWindowRateLimiter | None) -> None:
+    global _TOKEN_RATE_LIMITER
+    _TOKEN_RATE_LIMITER = limiter
+
+
+def get_token_rate_limiter() -> SlidingWindowRateLimiter | None:
+    return _TOKEN_RATE_LIMITER
+
+
+def init_room_controller(controller: RoomController) -> None:
+    """Bind the application-scoped LiveKit room controller (called from lifespan)."""
+    global _ROOM_CONTROLLER
+    _ROOM_CONTROLLER = controller
+
+
+def get_room_controller() -> RoomController:
+    if _ROOM_CONTROLLER is None:
+        raise RuntimeError("Room controller is not initialized")
+    return _ROOM_CONTROLLER
 
 
 def get_memory_store() -> SessionStore:
@@ -35,8 +146,9 @@ def get_question_service(
     store: Annotated[SessionStore, Depends(get_memory_store)],
     vlm: Annotated[VlmProvider, Depends(get_vlm_provider)],
     settings: Annotated[Settings, Depends(get_settings)],
+    memory: Annotated[VisualMemory | None, Depends(get_visual_memory_optional)] = None,
 ) -> QuestionService:
-    return QuestionService(store=store, vlm=vlm, settings=settings)
+    return QuestionService(store=store, vlm=vlm, settings=settings, visual_memory=memory)
 
 
 def reset_dependency_caches_for_tests() -> None:

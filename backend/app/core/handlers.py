@@ -1,18 +1,28 @@
 """Centralized exception handlers."""
 
+import logging
+
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.exceptions import (
     AppError,
+    ConflictError,
+    ForbiddenError,
+    FrameRejectedError,
     ServiceUnavailableError,
+    TooManyRequestsError,
+    UnauthorizedError,
     UnsupportedLanguageError,
 )
+from app.core.log_redaction import redact_path
 from app.schemas.errors import ErrorDetail, ErrorResponse
 
+logger = logging.getLogger(__name__)
 
-def register_exception_handlers(app: FastAPI) -> None:
+
+def register_exception_handlers(app: FastAPI, *, log_tracebacks: bool = False) -> None:
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(
         request: Request, exc: RequestValidationError
@@ -50,9 +60,56 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request, exc: ServiceUnavailableError
     ) -> JSONResponse:
         body = ErrorResponse(error=exc.error, message=exc.message)
+        retry = getattr(exc, "retry_after_seconds", None)
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content=body.model_dump(),
+            headers={"Retry-After": str(retry)} if retry else None,
+        )
+
+    @app.exception_handler(FrameRejectedError)
+    async def frame_rejected_handler(
+        request: Request, exc: FrameRejectedError
+    ) -> JSONResponse:
+        body = ErrorResponse(error=exc.error, message=exc.message)
+        return JSONResponse(status_code=exc.status_code, content=body.model_dump())
+
+    @app.exception_handler(UnauthorizedError)
+    async def unauthorized_handler(
+        request: Request, exc: UnauthorizedError
+    ) -> JSONResponse:
+        body = ErrorResponse(error=exc.error, message=exc.message)
+        return JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content=body.model_dump(),
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    @app.exception_handler(ForbiddenError)
+    async def forbidden_handler(request: Request, exc: ForbiddenError) -> JSONResponse:
+        body = ErrorResponse(error=exc.error, message=exc.message)
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content=body.model_dump(),
+        )
+
+    @app.exception_handler(ConflictError)
+    async def conflict_handler(request: Request, exc: ConflictError) -> JSONResponse:
+        body = ErrorResponse(error=exc.error, message=exc.message)
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content=body.model_dump(),
+        )
+
+    @app.exception_handler(TooManyRequestsError)
+    async def too_many_requests_handler(
+        request: Request, exc: TooManyRequestsError
+    ) -> JSONResponse:
+        body = ErrorResponse(error=exc.error, message=exc.message)
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            content=body.model_dump(),
+            headers={"Retry-After": str(exc.retry_after_seconds)},
         )
 
     @app.exception_handler(AppError)
@@ -67,6 +124,16 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def unhandled_exception_handler(
         request: Request, exc: Exception
     ) -> JSONResponse:
+        # Type and redacted path only: exception messages can contain user content.
+        logger.error(
+            "unhandled error: %s on %s %s",
+            type(exc).__name__,
+            request.method,
+            redact_path(request.url.path),
+            # Server-side only, development only: the traceback may contain
+            # exception text. Clients always get the generic body below.
+            exc_info=exc if log_tracebacks else None,
+        )
         body = ErrorResponse(
             error="internal_error",
             message="An unexpected error occurred",

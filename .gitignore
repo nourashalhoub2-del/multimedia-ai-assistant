@@ -38,3 +38,62 @@ coverage/
 .idea/
 .DS_Store
 Thumbs.db
+
+# ----- Added 2026-11-10 (collaboration hardening) -----
+# Mobile build outputs
+*.apk
+*.aab
+*.ipa
+.gradle/
+local.properties
+
+# Signing keys, certificates and key files (never commit)
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+key.properties
+
+# Local databases and dumps
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+
+# More AI model / weight formats (keep models outside the repo; docs/vision-model-setup.md)
+*.bin
+*.gguf
+*.ggml
+*.tflite
+*.ckpt
+*.h5
+*.pdparams
+*.pdiparams
+/models/
+
+# Audio and device captures (no recordings in the repo; AGENTS rule 7)
+*.wav
+*.mp3
+*.m4a
+*.aac
+device_log*.txt
+logcat*.txt
+
+# Backups and archives
+*.zip
+*.tgz
+*.tar
+*.tar.gz
+*.7z
+*.rar
+*.bak
+*.orig
+
+# Python tooling caches / coverage
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local Claude Code / agent state
+.claude/

@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
-import { getHealth, HealthResponse } from '../api/health';
+import { getHealth, HealthRequestError, HealthResponse } from '../api/health';
 
 export type ConnectionStatus =
   | { kind: 'loading' }
   | { kind: 'connected'; health: HealthResponse }
-  | { kind: 'unavailable'; message: string };
+  | { code: HealthRequestError['code'] | 'unknown'; kind: 'unavailable'; message: string };
 
-export function useHealthStatus() {
+type HealthAnnouncements = {
+  connected: string;
+  loading: string;
+  unavailable: string;
+};
+
+export function useHealthStatus(announcements: HealthAnnouncements) {
   const [status, setStatus] = useState<ConnectionStatus>({ kind: 'loading' });
   const requestNumber = useRef(0);
   const lastAnnouncedStatus = useRef<ConnectionStatus['kind'] | null>(null);
@@ -25,6 +31,7 @@ export function useHealthStatus() {
     } catch (error) {
       if (currentRequest === requestNumber.current) {
         setStatus({
+          code: error instanceof HealthRequestError ? error.code : 'unknown',
           kind: 'unavailable',
           message:
             error instanceof Error
@@ -50,13 +57,13 @@ export function useHealthStatus() {
     lastAnnouncedStatus.current = status.kind;
     const announcement =
       status.kind === 'loading'
-        ? 'Checking backend connection.'
+        ? announcements.loading
         : status.kind === 'connected'
-          ? 'Backend connected.'
-          : 'Backend unavailable. You can retry the connection.';
+          ? announcements.connected
+          : announcements.unavailable;
 
     AccessibilityInfo.announceForAccessibility(announcement);
-  }, [status.kind]);
+  }, [announcements, status.kind]);
 
   return { status, checkConnection };
 }
