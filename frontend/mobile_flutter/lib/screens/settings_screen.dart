@@ -1,0 +1,335 @@
+import 'package:flutter/material.dart';
+
+import '../l10n/app_localizations.dart';
+import '../localization/locale_controller.dart';
+import '../session/capabilities.dart';
+import '../theme/app_colors.dart';
+import '../widgets/screen_layout.dart';
+
+/// Must match `applicationId` in android/app/build.gradle.kts.
+const String kAndroidApplicationId = 'com.viewsense.flutterdev';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key, this.capabilitiesClient});
+
+  /// Injected in tests; defaults to the configured backend address.
+  final CapabilitiesClient? capabilitiesClient;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+
+    return ScreenLayout(
+      children: [
+        ScreenHeading(
+          l10n.settingsTitle,
+          description: l10n.settingsDescription,
+        ),
+        const SizedBox(height: 24),
+        const _LanguagePanel(),
+        const SizedBox(height: 20),
+        _ConnectionPanel(client: capabilitiesClient),
+        const SizedBox(height: 20),
+        _Panel(
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                l10n.settingsAboutTitle,
+                style: theme.textTheme.titleLarge,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _InfoRow(
+              label: l10n.settingsBuildLabel,
+              value: l10n.settingsBuildValue,
+            ),
+            const SizedBox(height: 8),
+            _InfoRow(
+              label: l10n.settingsAppIdLabel,
+              value: kAndroidApplicationId,
+              valueIsLtr: true,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _LanguagePanel extends StatelessWidget {
+  const _LanguagePanel();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final controller = LocaleScope.of(context);
+    final current = Localizations.localeOf(context).languageCode;
+
+    return _Panel(
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            l10n.settingsLanguageTitle,
+            style: theme.textTheme.titleLarge,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          l10n.settingsLanguageDescription,
+          style: theme.textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 8),
+        RadioGroup<String>(
+          groupValue: current,
+          onChanged: (code) {
+            if (code != null) controller.select(Locale(code));
+          },
+          child: Column(
+            children: [
+              _LanguageOption(
+                key: const Key('language-en'),
+                code: 'en',
+                label: l10n.settingsLanguageEnglish,
+                semanticsLabel: l10n.settingsLanguageEnglishSemantics,
+              ),
+              _LanguageOption(
+                key: const Key('language-ar'),
+                code: 'ar',
+                label: l10n.settingsLanguageArabic,
+                semanticsLabel: l10n.settingsLanguageArabicSemantics,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          l10n.settingsLanguageSessionOnly,
+          style: theme.textTheme.bodyMedium,
+        ),
+      ],
+    );
+  }
+}
+
+class _LanguageOption extends StatelessWidget {
+  const _LanguageOption({
+    super.key,
+    required this.code,
+    required this.label,
+    required this.semanticsLabel,
+  });
+
+  final String code;
+  final String label;
+  final String semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return RadioListTile<String>(
+      value: code,
+      contentPadding: EdgeInsetsDirectional.zero,
+      title: Text(
+        label,
+        // Each language name is rendered in its own script/locale.
+        locale: Locale(code),
+        semanticsLabel: semanticsLabel,
+        style: Theme.of(context).textTheme.bodyLarge
+            ?.copyWith(fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+class _Panel extends StatelessWidget {
+  const _Panel({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    // A Material (not a decorated Container) so list tiles inside can paint
+    // their ink splashes and focus highlights.
+    return Material(
+      color: AppColors.raised,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: children,
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.label,
+    required this.value,
+    this.valueIsLtr = false,
+  });
+
+  final String label;
+  final String value;
+  final bool valueIsLtr;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: theme.textTheme.bodyMedium),
+          Text(
+            value,
+            // Identifiers like the application ID stay left-to-right in Arabic.
+            textDirection: valueIsLtr ? TextDirection.ltr : null,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Explicit, user-started backend check (no network traffic until tapped).
+/// Shows only what the backend reports; anything not "ready" is presented as
+/// unavailable to the user. Contains no credentials.
+class _ConnectionPanel extends StatefulWidget {
+  const _ConnectionPanel({this.client});
+
+  final CapabilitiesClient? client;
+
+  @override
+  State<_ConnectionPanel> createState() => _ConnectionPanelState();
+}
+
+class _ConnectionPanelState extends State<_ConnectionPanel> {
+  late final CapabilitiesClient _client = widget.client ?? CapabilitiesClient();
+  bool _checking = false;
+  BackendCapabilities? _result;
+  CapabilitiesFailure? _failure;
+
+  Future<void> _check() async {
+    if (_checking) return; // a second tap while checking is ignored
+    setState(() {
+      _checking = true;
+      _failure = null;
+    });
+    try {
+      final result = await _client.fetch();
+      if (!mounted) return;
+      setState(() {
+        _result = result;
+        _checking = false;
+      });
+    } on CapabilitiesException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _result = null;
+        _failure = e.failure;
+        _checking = false;
+      });
+    }
+  }
+
+  String _state(AppLocalizations l10n, ComponentAvailability value) =>
+      switch (value) {
+        ComponentAvailability.ready => l10n.capabilityReady,
+        ComponentAvailability.notLoaded => l10n.capabilityNotLoaded,
+        ComponentAvailability.notConfigured => l10n.capabilityNotConfigured,
+        ComponentAvailability.unavailable => l10n.capabilityUnavailable,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final result = _result;
+    final status = _checking
+        ? l10n.settingsConnectionChecking
+        : switch (_failure) {
+            CapabilitiesFailure.notConfigured =>
+              l10n.settingsConnectionNotConfigured,
+            CapabilitiesFailure.unavailable =>
+              l10n.settingsConnectionUnavailable,
+            CapabilitiesFailure.invalidResponse =>
+              l10n.settingsConnectionInvalid,
+            null => result != null ? l10n.settingsConnectionReachable : '',
+          };
+    return _Panel(
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            l10n.settingsConnectionTitle,
+            style: theme.textTheme.titleLarge,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(l10n.settingsConnectionBody, style: theme.textTheme.bodyMedium),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            key: const Key('check-connection'),
+            onPressed: _checking ? null : _check,
+            icon: const Icon(Icons.wifi_find_outlined),
+            label: Text(l10n.settingsConnectionCheck),
+          ),
+        ),
+        if (status.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              status,
+              key: const Key('connection-status'),
+              style: theme.textTheme.bodyLarge,
+            ),
+          ),
+        ],
+        if (result != null) ...[
+          const SizedBox(height: 12),
+          _InfoRow(
+            label: l10n.capabilityObjectDetection,
+            value: _state(l10n, result.objectDetection),
+          ),
+          const SizedBox(height: 8),
+          _InfoRow(
+            label: l10n.capabilityTextReading,
+            value: _state(l10n, result.textReading),
+          ),
+          const SizedBox(height: 8),
+          _InfoRow(
+            label: l10n.capabilityVoice,
+            value: result.canAskByVoice
+                ? l10n.capabilityReady
+                : l10n.capabilityOff,
+          ),
+          const SizedBox(height: 8),
+          _InfoRow(
+            label: l10n.capabilityLiveStream,
+            value: result.liveStreamingEnabled
+                ? l10n.capabilityOn
+                : l10n.capabilityOff,
+          ),
+          const SizedBox(height: 8),
+          Text(l10n.capabilityNote, style: theme.textTheme.bodyMedium),
+        ],
+      ],
+    );
+  }
+}

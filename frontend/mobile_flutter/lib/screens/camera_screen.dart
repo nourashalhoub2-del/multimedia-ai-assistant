@@ -1,0 +1,559 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../camera/local_camera.dart';
+import '../l10n/app_localizations.dart';
+import '../session/owner_session.dart';
+import '../theme/app_colors.dart';
+import '../widgets/screen_layout.dart';
+
+/// Layout width given to the plugin preview before BoxFit.cover scales it.
+const double _kPreviewLayoutWidth = 1000;
+
+enum _CameraPhase {
+  consent,
+  starting,
+  active,
+  denied,
+  restricted,
+  unavailable,
+  sessionError,
+  error,
+}
+
+/// Consent-gated, local-only preview. This screen has no media output API.
+class CameraScreen extends StatefulWidget {
+  const CameraScreen({
+    super.key,
+    this.gateway,
+    this.sessionGateway,
+    this.isActive = true,
+  });
+
+  final LocalCameraGateway? gateway;
+  final OwnerSessionGateway? sessionGateway;
+  final bool isActive;
+
+  @override
+  State<CameraScreen> createState() => _CameraScreenState();
+}
+
+class _CameraScreenState extends State<CameraScreen>
+    with WidgetsBindingObserver {
+  late final LocalCameraGateway _gateway =
+      widget.gateway ?? const PluginLocalCameraGateway();
+  late final OwnerSessionGateway _sessionGateway =
+      widget.sessionGateway ?? ConfiguredOwnerSessionGateway();
+  LocalCameraSession? _session;
+  OwnerSession? _ownerSession;
+  Timer? _expiryTimer;
+  _CameraPhase _phase = _CameraPhase.consent;
+  SessionFailure? _sessionFailure;
+  Duration? _retryAfter;
+  bool _cameraConsent = false;
+  bool _microphoneConsent = false;
+  bool _streamingConsent = false;
+  int _operation = 0;
+  final GlobalKey _viewfinderKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didUpdateWidget(covariant CameraScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive && !widget.isActive) {
+      unawaited(_stopPreview());
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Stop whenever the app is no longer visible: Home, screen lock, app
+    // switch (hidden/paused) or engine detach. `inactive` alone means the app
+    // is still in the foreground and visible but lost window focus (Android:
+    // the camera-permission dialog, the Samsung screenshot toolbar, the
+    // notification shade). Stopping there cancelled the first start and
+    // killed the preview on every screenshot (both reproduced on Samsung A51).
+    switch (state) {
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        unawaited(_stopPreview());
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.resumed:
+        break;
+    }
+  }
+
+  Future<void> _startPreview() async {
+    if (!_cameraConsent ||
+        !widget.isActive ||
+        _phase == _CameraPhase.starting) {
+      return;
+    }
+
+    final operation = ++_operation;
+    setState(() {
+      _phase = _CameraPhase.starting;
+      _sessionFailure = null;
+      _retryAfter = null;
+    });
+    LocalCameraSession? candidate;
+    OwnerSession? owner;
+
+    try {
+      final consent = SessionConsent(
+        camera: _cameraConsent,
+        microphone: _microphoneConsent,
+        liveStream: _streamingConsent,
+      );
+      owner = await _sessionGateway.create(consent);
+      if (!_isCurrent(operation)) {
+        await _closeOwnerSession(owner);
+        return;
+      }
+      _ownerSession = owner;
+      _scheduleExpiry(owner);
+      candidate = await _gateway.createRearSession();
+      if (!_isCurrent(operation)) {
+        await candidate.dispose();
+        return;
+      }
+      _session = candidate;
+      await candidate.initialize();
+      if (!_isCurrent(operation)) {
+        if (identical(_session, candidate)) {
+          _session = null;
+          await candidate.dispose();
+        }
+        return;
+      }
+      setState(() => _phase = _CameraPhase.active);
+      _revealViewfinder();
+    } on SessionException catch (error) {
+      await _disposeCandidateIfOwned(candidate);
+      if (owner != null) await _closeOwnerSession(owner);
+      if (_isCurrent(operation)) {
+        setState(() {
+          _ownerSession = null;
+          _sessionFailure = error.failure;
+          _retryAfter = error.retryAfter;
+          _phase = _CameraPhase.sessionError;
+        });
+      }
+    } on LocalCameraException catch (error) {
+      await _disposeCandidateIfOwned(candidate);
+      if (owner != null) await _closeOwnerSession(owner);
+      if (_isCurrent(operation)) {
+        setState(() {
+          _ownerSession = null;
+          _phase = switch (error.failure) {
+            LocalCameraFailure.denied => _CameraPhase.denied,
+            LocalCameraFailure.restricted => _CameraPhase.restricted,
+            LocalCameraFailure.unavailable => _CameraPhase.unavailable,
+            LocalCameraFailure.unknown => _CameraPhase.error,
+          };
+        });
+      }
+    } on Object {
+      await _disposeCandidateIfOwned(candidate);
+      if (owner != null) await _closeOwnerSession(owner);
+      if (_isCurrent(operation)) {
+        setState(() {
+          _ownerSession = null;
+          _phase = _CameraPhase.error;
+        });
+      }
+    }
+  }
+
+  /// Start may be pressed after scrolling (e.g. in landscape); bring the top of
+  /// the viewfinder, which holds the Stop control, back on screen. Scrolls
+  /// only when that top edge is above the visible area.
+  void _revealViewfinder() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _viewfinderKey.currentContext;
+      if (!mounted || target == null) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          target,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ),
+      );
+    });
+  }
+
+  bool _isCurrent(int operation) =>
+      mounted && widget.isActive && operation == _operation;
+
+  Future<void> _disposeCandidateIfOwned(LocalCameraSession? candidate) async {
+    if (candidate != null && identical(_session, candidate)) {
+      _session = null;
+      await candidate.dispose();
+    }
+  }
+
+  Future<void> _stopPreview() async {
+    final (session, owner) = _detachSessions();
+    if (mounted) {
+      setState(() {});
+    }
+    await session?.dispose();
+    if (owner != null) await _closeOwnerSession(owner);
+  }
+
+  (LocalCameraSession?, OwnerSession?) _detachSessions() {
+    _operation += 1;
+    _expiryTimer?.cancel();
+    _expiryTimer = null;
+    final session = _session;
+    final owner = _ownerSession;
+    _session = null;
+    _ownerSession = null;
+    _cameraConsent = false;
+    _microphoneConsent = false;
+    _streamingConsent = false;
+    _sessionFailure = null;
+    _retryAfter = null;
+    _phase = _CameraPhase.consent;
+    return (session, owner);
+  }
+
+  void _scheduleExpiry(OwnerSession owner) {
+    _expiryTimer?.cancel();
+    final remaining = owner.expiresAt.difference(DateTime.now().toUtc());
+    _expiryTimer = Timer(
+      remaining.isNegative ? Duration.zero : remaining,
+      () => unawaited(_handleSessionExpiry()),
+    );
+  }
+
+  Future<void> _handleSessionExpiry() async {
+    final (session, _) = _detachSessions();
+    if (mounted) {
+      setState(() {
+        _sessionFailure = SessionFailure.unauthorized;
+        _phase = _CameraPhase.sessionError;
+      });
+    }
+    await session?.dispose();
+  }
+
+  Future<void> _closeOwnerSession(OwnerSession owner) async {
+    // The local camera has already stopped and the in-memory credential is
+    // dropped before this runs, so a failing server never keeps the camera on.
+    // Ending is attempted even if the consent withdrawal fails (e.g. a flaky
+    // network): ending revokes every credential server-side.
+    var current = owner;
+    try {
+      current = await _sessionGateway.replaceConsent(
+        owner,
+        const SessionConsent.none(),
+      );
+    } on SessionException {
+      // Fall through to end().
+    }
+    try {
+      await _sessionGateway.end(current);
+    } on SessionException {
+      // Unreachable/expired: the server-side TTL ends the session anyway.
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    final (session, owner) = _detachSessions();
+    if (session != null) unawaited(session.dispose());
+    if (owner != null) unawaited(_closeOwnerSession(owner));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return ScreenLayout(
+      children: [
+        ScreenHeading(l10n.cameraTitle, description: l10n.cameraDescription),
+        const SizedBox(height: 20),
+        if (_phase == _CameraPhase.active && _session != null)
+          _buildActivePreview(context, _session!)
+        else
+          _buildConsentPanel(context),
+      ],
+    );
+  }
+
+  Widget _buildActivePreview(BuildContext context, LocalCameraSession session) {
+    final l10n = AppLocalizations.of(context);
+    final size = MediaQuery.sizeOf(context);
+    // A tall viewfinder in portrait; most of the short side in landscape.
+    final viewfinderHeight = size.height >= size.width
+        ? (size.height * 0.6).clamp(240.0, 760.0)
+        : (size.height * 0.75).clamp(160.0, 560.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          key: const Key('camera-viewfinder'),
+          height: viewfinderHeight,
+          child: ClipRRect(
+            key: _viewfinderKey,
+            borderRadius: BorderRadius.circular(24),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Semantics(
+                  label: l10n.cameraPreviewSemantics,
+                  image: true,
+                  child: ColoredBox(
+                    color: Colors.black,
+                    // The plugin preview sizes itself to the correctly rotated
+                    // aspect ratio from a fixed width; BoxFit.cover then
+                    // center-crops it to the viewfinder without distortion.
+                    child: FittedBox(
+                      fit: BoxFit.cover,
+                      clipBehavior: Clip.hardEdge,
+                      child: SizedBox(
+                        width: _kPreviewLayoutWidth,
+                        child: ExcludeSemantics(child: session.buildPreview()),
+                      ),
+                    ),
+                  ),
+                ),
+                // Inside the viewfinder so it stays on screen in both
+                // orientations without scrolling.
+                PositionedDirectional(
+                  top: 12,
+                  end: 12,
+                  child: FilledButton.tonalIcon(
+                    key: const Key('camera-stop'),
+                    onPressed: _stopPreview,
+                    icon: const Icon(Icons.stop_circle_outlined),
+                    label: Text(l10n.cameraStopPreview),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _StatusMessage(
+          icon: Icons.visibility_outlined,
+          title: l10n.cameraPreviewActiveTitle,
+          body: l10n.cameraPreviewActiveBody,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildConsentPanel(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final errorMessage = switch (_phase) {
+      _CameraPhase.denied => l10n.cameraPermissionDenied,
+      _CameraPhase.restricted => l10n.cameraPermissionRestricted,
+      _CameraPhase.unavailable => l10n.cameraUnavailable,
+      _CameraPhase.sessionError => _sessionErrorMessage(l10n),
+      _CameraPhase.error => l10n.cameraStartError,
+      _ => null,
+    };
+
+    return Material(
+      color: AppColors.raised,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                l10n.cameraConsentTitle,
+                style: theme.textTheme.titleLarge,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(l10n.cameraConsentBody, style: theme.textTheme.bodyLarge),
+            const SizedBox(height: 8),
+            Text(
+              l10n.cameraConsentPolicyDraft,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _PrivacyPoint(
+              icon: Icons.no_photography_outlined,
+              text: l10n.cameraNoCapture,
+            ),
+            _PrivacyPoint(
+              icon: Icons.cloud_off_outlined,
+              text: l10n.cameraNoTransfer,
+            ),
+            _PrivacyPoint(
+              icon: Icons.mic_off_outlined,
+              text: l10n.cameraNoAudio,
+            ),
+            const SizedBox(height: 8),
+            CheckboxListTile(
+              key: const Key('camera-consent-camera'),
+              contentPadding: EdgeInsetsDirectional.zero,
+              value: _cameraConsent,
+              onChanged: _phase == _CameraPhase.starting
+                  ? null
+                  : (value) => setState(() => _cameraConsent = value ?? false),
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(l10n.cameraConsentCamera),
+            ),
+            CheckboxListTile(
+              key: const Key('camera-consent-microphone'),
+              contentPadding: EdgeInsetsDirectional.zero,
+              value: _microphoneConsent,
+              onChanged: _phase == _CameraPhase.starting
+                  ? null
+                  : (value) =>
+                        setState(() => _microphoneConsent = value ?? false),
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(l10n.cameraConsentMicrophone),
+              subtitle: Text(l10n.cameraConsentMicrophoneUnavailable),
+            ),
+            CheckboxListTile(
+              key: const Key('camera-consent-streaming'),
+              contentPadding: EdgeInsetsDirectional.zero,
+              value: _streamingConsent,
+              onChanged: _phase == _CameraPhase.starting
+                  ? null
+                  : (value) =>
+                        setState(() => _streamingConsent = value ?? false),
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(l10n.cameraConsentStreaming),
+              subtitle: Text(l10n.cameraConsentStreamingUnavailable),
+            ),
+            if (errorMessage != null) ...[
+              const SizedBox(height: 8),
+              _StatusMessage(
+                icon: Icons.error_outline,
+                title: l10n.cameraCouldNotStart,
+                body: errorMessage,
+              ),
+            ],
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              key: const Key('camera-start'),
+              onPressed: _cameraConsent && _phase != _CameraPhase.starting
+                  ? _startPreview
+                  : null,
+              icon: _phase == _CameraPhase.starting
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.photo_camera_outlined),
+              label: Text(
+                _phase == _CameraPhase.starting
+                    ? l10n.cameraStartingPreview
+                    : l10n.cameraAgreeAndStart,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _sessionErrorMessage(AppLocalizations l10n) {
+    return switch (_sessionFailure) {
+      SessionFailure.notConfigured => l10n.sessionNotConfigured,
+      SessionFailure.unauthorized => l10n.sessionExpired,
+      SessionFailure.forbidden => l10n.sessionForbidden,
+      SessionFailure.rateLimited =>
+        _retryAfter == null
+            ? l10n.sessionRateLimited
+            : l10n.sessionRateLimitedSeconds(_retryAfter!.inSeconds),
+      SessionFailure.capacityReached => l10n.sessionCapacityReached,
+      SessionFailure.unavailable => l10n.sessionUnavailable,
+      SessionFailure.invalidResponse => l10n.sessionInvalidResponse,
+      null => l10n.sessionUnavailable,
+    };
+  }
+}
+
+class _PrivacyPoint extends StatelessWidget {
+  const _PrivacyPoint({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: Icon(icon, size: 22, color: AppColors.accentText),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusMessage extends StatelessWidget {
+  const _StatusMessage({
+    required this.icon,
+    required this.title,
+    required this.body,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return MergeSemantics(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.accentSoft,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(child: Icon(icon, color: AppColors.accentText)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 2),
+                    Text(body, style: theme.textTheme.bodyMedium),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

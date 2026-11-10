@@ -1,0 +1,33 @@
+name: viewsense_flutter
+description: "ViewSense Flutter migration (Phase 1): accessible app shell with English/Arabic localization."
+publish_to: 'none'
+
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  camera: ^0.12.2
+  flutter:
+    sdk: flutter
+  # Ships with the Flutter SDK. Provides Material/Widgets localizations
+  # (including Arabic) and RTL support.
+  flutter_localizations:
+    sdk: flutter
+  # Required by Flutter's gen-l10n tool for the generated AppLocalizations
+  # class (message formatting, plural and locale handling).
+  intl: any
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  # Generates lib/l10n/app_localizations*.dart from the ARB files (see l10n.yaml).
+  generate: true
+
+  assets:
+    - assets/images/viewsense_logo.png

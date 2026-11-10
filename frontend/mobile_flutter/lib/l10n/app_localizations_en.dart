@@ -1,0 +1,303 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for English (`en`).
+class AppLocalizationsEn extends AppLocalizations {
+  AppLocalizationsEn([String locale = 'en']) : super(locale);
+
+  @override
+  String get appName => 'ViewSense';
+
+  @override
+  String get appSubtitle => 'Visual voice assistant';
+
+  @override
+  String get appHeaderSemantics => 'ViewSense. Visual voice assistant.';
+
+  @override
+  String get navHome => 'Home';
+
+  @override
+  String get navCamera => 'Camera';
+
+  @override
+  String get navHistory => 'History';
+
+  @override
+  String get navSettings => 'Settings';
+
+  @override
+  String get placeholderBadge => 'NOT AVAILABLE YET';
+
+  @override
+  String get homeIntro =>
+      'This is the Flutter development preview of ViewSense. The screens are in place while assistant features are being migrated.';
+
+  @override
+  String get homeAssistantTitle => 'Assistant not connected yet';
+
+  @override
+  String get homeAssistantBody =>
+      'Asking questions about your surroundings is not available in this build. No camera, microphone, speech, or network features are active.';
+
+  @override
+  String get homeExploreTitle => 'Explore the app';
+
+  @override
+  String get homeOpenCamera => 'Open Camera';
+
+  @override
+  String get homeOpenCameraHint => 'Shows the Camera screen';
+
+  @override
+  String get homeOpenHistory => 'Open History';
+
+  @override
+  String get homeOpenHistoryHint => 'Shows the History screen';
+
+  @override
+  String get homeOpenSettings => 'Open Settings';
+
+  @override
+  String get homeOpenSettingsHint =>
+      'Shows the Settings screen, including language';
+
+  @override
+  String get cameraTitle => 'Camera';
+
+  @override
+  String get cameraDescription =>
+      'Local preview only. Camera media stays on this device.';
+
+  @override
+  String get cameraConsentTitle => 'Before using the camera';
+
+  @override
+  String get cameraConsentBody =>
+      'Choose each permission separately. Starting creates a protected backend session, but camera media remains on this device.';
+
+  @override
+  String get cameraConsentPolicyDraft =>
+      'Development consent text — policy version 2026-11-draft.';
+
+  @override
+  String get cameraConsentCamera => 'Allow the local camera preview.';
+
+  @override
+  String get cameraConsentMicrophone => 'Allow microphone use in this session.';
+
+  @override
+  String get cameraConsentMicrophoneUnavailable =>
+      'Your choice is recorded, but this build never opens or records the microphone.';
+
+  @override
+  String get cameraConsentStreaming => 'Allow live streaming in this session.';
+
+  @override
+  String get cameraConsentStreamingUnavailable =>
+      'Your choice is recorded, but streaming is disabled and no media is transmitted.';
+
+  @override
+  String get cameraNoCapture => 'No photos or videos are captured or saved.';
+
+  @override
+  String get cameraNoTransfer =>
+      'Nothing is uploaded, streamed, or sent to the backend.';
+
+  @override
+  String get cameraNoAudio => 'The microphone is not used.';
+
+  @override
+  String get cameraConsentAcknowledge =>
+      'I understand and want to use the local camera preview.';
+
+  @override
+  String get cameraAgreeAndStart => 'Agree and start local preview';
+
+  @override
+  String get cameraStartingPreview => 'Starting local preview…';
+
+  @override
+  String get cameraStopPreview => 'Stop preview and withdraw consent';
+
+  @override
+  String get cameraPreviewSemantics =>
+      'Live local camera preview. Not recorded, saved, or transmitted.';
+
+  @override
+  String get cameraPreviewActiveTitle => 'Local preview active';
+
+  @override
+  String get cameraPreviewActiveBody =>
+      'The camera is visible only on this screen. Leaving the screen stops it.';
+
+  @override
+  String get cameraCouldNotStart => 'Camera could not start';
+
+  @override
+  String get cameraPermissionDenied =>
+      'Camera access was denied. You can review the consent and try again.';
+
+  @override
+  String get cameraPermissionRestricted =>
+      'Camera access is restricted on this device.';
+
+  @override
+  String get cameraUnavailable =>
+      'No available camera was found on this device.';
+
+  @override
+  String get cameraStartError =>
+      'The camera could not be opened. Stop and try again.';
+
+  @override
+  String get sessionNotConfigured =>
+      'The backend address is not configured. Start this development build with VIEWSENSE_API_BASE_URL.';
+
+  @override
+  String get sessionExpired =>
+      'This session is no longer authorized. Review consent and start a new session.';
+
+  @override
+  String get sessionForbidden =>
+      'This credential cannot perform this action. Review consent and start again.';
+
+  @override
+  String get sessionRateLimited =>
+      'Too many session attempts. Wait before trying again.';
+
+  @override
+  String sessionRateLimitedSeconds(int seconds) {
+    return 'Too many session attempts. Try again in about $seconds seconds.';
+  }
+
+  @override
+  String get sessionCapacityReached =>
+      'The service is busy and cannot start another session. Try again later.';
+
+  @override
+  String get sessionUnavailable =>
+      'The protected session service is unavailable. Check the connection and try again.';
+
+  @override
+  String get sessionInvalidResponse =>
+      'The session service returned an unexpected response. Do not start the camera.';
+
+  @override
+  String get historyTitle => 'History';
+
+  @override
+  String get historyPlaceholderTitle => 'History not connected yet';
+
+  @override
+  String get historyPlaceholderBody =>
+      'No sessions, questions, or answers are available on this screen.';
+
+  @override
+  String get settingsTitle => 'Settings';
+
+  @override
+  String get settingsDescription =>
+      'Language and information about this build.';
+
+  @override
+  String get settingsLanguageTitle => 'Language';
+
+  @override
+  String get settingsLanguageDescription =>
+      'Choose the ViewSense interface language.';
+
+  @override
+  String get settingsLanguageEnglish => 'English';
+
+  @override
+  String get settingsLanguageArabic => 'العربية';
+
+  @override
+  String get settingsLanguageEnglishSemantics => 'English language';
+
+  @override
+  String get settingsLanguageArabicSemantics => 'Arabic language';
+
+  @override
+  String get settingsLanguageSessionOnly =>
+      'The language choice applies until the app closes.';
+
+  @override
+  String get settingsConnectionTitle => 'Backend features';
+
+  @override
+  String get settingsConnectionBody =>
+      'Check which assistant features the backend can provide right now.';
+
+  @override
+  String get settingsConnectionCheck => 'Check connection';
+
+  @override
+  String get settingsConnectionChecking => 'Checking the backend…';
+
+  @override
+  String get settingsConnectionReachable => 'Backend reachable.';
+
+  @override
+  String get settingsConnectionNotConfigured =>
+      'No backend address is configured in this build.';
+
+  @override
+  String get settingsConnectionUnavailable =>
+      'The backend could not be reached. Check that the phone and the computer are on the same network.';
+
+  @override
+  String get settingsConnectionInvalid =>
+      'The backend sent an unexpected response.';
+
+  @override
+  String get capabilityObjectDetection => 'Object detection';
+
+  @override
+  String get capabilityTextReading => 'Text reading';
+
+  @override
+  String get capabilityVoice => 'Voice questions';
+
+  @override
+  String get capabilityLiveStream => 'Live streaming';
+
+  @override
+  String get capabilityReady => 'Ready';
+
+  @override
+  String get capabilityNotLoaded => 'Set up, not loaded yet';
+
+  @override
+  String get capabilityNotConfigured => 'Not set up';
+
+  @override
+  String get capabilityUnavailable => 'Unavailable';
+
+  @override
+  String get capabilityOn => 'On';
+
+  @override
+  String get capabilityOff => 'Off';
+
+  @override
+  String get capabilityNote =>
+      '“Ready” means the feature is installed. It does not mean its accuracy has been checked.';
+
+  @override
+  String get settingsAboutTitle => 'About this build';
+
+  @override
+  String get settingsBuildLabel => 'Build';
+
+  @override
+  String get settingsBuildValue => 'Flutter development preview';
+
+  @override
+  String get settingsAppIdLabel => 'Application ID';
+}
