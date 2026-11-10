@@ -1,0 +1,23 @@
+# Self-hosted LiveKit server config for backend integration tests ONLY.
+# NOT used yet: starting Docker / pulling an image needs explicit approval.
+# See docs/livekit-real-server-test-plan.md.
+#
+# Credentials are NOT in this file. Pass them via the LIVEKIT_KEYS environment
+# variable ("<key>: <secret>") from an untracked .env.
+port: 7880
+# 0.0.0.0 inside the container; restrict exposure on the HOST side with
+# -p 127.0.0.1:7880:7880 (loopback) or a LAN-only firewall rule for device tests.
+bind_addresses:
+  - 0.0.0.0
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50020
+  use_external_ip: false
+room:
+  # C1 (required): rooms exist only when the backend creates them after every
+  # auth/consent gate. Otherwise an old token could re-create a retired room.
+  auto_create: false
+logging:
+  level: info
+# No recording/egress/ingress/webhooks configured: no media is stored.

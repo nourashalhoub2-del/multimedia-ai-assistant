@@ -1,0 +1,396 @@
+"""Session-scoped visual memory: derived evidence only (labels, OCR text, provenance).
+
+Two implementations of one contract:
+  * ``InMemoryVisualMemory``: default; thread-safe; bounded per session.
+  * ``PostgresVisualMemory``: SQL for migration 0004 over a minimal connection
+    port. Parameterised queries only; every read/delete is filtered by
+    session_id; each write is one transaction; writes are idempotent
+    (observation_id = frame_id, ON CONFLICT DO NOTHING).
+    NOT VERIFIED on PostgreSQL: no driver is installed and no database is
+    running. ``recent`` rebuilds evidence from rows (fake-connection tested) (tests/test_visual_memory.py has a DATABASE_URL-gated test).
+
+Rules enforced by both:
+  * only evidence produced by the real pipeline (with provenance) is recorded;
+  * recording requires camera consent on an active session;
+  * raw frames are never accepted (``storage_ref`` must be None);
+  * search never crosses sessions and returns provenance with every hit.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections import OrderedDict
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import Literal, Protocol
+from uuid import UUID, uuid4
+
+from app.schemas.evidence import (
+    AnalysisRun,
+    BoundingBox,
+    EvidenceProvenance,
+    FrameEvidence,
+    ObjectDetection,
+    OcrLine,
+)
+from app.schemas.sessions import ConsentRecord
+from app.services.memory.query import (
+    ObservationPage,
+    ObservationQuery,
+    encode_cursor,
+    matches,
+    paginate,
+)
+
+
+class VisualMemoryRefused(PermissionError):
+    pass
+
+
+@dataclass(frozen=True)
+class MemoryHit:
+    frame_id: UUID
+    captured_at: datetime
+    kind: Literal["object", "text"]
+    value: str
+    confidence: float
+    provider: str
+    model_version: str | None
+
+
+def _check_recordable(evidence: FrameEvidence, consent: ConsentRecord, session_active: bool) -> None:
+    if not session_active or not consent.camera:
+        raise VisualMemoryRefused("Camera consent on an active session is required.")
+    if consent.media_persistence:
+        raise VisualMemoryRefused("Media persistence is not supported.")
+    if evidence.provenance is None:
+        raise VisualMemoryRefused("Only pipeline evidence with provenance can be recorded.")
+    if evidence.storage_ref is not None:
+        raise VisualMemoryRefused("Raw frame references are never stored.")
+
+
+def _hits(evidence: FrameEvidence) -> list[MemoryHit]:
+    p = evidence.provenance
+    assert p is not None
+    hits = [
+        MemoryHit(evidence.frame_id, evidence.captured_at, "object", d.label, d.confidence, p.detection.provider, p.detection.model_version)
+        for d in evidence.detections
+    ]
+    hits += [
+        MemoryHit(evidence.frame_id, evidence.captured_at, "text", line.text, line.confidence, p.ocr.provider, p.ocr.model_version)
+        for line in evidence.ocr_lines
+    ]
+    return hits
+
+
+def _matches(hit: MemoryHit, query: str) -> bool:
+    q = query.casefold().strip()
+    return hit.value.casefold() == q if hit.kind == "object" else q in hit.value.casefold()
+
+
+class VisualMemory(Protocol):
+    def record(self, evidence: FrameEvidence, *, consent: ConsentRecord, session_active: bool, retention: timedelta, now: datetime) -> bool:
+        """True if newly stored, False if this frame was already stored (idempotent)."""
+        ...
+
+    def search(self, session_id: UUID, query: str, *, limit: int = 20) -> list[MemoryHit]: ...
+
+    def recent(
+        self,
+        session_id: UUID,
+        *,
+        limit: int = 20,
+        since: datetime | None = None,
+        before: datetime | None = None,
+    ) -> list[FrameEvidence]:
+        """Newest first, within ``since <= captured_at < before``. Use the last item's
+        ``captured_at`` as the next ``before`` for keyset pagination."""
+        ...
+
+    def query(self, session_id: UUID, query: ObservationQuery) -> ObservationPage:
+        """Search the WHOLE session (not just recent frames): label/text/time filters,
+        either order, stable keyset pagination. Never crosses sessions."""
+        ...
+
+    def delete_session(self, session_id: UUID) -> int: ...
+
+    def purge_expired(self, now: datetime) -> int: ...
+
+
+class InMemoryVisualMemory:
+    def __init__(self, *, max_frames_per_session: int = 500) -> None:
+        if max_frames_per_session < 1:
+            raise ValueError("max_frames_per_session must be >= 1")
+        self._max = max_frames_per_session
+        self._lock = threading.Lock()
+        self._sessions: dict[UUID, OrderedDict[UUID, tuple[FrameEvidence, datetime]]] = {}
+        self.evicted = 0
+
+    def record(self, evidence, *, consent, session_active, retention, now) -> bool:
+        _check_recordable(evidence, consent, session_active)
+        if retention <= timedelta(0):
+            raise ValueError("retention must be positive")
+        with self._lock:
+            frames = self._sessions.setdefault(evidence.session_id, OrderedDict())
+            if evidence.frame_id in frames:
+                return False
+            frames[evidence.frame_id] = (evidence, now + retention)
+            while len(frames) > self._max:
+                frames.popitem(last=False)
+                self.evicted += 1
+            return True
+
+    def _frames(self, session_id: UUID) -> list[FrameEvidence]:
+        with self._lock:
+            items = list(self._sessions.get(session_id, {}).values())
+        return sorted((e for e, _ in items), key=lambda e: (e.captured_at, str(e.frame_id)), reverse=True)
+
+    def search(self, session_id, query, *, limit=20) -> list[MemoryHit]:
+        if not query.strip() or limit < 1:
+            return []
+        hits = [h for e in self._frames(session_id) for h in _hits(e) if _matches(h, query)]
+        return hits[: min(limit, 100)]
+
+    def recent(self, session_id, *, limit=20, since=None, before=None) -> list[FrameEvidence]:
+        frames = [
+            f for f in self._frames(session_id)
+            if (since is None or f.captured_at >= since) and (before is None or f.captured_at < before)
+        ]
+        return frames[: max(0, min(limit, 100))]
+
+    def query(self, session_id, query) -> ObservationPage:
+        with self._lock:
+            items = [e for e, _ in self._sessions.get(session_id, {}).values()]
+        return paginate([e for e in items if matches(e, query)], query)
+
+    def delete_session(self, session_id) -> int:
+        with self._lock:
+            return len(self._sessions.pop(session_id, {}))
+
+    def purge_expired(self, now) -> int:
+        removed = 0
+        with self._lock:
+            for frames in self._sessions.values():
+                for frame_id in [fid for fid, (_, purge_after) in frames.items() if purge_after <= now]:
+                    del frames[frame_id]
+                    removed += 1
+        return removed
+
+
+# ----- PostgreSQL ----------------------------------------------------------------------
+
+
+class SqlConnection(Protocol):
+    """Minimal DB-API-style port (psycopg 3 placeholder style ``%s``)."""
+
+    def execute(self, sql: str, params: tuple = ()) -> list[tuple]: ...
+
+    def transaction(self) -> AbstractContextManager[None]: ...
+
+
+INSERT_OBSERVATION = (
+    "INSERT INTO visual_observations (observation_id, session_id, captured_at, recorded_at, purge_after, "
+    "pipeline_version, processed_width, processed_height, detection_status, ocr_status) "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (observation_id) DO NOTHING RETURNING observation_id"
+)
+INSERT_DETECTION = (
+    "INSERT INTO observation_detections (detection_id, observation_id, session_id, label, confidence, "
+    "x_min, y_min, x_max, y_max, provider, model_version) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+)
+INSERT_OCR = (
+    "INSERT INTO observation_ocr_lines (ocr_line_id, observation_id, session_id, line_text, text_language, confidence, "
+    "x_min, y_min, x_max, y_max, provider, model_version) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+)
+SEARCH = (
+    "SELECT o.observation_id, o.captured_at, 'object', d.label, d.confidence, d.provider, d.model_version "
+    "FROM observation_detections d JOIN visual_observations o ON o.observation_id = d.observation_id "
+    "WHERE d.session_id = %s AND o.session_id = %s AND lower(d.label) = lower(%s) "
+    "UNION ALL "
+    "SELECT o.observation_id, o.captured_at, 'text', t.line_text, t.confidence, t.provider, t.model_version "
+    "FROM observation_ocr_lines t JOIN visual_observations o ON o.observation_id = t.observation_id "
+    "WHERE t.session_id = %s AND o.session_id = %s AND t.line_text ILIKE %s ESCAPE '\\' "
+    "ORDER BY 2 DESC LIMIT %s"
+)
+RECENT_OBSERVATIONS = (
+    "SELECT observation_id, captured_at, pipeline_version, processed_width, processed_height, "
+    "detection_status, ocr_status FROM visual_observations "
+    "WHERE session_id = %s AND captured_at >= %s AND captured_at < %s "
+    "ORDER BY captured_at DESC, observation_id DESC LIMIT %s"
+)
+RECENT_DETECTIONS = (
+    "SELECT observation_id, label, confidence, x_min, y_min, x_max, y_max, provider, model_version "
+    "FROM observation_detections WHERE session_id = %s AND observation_id = ANY(%s) "
+    "ORDER BY observation_id, confidence DESC"
+)
+RECENT_OCR = (
+    "SELECT observation_id, line_text, text_language, confidence, x_min, y_min, x_max, y_max, provider, model_version "
+    "FROM observation_ocr_lines WHERE session_id = %s AND observation_id = ANY(%s) "
+    "ORDER BY observation_id, y_min, x_min"
+)
+# Full-session search. Two fixed statements (one per direction); optional filters
+# use "IS NULL OR" so the SQL text never changes with the input. Labels are
+# stored lowercase-normalised by the pipeline, so equality uses the
+# (session_id, label) index.
+_QUERY_TEMPLATE = (
+    "SELECT o.observation_id, o.captured_at, o.pipeline_version, o.processed_width, o.processed_height, "
+    "o.detection_status, o.ocr_status FROM visual_observations o "
+    "WHERE o.session_id = %s AND o.captured_at >= %s AND o.captured_at < %s "
+    "AND (%s::text[] IS NULL OR EXISTS (SELECT 1 FROM observation_detections d "
+    "WHERE d.session_id = %s AND d.observation_id = o.observation_id AND d.label = ANY(%s::text[]))) "
+    "AND (%s::text IS NULL OR EXISTS (SELECT 1 FROM observation_ocr_lines t "
+    "WHERE t.session_id = %s AND t.observation_id = o.observation_id AND t.line_text ILIKE %s ESCAPE '\\')) "
+    "AND (o.captured_at, o.observation_id) {cmp} (%s, %s) "
+    "ORDER BY o.captured_at {dir}, o.observation_id {dir} LIMIT %s"
+)
+QUERY_DESC = _QUERY_TEMPLATE.format(cmp="<", dir="DESC")
+QUERY_ASC = _QUERY_TEMPLATE.format(cmp=">", dir="ASC")
+_MIN_UUID = UUID(int=0)
+_MAX_UUID = UUID(int=(1 << 128) - 1)
+# Wide sentinel bounds keep the query plan fixed (no dynamic SQL).
+_MIN_TIME = datetime(1970, 1, 1, tzinfo=timezone.utc)
+_MAX_TIME = datetime(9999, 1, 1, tzinfo=timezone.utc)
+DELETE_SESSION = "DELETE FROM visual_observations WHERE session_id = %s"
+PURGE_EXPIRED = "DELETE FROM visual_observations WHERE purge_after <= %s"
+
+
+def escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+class PostgresVisualMemory:
+    def __init__(self, connection: SqlConnection) -> None:
+        self._db = connection
+
+    def record(self, evidence, *, consent, session_active, retention, now) -> bool:
+        _check_recordable(evidence, consent, session_active)
+        if retention <= timedelta(0):
+            raise ValueError("retention must be positive")
+        p = evidence.provenance
+        with self._db.transaction():
+            inserted = self._db.execute(
+                INSERT_OBSERVATION,
+                (evidence.frame_id, evidence.session_id, evidence.captured_at, now, now + retention,
+                 p.pipeline_version, p.processed_width, p.processed_height, p.detection.status, p.ocr.status),
+            )
+            if not inserted:
+                return False  # already recorded: children were written in that transaction
+            for d in evidence.detections:
+                self._db.execute(
+                    INSERT_DETECTION,
+                    (uuid4(), evidence.frame_id, evidence.session_id, d.label, d.confidence,
+                     d.bbox.x_min, d.bbox.y_min, d.bbox.x_max, d.bbox.y_max, p.detection.provider, p.detection.model_version),
+                )
+            for line in evidence.ocr_lines:
+                self._db.execute(
+                    INSERT_OCR,
+                    (uuid4(), evidence.frame_id, evidence.session_id, line.text, line.language, line.confidence,
+                     line.bbox.x_min, line.bbox.y_min, line.bbox.x_max, line.bbox.y_max, p.ocr.provider, p.ocr.model_version),
+                )
+        return True
+
+    def search(self, session_id, query, *, limit=20) -> list[MemoryHit]:
+        q = query.strip()
+        if not q or limit < 1:
+            return []
+        rows = self._db.execute(
+            SEARCH, (session_id, session_id, q, session_id, session_id, f"%{escape_like(q)}%", min(limit, 100))
+        )
+        return [MemoryHit(UUID(str(r[0])), r[1], r[2], r[3], float(r[4]), r[5], r[6]) for r in rows]
+
+    def recent(self, session_id, *, limit=20, since=None, before=None) -> list[FrameEvidence]:
+        """Rebuild evidence from rows. Every query is filtered by session_id.
+
+        Schema limitation: the provider name of a step is stored per detection/OCR
+        row, so a step that ran but found nothing comes back as provider "unknown".
+        """
+        limit = max(0, min(limit, 100))
+        if limit == 0:
+            return []
+        observations = self._db.execute(
+            RECENT_OBSERVATIONS, (session_id, since or _MIN_TIME, before or _MAX_TIME, limit)
+        )
+        return self._rebuild(session_id, observations)
+
+    def query(self, session_id, query) -> ObservationPage:
+        desc = query.order == "desc"
+        after = query.after()
+        if after is None:
+            after = (_MAX_TIME, _MAX_UUID) if desc else (_MIN_TIME, _MIN_UUID)
+        labels = list(query.labels) or None
+        text = f"%{escape_like(query.text)}%" if query.text else None
+        rows = self._db.execute(
+            QUERY_DESC if desc else QUERY_ASC,
+            (
+                session_id, query.since or _MIN_TIME, query.until or _MAX_TIME,
+                labels, session_id, labels,
+                query.text, session_id, text,
+                after[0], after[1],
+                query.limit + 1,
+            ),
+        )
+        has_more = len(rows) > query.limit
+        page = self._rebuild(session_id, rows[: query.limit])
+        next_cursor = None
+        if has_more and page:
+            last = page[-1]
+            next_cursor = encode_cursor(last.captured_at, last.frame_id, query.order)
+        return ObservationPage(page, next_cursor)
+
+    def _rebuild(self, session_id, observations) -> list[FrameEvidence]:
+        if not observations:
+            return []
+        ids = [UUID(str(row[0])) for row in observations]
+        dets: dict[UUID, list[tuple]] = {}
+        for row in self._db.execute(RECENT_DETECTIONS, (session_id, ids)):
+            dets.setdefault(UUID(str(row[0])), []).append(row)
+        ocr: dict[UUID, list[tuple]] = {}
+        for row in self._db.execute(RECENT_OCR, (session_id, ids)):
+            ocr.setdefault(UUID(str(row[0])), []).append(row)
+        frames = []
+        for obs_id, captured_at, version, width, height, det_status, ocr_status in observations:
+            oid = UUID(str(obs_id))
+            d_rows, o_rows = dets.get(oid, []), ocr.get(oid, [])
+            frames.append(
+                FrameEvidence(
+                    frame_id=oid,
+                    session_id=session_id,
+                    captured_at=captured_at,
+                    detections=[
+                        ObjectDetection(label=r[1], confidence=float(r[2]),
+                                        bbox=BoundingBox(x_min=r[3], y_min=r[4], x_max=r[5], y_max=r[6]))
+                        for r in d_rows
+                    ],
+                    ocr_lines=[
+                        OcrLine(text=r[1], language=r[2], confidence=float(r[3]),
+                                bbox=BoundingBox(x_min=r[4], y_min=r[5], x_max=r[6], y_max=r[7]))
+                        for r in o_rows
+                    ],
+                    storage_ref=None,
+                    provenance=EvidenceProvenance(
+                        pipeline_version=version,
+                        processed_width=width,
+                        processed_height=height,
+                        detection=AnalysisRun(
+                            provider=d_rows[0][7] if d_rows else "unknown",
+                            model_version=d_rows[0][8] if d_rows else None,
+                            status=det_status,
+                        ),
+                        ocr=AnalysisRun(
+                            provider=o_rows[0][8] if o_rows else "unknown",
+                            model_version=o_rows[0][9] if o_rows else None,
+                            status=ocr_status,
+                        ),
+                    ),
+                )
+            )
+        return frames
+
+    def delete_session(self, session_id) -> int:
+        with self._db.transaction():
+            return len(self._db.execute(DELETE_SESSION + " RETURNING observation_id", (session_id,)))
+
+    def purge_expired(self, now) -> int:
+        with self._db.transaction():
+            return len(self._db.execute(PURGE_EXPIRED + " RETURNING observation_id", (now,)))
+

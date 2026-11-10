@@ -1,43 +1,232 @@
 """FastAPI application entrypoint."""
 
+import logging
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.deps import init_app_store
+from app.api.deps import (
+    init_app_store,
+    init_frame_ingestion,
+    init_speech_runtime,
+    init_visual_memory,
+    init_room_controller,
+    init_token_rate_limiter,
+    init_session_rate_limiter,
+    init_session_registry,
+)
 from app.api.router import api_router
-from app.config import get_settings
+from app.config import LEGACY_AUTH_ACK_VALUE, Settings, get_settings
 from app.core.handlers import register_exception_handlers
+from app.core.log_redaction import install_log_redaction
+from app.services.livekit.room_control import (
+    LiveKitRoomController,
+    RoomClosureRetryWorker,
+    close_expired_rooms,
+)
+from app.services.livekit.room_control_factory import (
+    create_room_controller,
+    validate_room_control,
+)
+from app.services.sessions.cleanup import SessionCleanupWorker
+from app.services.sessions.factory import (
+    create_session_registry,
+    validate_registry_backend,
+)
+from app.services.sessions.rate_limit import SlidingWindowRateLimiter
+from app.services.memory.visual_memory import InMemoryVisualMemory
 from app.services.storage.memory_store import MemoryStore
+from app.services.speech.runtime import SpeechRuntime, validate_speech_config
+from app.services.vision.factory import validate_vision_config
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    init_app_store(MemoryStore())
-    yield
+    settings = get_settings()
+    store = MemoryStore(max_frames_per_session=settings.frame_max_stored_per_session)
+    init_app_store(store)
+    registry = create_session_registry(settings)
+    init_session_registry(registry)
+    init_session_rate_limiter(
+        SlidingWindowRateLimiter(
+            max_requests=settings.session_create_rate_limit,
+            window_seconds=settings.session_create_rate_window_seconds,
+        )
+    )
+    rooms = create_room_controller(settings)
+    init_room_controller(rooms)
+    init_token_rate_limiter(
+        SlidingWindowRateLimiter(max_requests=settings.livekit_token_rate_limit_per_minute, window_seconds=60)
+    )
+    room_retry: RoomClosureRetryWorker | None = None
+    if isinstance(rooms, LiveKitRoomController):
+        logger.warning(
+            "LIVEKIT_ROOM_CONTROL=livekit: room controller NOT verified against a real "
+            "LiveKit server (D6); development/test only."
+        )
+        room_retry = RoomClosureRetryWorker(
+            rooms, interval_seconds=settings.livekit_room_control_retry_interval_seconds
+        )
+        room_retry.start()
+    app.state.room_closure_retry = room_retry
+    if settings.media_streaming_enabled and not rooms.configured:
+        logger.warning(
+            "MEDIA_STREAMING_ENABLED=true without a LiveKit room controller: ending a "
+            "session or withdrawing consent will NOT disconnect participants (D6). "
+            "Local testing with synthetic participants only."
+        )
+    # App-scoped visual memory: always present (empty unless frames are ingested),
+    # so questions can search the whole session and the observations API works.
+    visual_memory = InMemoryVisualMemory(max_frames_per_session=settings.frame_max_stored_per_session)
+    init_visual_memory(visual_memory)
+    ingestion = None
+    vision_runtime = None
+    if settings.frame_ingestion_enabled:
+        from datetime import timedelta
+
+        from app.services.vision.factory import VisionRuntime
+        from app.services.vision.ingestion import FrameIngestionService
+
+        vision_runtime = VisionRuntime(settings)
+        ingestion = FrameIngestionService(
+            registry=registry,
+            store=store,
+            visual_memory=visual_memory,
+            runtime=vision_runtime,
+            min_interval_ms=settings.frame_min_interval_ms,
+            rate_limit_per_minute=settings.frame_rate_limit_per_minute,
+            max_concurrent=settings.frame_max_concurrent,
+            retention=timedelta(seconds=settings.visual_memory_retention_seconds),
+        )
+        logger.warning(
+            "FRAME_INGESTION_ENABLED=true: owner-only frame analysis route is mounted "
+            "(development/test only; detector=%s, ocr=%s).",
+            settings.vision_detector,
+            settings.vision_ocr,
+        )
+    init_frame_ingestion(ingestion)
+    app.state.frame_ingestion = ingestion
+    init_speech_runtime(SpeechRuntime(settings) if settings.voice_questions_enabled else None)
+    if settings.access_log_redaction:
+        install_log_redaction()  # again: covers loggers created by lazy imports
+    cleanup: SessionCleanupWorker | None = None
+    if settings.session_cleanup_enabled:
+        cleanup = SessionCleanupWorker(
+            registry,
+            retention_seconds=settings.session_metadata_retention_seconds,
+            interval_seconds=settings.session_cleanup_interval_seconds,
+            batch_limit=settings.session_cleanup_batch_limit,
+            on_expired_rooms=lambda names: close_expired_rooms(rooms, names),
+            after_run=ingestion.sweep if ingestion is not None else None,
+        )
+        cleanup.start()
+    app.state.session_cleanup = cleanup
+    try:
+        yield
+    finally:
+        if cleanup is not None:
+            await cleanup.stop()
+        if room_retry is not None:
+            await room_retry.stop()
+        if vision_runtime is not None:
+            vision_runtime.shutdown()
+        init_frame_ingestion(None)
+        init_visual_memory(None)
+        init_speech_runtime(None)
+
+
+def _check_auth_mode(settings: Settings) -> None:
+    """Refuse unsafe security configurations at startup (fail closed)."""
+    if settings.session_auth_mode == "legacy":
+        if not settings.is_local_environment:
+            raise RuntimeError(
+                "SESSION_AUTH_MODE=legacy is only permitted when APP_ENV is "
+                f"'development' or 'test' (APP_ENV={settings.app_env!r})."
+            )
+        if settings.media_streaming_enabled:
+            raise RuntimeError(
+                "SESSION_AUTH_MODE=legacy cannot be combined with "
+                "MEDIA_STREAMING_ENABLED=true; real media requires enforced auth."
+            )
+        if settings.session_auth_legacy_ack.strip() != LEGACY_AUTH_ACK_VALUE:
+            raise RuntimeError(
+                "SESSION_AUTH_MODE=legacy requires "
+                f"SESSION_AUTH_LEGACY_ACK={LEGACY_AUTH_ACK_VALUE}."
+            )
+        logger.warning(
+            "SESSION_AUTH_MODE=legacy: unauthenticated session access is enabled for "
+            "local development only. LiveKit tokens are never issued without a "
+            "session credential. Do not use with real users or media."
+        )
+    if settings.frame_ingestion_enabled and not settings.is_local_environment:
+        raise RuntimeError(
+            "FRAME_INGESTION_ENABLED=true is only permitted in development/test until "
+            "the team approves the frame-ingestion contract (D12, "
+            "docs/frame-ingestion-contract.md)."
+        )
+    if settings.voice_questions_enabled and not settings.is_local_environment:
+        raise RuntimeError(
+            "VOICE_QUESTIONS_ENABLED=true is only permitted in development/test "
+            "(no approved speech models; no mobile microphone)."
+        )
+    if settings.voice_questions_enabled and settings.session_auth_mode != "enforced":
+        raise RuntimeError("VOICE_QUESTIONS_ENABLED=true requires SESSION_AUTH_MODE=enforced.")
+    if settings.frame_ingestion_enabled and settings.session_auth_mode != "enforced":
+        raise RuntimeError("FRAME_INGESTION_ENABLED=true requires SESSION_AUTH_MODE=enforced.")
+    if settings.media_streaming_enabled and not settings.is_local_environment:
+        raise RuntimeError(
+            "MEDIA_STREAMING_ENABLED=true is only permitted in development/test until "
+            "server-side consent-withdrawal enforcement and retention controls are "
+            "approved (docs/session-auth-contract.md D6, D9)."
+        )
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    _check_auth_mode(settings)
+    validate_registry_backend(settings)
+    validate_room_control(settings)
+    validate_vision_config(settings)
+    validate_speech_config(settings)
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
-        debug=settings.app_debug,
+        # NEVER Starlette debug mode: it returns full tracebacks (exception text,
+        # server paths) to any client on the network. APP_DEBUG only enables
+        # server-side traceback logging in development/test (handlers.py).
+        debug=False,
         lifespan=lifespan,
     )
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        # Bearer tokens in the Authorization header, never cookies: credentialed
+        # CORS is not needed, and with a wildcard origin it would be dangerous.
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT"],
+        allow_headers=["Authorization", "Content-Type"],
     )
 
-    register_exception_handlers(app)
+    register_exception_handlers(
+        app, log_tracebacks=settings.app_debug and settings.is_local_environment
+    )
     app.include_router(api_router, prefix="/api")
+    if settings.access_log_redaction:
+        install_log_redaction()
+    if settings.frame_ingestion_enabled:
+        # Not mounted at all unless explicitly enabled (D12-B).
+        from app.api.v1 import frame_ingest
+
+        app.include_router(frame_ingest.router, prefix="/api/v1")
+    if settings.voice_questions_enabled:
+        from app.api.v1 import voice
+
+        app.include_router(voice.router, prefix="/api/v1")
 
     return app
 

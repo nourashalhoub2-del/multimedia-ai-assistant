@@ -1,0 +1,213 @@
+"""Visual memory tests: in-memory store fully; PostgreSQL SQL via a fake connection.
+
+The fake connection proves parameterisation, session scoping, transactions and
+idempotency logic. It is NOT PostgreSQL: the real test at the bottom is skipped
+unless DATABASE_URL is set and psycopg is installed (neither is, tonight).
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import pytest
+
+from app.schemas.evidence import (
+    AnalysisRun,
+    BoundingBox,
+    EvidenceProvenance,
+    FrameEvidence,
+    ObjectDetection,
+    OcrLine,
+)
+from app.schemas.sessions import ConsentRecord
+from app.services.memory.visual_memory import (
+    DELETE_SESSION,
+    INSERT_DETECTION,
+    INSERT_OBSERVATION,
+    INSERT_OCR,
+    SEARCH,
+    InMemoryVisualMemory,
+    PostgresVisualMemory,
+    VisualMemoryRefused,
+    escape_like,
+)
+
+NOW = datetime(2026, 11, 10, 4, 0, tzinfo=timezone.utc)
+BOX = BoundingBox(x_min=0.1, y_min=0.1, x_max=0.4, y_max=0.4)
+MIGRATION = Path(__file__).resolve().parents[2] / "database" / "migrations" / "0004_visual_memory.sql"
+CONSENT = ConsentRecord(policy_version="t", camera=True, recorded_at=NOW)
+RETENTION = timedelta(minutes=30)
+
+
+def evidence(session_id: UUID, *, labels=("door",), texts=("EXIT",), minutes=0, provenance=True, storage_ref=None) -> FrameEvidence:
+    return FrameEvidence(
+        frame_id=uuid4(),
+        session_id=session_id,
+        captured_at=NOW + timedelta(minutes=minutes),
+        detections=[ObjectDetection(label=label, confidence=0.9, bbox=BOX) for label in labels],
+        ocr_lines=[OcrLine(text=text, confidence=0.8, language="en", bbox=BOX) for text in texts],
+        storage_ref=storage_ref,
+        provenance=EvidenceProvenance(
+            pipeline_version="vision-pipeline/0.1", processed_width=640, processed_height=480,
+            detection=AnalysisRun(provider="yolo", model_version="v8n", status="ok"),
+            ocr=AnalysisRun(provider="paddle", model_version="m1", status="ok"),
+        ) if provenance else None,
+    )
+
+
+def record(memory, ev, **overrides):
+    args = dict(consent=CONSENT, session_active=True, retention=RETENTION, now=NOW)
+    args.update(overrides)
+    return memory.record(ev, **args)
+
+
+# ----- in-memory ------------------------------------------------------------------------
+
+
+def test_record_is_idempotent_and_search_returns_provenance() -> None:
+    memory, sid = InMemoryVisualMemory(), uuid4()
+    ev = evidence(sid)
+    assert record(memory, ev) is True and record(memory, ev) is False
+    (obj,) = memory.search(sid, "DOOR")
+    assert (obj.kind, obj.value, obj.provider, obj.model_version) == ("object", "door", "yolo", "v8n")
+    (text,) = memory.search(sid, "exi")
+    assert text.kind == "text" and text.frame_id == ev.frame_id
+
+
+def test_no_cross_session_leakage() -> None:
+    memory, a, b = InMemoryVisualMemory(), uuid4(), uuid4()
+    record(memory, evidence(a, texts=("PHARMACY",)))
+    assert memory.search(b, "pharmacy") == [] and memory.recent(b) == []
+    assert memory.delete_session(b) == 0 and len(memory.recent(a)) == 1
+
+
+@pytest.mark.parametrize(
+    ("ev_kwargs", "overrides"),
+    [
+        ({}, dict(consent=ConsentRecord(policy_version="t", camera=False, recorded_at=NOW))),
+        ({}, dict(session_active=False)),
+        (dict(provenance=False), {}),  # mock/legacy evidence is never persisted
+        (dict(storage_ref="s3://bucket/frame.jpg"), {}),  # raw frame reference
+    ],
+)
+def test_refused_recordings(ev_kwargs, overrides) -> None:
+    memory = InMemoryVisualMemory()
+    with pytest.raises(VisualMemoryRefused):
+        record(memory, evidence(uuid4(), **ev_kwargs), **overrides)
+
+
+def test_retention_purge_and_session_deletion() -> None:
+    memory, sid = InMemoryVisualMemory(), uuid4()
+    record(memory, evidence(sid))
+    record(memory, evidence(sid, minutes=1), now=NOW + timedelta(minutes=20))
+    assert memory.purge_expired(NOW + RETENTION) == 1  # only the first expired
+    assert len(memory.recent(sid)) == 1
+    assert memory.delete_session(sid) == 1 and memory.search(sid, "door") == []
+
+
+def test_per_session_bound_evicts_oldest() -> None:
+    memory, sid = InMemoryVisualMemory(max_frames_per_session=2), uuid4()
+    first = evidence(sid, minutes=0)
+    for ev in (first, evidence(sid, minutes=1), evidence(sid, minutes=2)):
+        record(memory, ev)
+    assert memory.evicted == 1 and first.frame_id not in {e.frame_id for e in memory.recent(sid)}
+
+
+def test_empty_query_returns_nothing() -> None:
+    memory, sid = InMemoryVisualMemory(), uuid4()
+    record(memory, evidence(sid))
+    assert memory.search(sid, "   ") == []
+
+
+# ----- PostgreSQL SQL (fake connection) --------------------------------------------------
+
+
+class FakeConnection:
+    def __init__(self) -> None:
+        self.statements: list[tuple[str, tuple]] = []
+        self.transactions = 0
+        self.observations: set = set()
+        self.search_rows: list[tuple] = []
+
+    @contextmanager
+    def transaction(self):
+        self.transactions += 1
+        yield
+
+    def execute(self, sql: str, params: tuple = ()) -> list[tuple]:
+        self.statements.append((sql, params))
+        if sql == INSERT_OBSERVATION:
+            if params[0] in self.observations:
+                return []
+            self.observations.add(params[0])
+            return [(params[0],)]
+        if sql == SEARCH:
+            return self.search_rows
+        if sql.startswith("DELETE"):
+            return [(uuid4(),)]
+        return []
+
+
+def test_postgres_record_is_one_transaction_and_idempotent() -> None:
+    conn, sid = FakeConnection(), uuid4()
+    memory = PostgresVisualMemory(conn)
+    ev = evidence(sid, labels=("door", "chair"), texts=("EXIT",))
+    assert record(memory, ev) is True
+    assert [s for s, _ in conn.statements] == [INSERT_OBSERVATION, INSERT_DETECTION, INSERT_DETECTION, INSERT_OCR]
+    assert conn.transactions == 1
+    conn.statements.clear()
+    assert record(memory, ev) is False and [s for s, _ in conn.statements] == [INSERT_OBSERVATION]
+
+
+def test_postgres_search_is_session_scoped_and_escapes_wildcards() -> None:
+    conn, sid = FakeConnection(), uuid4()
+    memory = PostgresVisualMemory(conn)
+    conn.search_rows = [(uuid4(), NOW, "text", "50% OFF", 0.8, "paddle", "m1")]
+    hits = memory.search(sid, "50%_off", limit=500)
+    sql, params = conn.statements[-1]
+    assert params.count(sid) == 4 and params[-1] == 100  # limit capped
+    assert params[5] == "%50\\%\\_off%"
+    assert hits[0].value == "50% OFF"
+
+
+def test_postgres_refuses_the_same_things_as_memory() -> None:
+    memory = PostgresVisualMemory(FakeConnection())
+    with pytest.raises(VisualMemoryRefused):
+        record(memory, evidence(uuid4(), provenance=False))
+
+
+def test_escape_like() -> None:
+    assert escape_like("a\\b%c_d") == "a\\\\b\\%c\\_d"
+
+
+@pytest.mark.parametrize("sql", [INSERT_OBSERVATION, INSERT_DETECTION, INSERT_OCR, SEARCH, DELETE_SESSION])
+def test_sql_is_parameterised_and_session_scoped(sql: str) -> None:
+    assert "{" not in sql and "%s" in sql
+    assert "session_id" in sql
+
+
+def test_sql_columns_exist_in_migration_0004() -> None:
+    migration = MIGRATION.read_text(encoding="utf-8").lower()
+    for sql in (INSERT_OBSERVATION, INSERT_DETECTION, INSERT_OCR):
+        table, columns = re.match(r"insert into (\w+) \(([^)]+)\)", sql.lower()).groups()
+        block = migration.split(f"create table if not exists {table} (", 1)[1].split(");", 1)[0]
+        for column in (c.strip() for c in columns.split(",")):
+            assert re.search(rf"\b{column}\b", block), f"{table}.{column} missing from 0004"
+
+
+# ----- real PostgreSQL (opt-in) ------------------------------------------------------------
+
+
+@pytest.mark.skipif(not os.getenv("DATABASE_URL"), reason="DATABASE_URL not set: PostgreSQL integration NOT VERIFIED")
+def test_postgres_round_trip_against_real_database() -> None:  # pragma: no cover - needs infrastructure
+    psycopg = pytest.importorskip("psycopg", reason="psycopg not installed (needs approval)")
+    pytest.fail(
+        "Real-database test scaffold: implement the psycopg SqlConnection adapter, apply "
+        "migrations 0001-0004 to a disposable database, then round-trip record/search/delete. "
+        f"(psycopg {psycopg.__version__} found)"
+    )

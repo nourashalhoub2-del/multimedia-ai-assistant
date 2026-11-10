@@ -14,6 +14,24 @@ _FRONT_INTENT = re.compile(
 _UNSAFE = re.compile(
     r"\b(safe to walk|clear path|safe to proceed|safe to go)\b", re.IGNORECASE
 )
+# "When did you see X?" / "Where was X?": the user refers to a specific thing, so
+# only evidence of that exact thing may answer (never a different sign/object).
+_TEMPORAL_INTENT = re.compile(
+    r"\b(when|what time|how long ago|last (saw|seen|see))\b", re.IGNORECASE
+)
+_LOCATION_INTENT = re.compile(r"\bwhere\b", re.IGNORECASE)
+
+
+def _mentions(question: str, text: str) -> bool:
+    """Whole-word, case-insensitive mention of ``text`` in the question (>= 2 chars)."""
+    needle = text.strip().lower()
+    if len(needle) < 2:
+        return False
+    return re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", question) is not None
+
+
+def _clock(frame: EvidenceFrame) -> str:
+    return frame.captured_at.strftime("%H:%M") + " UTC"
 
 
 class MockVlmProvider:
@@ -73,29 +91,51 @@ class MockVlmProvider:
     ) -> VlmAnswerDraft | None:
         question = context.question_text.lower()
         ocr_intent = bool(_OCR_INTENT.search(question))
+        temporal = bool(_TEMPORAL_INTENT.search(question))
+        location = bool(_LOCATION_INTENT.search(question))
+        specific = temporal or location
 
+        # Rank: text the question names beats generic reading intent; then, for
+        # "when"/"where", the most recent sighting; otherwise the highest score.
+        best_key: tuple[int, float] | None = None
         best_frame: EvidenceFrame | None = None
         best_line_text: str | None = None
         best_conf = -1.0
 
         for frame in frames:
             for line in frame.ocr_lines:
-                text_lower = line.text.lower()
-                matches = text_lower in question or (ocr_intent and line.text.strip())
-                if not matches and not ocr_intent:
+                if not line.text.strip():
+                    continue
+                named = _mentions(question, line.text)
+                if specific and not named:
+                    continue
+                if not named and not ocr_intent:
                     continue
                 score = line.confidence
                 if frame.relevance_score is not None:
                     score = (score + frame.relevance_score) / 2
-                if score > best_conf:
-                    best_conf = score
-                    best_frame = frame
-                    best_line_text = line.text
+                secondary = frame.captured_at.timestamp() if specific else score
+                key = (1 if named else 0, secondary)
+                if best_key is None or key > best_key:
+                    best_key, best_frame, best_line_text, best_conf = key, frame, line.text, score
 
         if best_frame is None or best_line_text is None:
             return None
 
-        level = "low" if best_conf >= self._ocr_threshold else "medium"
+        level: UncertaintyLevel = "low" if best_conf >= self._ocr_threshold else "medium"
+        if location:
+            # Frames carry time, not place: never imply a location.
+            answer = (
+                f"I saw a sign saying {best_line_text} at {_clock(best_frame)}, "
+                "but I cannot tell where it was."
+            )
+            return self._finalize(
+                context, answer, "medium", best_frame, [best_line_text],
+                reason_code="location_unknown",
+            )
+        if temporal:
+            answer = f"I most recently saw a sign saying {best_line_text} at {_clock(best_frame)}."
+            return self._finalize(context, answer, level, best_frame, [best_line_text])
         answer = (
             f"The sign appears to say {best_line_text}, based on recent camera evidence."
         )
@@ -106,31 +146,47 @@ class MockVlmProvider:
     ) -> VlmAnswerDraft | None:
         question = context.question_text.lower()
         front_intent = bool(_FRONT_INTENT.search(question))
+        temporal = bool(_TEMPORAL_INTENT.search(question))
+        location = bool(_LOCATION_INTENT.search(question))
+        specific = temporal or location
 
+        best_key: tuple[int, float] | None = None
         best_frame: EvidenceFrame | None = None
         best_label: str | None = None
         best_conf = -1.0
 
         for frame in frames:
             for det in frame.detections:
-                label_lower = det.label.lower()
-                matches = label_lower in question or (
-                    front_intent and det.label.strip()
-                )
-                if not matches:
+                if not det.label.strip():
+                    continue
+                named = _mentions(question, det.label)
+                if specific and not named:
+                    continue
+                if not named and not front_intent:
                     continue
                 score = det.confidence
                 if frame.relevance_score is not None:
                     score = (score + frame.relevance_score) / 2
-                if score > best_conf:
-                    best_conf = score
-                    best_frame = frame
-                    best_label = det.label
+                secondary = frame.captured_at.timestamp() if specific else score
+                key = (1 if named else 0, secondary)
+                if best_key is None or key > best_key:
+                    best_key, best_frame, best_label, best_conf = key, frame, det.label, score
 
         if best_frame is None or best_label is None:
             return None
 
-        level = "low" if best_conf >= self._detection_threshold else "medium"
+        level: UncertaintyLevel = "low" if best_conf >= self._detection_threshold else "medium"
+        if location:
+            answer = (
+                f"I saw a {best_label} at {_clock(best_frame)}, but I cannot tell where it was."
+            )
+            return self._finalize(
+                context, answer, "medium", best_frame, None, [best_label],
+                reason_code="location_unknown",
+            )
+        if temporal:
+            answer = f"I most recently saw a {best_label} at {_clock(best_frame)}."
+            return self._finalize(context, answer, level, best_frame, None, [best_label])
         answer = f"I see a {best_label} in recent camera evidence."
         return self._finalize(context, answer, level, best_frame, None, [best_label])
 
@@ -142,6 +198,8 @@ class MockVlmProvider:
         frame: EvidenceFrame,
         ocr_snippets: list[str] | None,
         detection_labels: list[str] | None = None,
+        *,
+        reason_code: str | None = None,
     ) -> VlmAnswerDraft:
         if _UNSAFE.search(answer_text):
             answer_text = "I am not sure based on what the camera recently saw."
@@ -164,7 +222,7 @@ class MockVlmProvider:
             language=context.language,
             uncertainty=Uncertainty(
                 level=uncertainty_level,
-                reason_code=None,
+                reason_code=reason_code,
                 message=message,
             ),
             evidence_refs=[ref],

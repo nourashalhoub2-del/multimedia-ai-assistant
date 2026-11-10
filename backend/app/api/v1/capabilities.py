@@ -1,0 +1,102 @@
+"""GET /api/v1/capabilities — what this backend can actually do right now.
+
+Public and read-only, like /health. Reports configuration STATES only: never
+model paths, file names, URLs, keys or session data. Clients use it to avoid
+promising features that are not running (e.g. "object detection unavailable").
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+
+from app.api.deps import get_frame_ingestion_optional, get_room_controller, get_speech_runtime_optional
+from app.config import Settings, get_settings
+from app.services.questions.question_service import supported_answer_languages
+
+router = APIRouter(tags=["health"])
+
+
+class ComponentState(BaseModel):
+    provider: str
+    state: str  # not_configured | not_loaded | ready | unavailable
+    reason: str | None = None
+
+
+class CapabilitiesResponse(BaseModel):
+    frame_ingestion_enabled: bool
+    voice_questions_enabled: bool = False
+    media_streaming_enabled: bool
+    answer_provider: str
+    answer_languages: list[str]
+    decoder: ComponentState
+    object_detection: ComponentState
+    ocr: ComponentState
+    speech_to_text: ComponentState
+    text_to_speech: ComponentState
+    # Counts only: never room names. room_control "none" = no server calls.
+    livekit: dict | None = None
+    # Aggregates only (counts, ms); present when frame ingestion is enabled.
+    vision_metrics: dict | None = None
+    note: str = (
+        "States describe configuration and model loading only. 'ready' does not "
+        "mean recognition quality has been evaluated."
+    )
+
+
+def _static(provider: str) -> ComponentState:
+    return ComponentState(provider=provider, state="not_configured" if provider == "none" else "not_loaded")
+
+
+@router.get("/capabilities", response_model=CapabilitiesResponse, summary="Available AI capabilities")
+def get_capabilities(
+    settings: Annotated[Settings, Depends(get_settings)],
+    ingestion: Annotated[object | None, Depends(get_frame_ingestion_optional)] = None,
+    speech: Annotated[object | None, Depends(get_speech_runtime_optional)] = None,
+) -> CapabilitiesResponse:
+    stt = _static(settings.stt_provider)
+    tts = _static(settings.tts_provider)
+    if speech is not None:
+        st = speech.status()
+        stt = ComponentState(provider=st["stt"].configured, state=st["stt"].state, reason=st["stt"].reason)
+        tts = ComponentState(provider=st["tts"].configured, state=st["tts"].state, reason=st["tts"].reason)
+    decoder = ComponentState(provider="pillow", state="not_loaded")
+    detector = _static(settings.vision_detector)
+    ocr = _static(settings.vision_ocr)
+    if ingestion is not None:
+        status = ingestion.runtime_status()
+        if status:
+            decoder = ComponentState(provider=status["decoder"].configured, state=status["decoder"].state,
+                                     reason=status["decoder"].reason)
+            detector = ComponentState(provider=status["detector"].configured, state=status["detector"].state,
+                                      reason=status["detector"].reason)
+            ocr = ComponentState(provider=status["ocr"].configured, state=status["ocr"].state,
+                                 reason=status["ocr"].reason)
+    return CapabilitiesResponse(
+        frame_ingestion_enabled=settings.frame_ingestion_enabled,
+        media_streaming_enabled=settings.media_streaming_enabled,
+        answer_provider=settings.vlm_provider.strip().lower(),
+        answer_languages=sorted(supported_answer_languages(settings)),
+        decoder=decoder,
+        object_detection=detector,
+        ocr=ocr,
+        voice_questions_enabled=settings.voice_questions_enabled,
+        speech_to_text=stt,
+        text_to_speech=tts,
+        vision_metrics=ingestion.metrics() if ingestion is not None and hasattr(ingestion, "metrics") else None,
+        livekit=_livekit_status(settings),
+    )
+
+
+def _livekit_status(settings: Settings) -> dict:
+    status: dict = {"room_control": settings.livekit_room_control, "configured": bool(settings.livekit_url)}
+    try:
+        rooms = get_room_controller()
+    except RuntimeError:
+        return status
+    if hasattr(rooms, "pending_count"):
+        status["pending_closures"] = rooms.pending_count
+        status["pending_failure_kinds"] = rooms.pending_failure_kinds()
+    return status

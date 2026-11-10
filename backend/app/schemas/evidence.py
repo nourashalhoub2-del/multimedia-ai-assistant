@@ -50,6 +50,35 @@ class ObjectDetection(BaseModel):
     bbox: BoundingBox
 
 
+AnalysisStatus = Literal["ok", "unavailable", "failed"]
+
+
+class AnalysisRun(BaseModel):
+    """Whether one analysis step actually ran. ``unavailable``/``failed`` means
+    'not observed', which must never be read as 'nothing there'."""
+
+    provider: str
+    model_version: str | None = None
+    status: AnalysisStatus
+    min_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    # Optional (additive): wall-clock time of this step; never content.
+    latency_ms: float | None = Field(default=None, ge=0.0)
+    # Optional (additive): machine-readable reason when status != ok (e.g. "timeout").
+    issue: str | None = None
+
+
+class EvidenceProvenance(BaseModel):
+    pipeline_version: str
+    source: Literal["camera_frame"] = "camera_frame"
+    processed_width: int = Field(ge=1)
+    processed_height: int = Field(ge=1)
+    detection: AnalysisRun
+    ocr: AnalysisRun
+    # Optional (additive): content-free capture-quality signals, e.g. "image_too_dark".
+    quality_issues: list[str] = Field(default_factory=list)
+    decoder: str | None = None
+
+
 class FrameEvidence(BaseModel):
     frame_id: UuidV4
     session_id: UuidV4
@@ -59,6 +88,8 @@ class FrameEvidence(BaseModel):
     detections: list[ObjectDetection] = Field(default_factory=list)
     clip_embedding_id: str | None = None
     storage_ref: str | None = None
+    # Optional (additive): set by the real vision pipeline; None for legacy/mock data.
+    provenance: EvidenceProvenance | None = None
 
     @field_validator("frame_id", "session_id", mode="after")
     @classmethod

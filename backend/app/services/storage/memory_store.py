@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -79,6 +80,10 @@ class SessionStore(Protocol):
 
     def add_question_answer(self, record: QuestionResponse) -> None: ...
 
+    def delete_frames(self, session_id: UUID) -> int:
+        """Delete a session's derived frame evidence (never Q&A history). Returns count."""
+        ...
+
     def list_history(
         self,
         session_id: UUID,
@@ -91,17 +96,31 @@ class SessionStore(Protocol):
 class MemoryStore:
     """Session-isolated in-memory implementation of SessionStore."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, max_frames_per_session: int = 500) -> None:
+        if max_frames_per_session < 1:
+            raise ValueError("max_frames_per_session must be >= 1")
+        self._max_frames = max_frames_per_session
+        self._lock = threading.Lock()
         self._frames: dict[UUID, list[FrameEvidence]] = {}
         self._history: dict[UUID, list[QuestionResponse]] = {}
+        self.evicted_frames = 0
 
     def add_frame(self, evidence: FrameEvidence) -> None:
         session_id = evidence.session_id
-        frames = self._frames.setdefault(session_id, [])
-        if any(f.frame_id == evidence.frame_id for f in frames):
-            raise ValueError("frame_id already exists in session")
-        frames.append(evidence)
-        frames.sort(key=_frame_sort_key, reverse=True)
+        with self._lock:
+            frames = self._frames.setdefault(session_id, [])
+            if any(f.frame_id == evidence.frame_id for f in frames):
+                raise ValueError("frame_id already exists in session")
+            frames.append(evidence)
+            frames.sort(key=_frame_sort_key, reverse=True)
+            # Bounded per session: the OLDEST evidence is evicted first.
+            while len(frames) > self._max_frames:
+                frames.pop()
+                self.evicted_frames += 1
+
+    def delete_frames(self, session_id: UUID) -> int:
+        with self._lock:
+            return len(self._frames.pop(session_id, []))
 
     def list_frames(
         self,
