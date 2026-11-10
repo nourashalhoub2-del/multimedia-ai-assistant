@@ -81,7 +81,11 @@ def test_real_runtime_reports_missing_detector_and_fabricates_nothing(make_clien
         caps = client.get("/api/v1/capabilities").json()
         assert caps["decoder"]["state"] == "ready"
         assert caps["object_detection"]["state"] == "unavailable"
-        assert caps["object_detection"]["reason"] in ("runtime_not_installed", "load_failed")
+        assert caps["object_detection"]["reason"] in (
+            "runtime_not_installed",
+            "load_failed",
+            "model_load_failed",
+        )
         frames = client.get("/api/v1/frames", params={"session_id": sid},
                             headers={"Authorization": f"Bearer {token}"}).json()
         assert frames["frames"] == []

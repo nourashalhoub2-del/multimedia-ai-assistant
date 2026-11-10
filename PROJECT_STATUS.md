@@ -21,7 +21,7 @@ The following named authoritative sources are **not present in the worktree or a
 
 - the university brief, *Multimedia Database and Image Processing 2026–2027*
 - `Multimedia_AI_Assistant_Unified_Team_Document_v2`
-- the canonical 74-task development implementation plan
+- the canonical 74-task development implementation plan — **recoverable** as of 2026-11-10 on branch `feature/continue-real-ai-integration` at `docs/architecture/development-implementation-plan.md` (v0.3.0; was not on merged `develop` before this recovery)
 - the official list and exact descriptions of the 35 capabilities
 - the referenced `docs/project-planning/` directory
 

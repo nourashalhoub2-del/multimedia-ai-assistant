@@ -124,3 +124,16 @@ Detail: `docs/overnight-development-handoff.md` §T1–§T8. Still no official t
 | M3-03 LiveKit | PARTIAL | Backoff, token rate limit, status; fakes | Real server (BLOCKED) |
 | Dashboard evidence timeline | PARTIAL | Build + live client check | Browser and screen-reader test |
 | Flutter capability panel (M1-01 connection screen) | PARTIAL: implemented, automated-tested | 10 widget/unit tests; APK 10:33 built | Device test |
+
+## 8. Continue-session snapshot (2026-11-10, Cursor)
+
+| Item | Value |
+|------|--------|
+| Base | `origin/develop` @ **`17c0908`** (PR **#2 merged** — integration sprint 2026-11) |
+| Working branch | `feature/continue-real-ai-integration` |
+| Backend `pytest -q` (this machine) | **721 passed, 35 skipped** after aligning `test_capabilities_and_runtime` with `model_load_failed` when ONNX runtime is installed but weights are invalid |
+| Dashboard `npm run build` | **PASS** |
+| Flutter tests | **NOT RUN** — `flutter` not on PATH in this environment |
+| Canonical **74-task** plan | **Recovered** into `docs/architecture/development-implementation-plan.md` (v0.3.0) from pre-pull local stash; not previously on `develop` |
+| Real YOLO/OCR/VLM/speech/PostgreSQL/LiveKit | Still **NOT VERIFIED** on this machine (same as §6–§7) |
+| User stash | `stash@{0}` retains older `docs/api-contract.md` edits only — not applied (develop contract wins) |
