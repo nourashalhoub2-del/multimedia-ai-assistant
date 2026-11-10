@@ -1,8 +1,10 @@
 # ViewSense dashboard
 
-Week 1 React + Vite + TypeScript foundation for the ViewSense dashboard. This
-scaffold contains an accessible responsive shell and an honest empty state. It
-does not yet connect to LiveKit or any backend endpoint.
+React + Vite + TypeScript read-only dashboard for ViewSense. It connects to the
+backend with a **viewer credential** issued by the session owner and shows
+session status, consent, an evidence timeline (observation search), questions
+and answers with uncertainty, and the backend's AI capabilities. It never shows
+video (live streaming is disabled) and never stores the credential.
 
 ## Requirements
 
@@ -12,7 +14,7 @@ does not yet connect to LiveKit or any backend endpoint.
 ## Install
 
 ```powershell
-Set-Location "C:\Users\user\Documents\ChatGPT\multimedia project\multimedia-ai-assistant\frontend\dashboard"
+Set-Location frontend/dashboard   # from the repository root
 npm.cmd install
 ```
 
@@ -24,9 +26,10 @@ Copy `.env.example` to `.env.local`:
 Copy-Item -LiteralPath ".env.example" -Destination ".env.local"
 ```
 
-`VITE_API_BASE_URL` is reserved for future browser API integration. The current
-scaffold does not make network requests. Variables prefixed with `VITE_` are
-public browser configuration, so never store API keys or secrets in them.
+`VITE_API_BASE_URL` pre-fills the backend address in the connect form (it can be
+changed in the UI). The backend must list the dashboard origin in `CORS_ORIGINS`.
+Variables prefixed with `VITE_` are public browser configuration, so never store
+API keys or secrets in them.
 
 ## Run locally
 
@@ -53,19 +56,17 @@ npm.cmd run preview
 
 Included:
 
-- Semantic header and main landmarks
-- Keyboard-accessible skip link
-- Responsive cream, navy, and teal ViewSense shell
-- Honest empty state for unconnected dashboard functionality
+- Connect form (backend address, session ID, viewer credential; the credential is kept in memory only, never in URLs or storage)
+- Session status, expiry and consent; backend health and AI capability indicators
+- Evidence timeline: server-side object/text search, order, paging, detection counts, quality warnings, "not analysed" vs "none detected", RTL-safe Arabic text
+- Questions and answers with uncertainty level and reason; paging and filter
+- Opt-in auto-refresh (active sessions, visible tab only); request cancellation; expired-credential handling
 
 Not implemented:
 
-- LiveKit or camera feeds
-- Frame timelines
-- Questions or answers
-- Session history
-- API integration
-- Navigation to additional pages
+- LiveKit video (streaming disabled by design)
+- Arabic UI strings (Arabic content is rendered correctly)
+- Automated browser tests
 
 ## Manual verification
 
