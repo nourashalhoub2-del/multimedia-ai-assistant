@@ -203,11 +203,11 @@ def test_sql_columns_exist_in_migration_0004() -> None:
 # ----- real PostgreSQL (opt-in) ------------------------------------------------------------
 
 
-@pytest.mark.skipif(not os.getenv("DATABASE_URL"), reason="DATABASE_URL not set: PostgreSQL integration NOT VERIFIED")
-def test_postgres_round_trip_against_real_database() -> None:  # pragma: no cover - needs infrastructure
-    psycopg = pytest.importorskip("psycopg", reason="psycopg not installed (needs approval)")
-    pytest.fail(
-        "Real-database test scaffold: implement the psycopg SqlConnection adapter, apply "
-        "migrations 0001-0004 to a disposable database, then round-trip record/search/delete. "
-        f"(psycopg {psycopg.__version__} found)"
-    )
+@pytest.mark.skipif(
+    not os.getenv("TEST_DATABASE_URL"),
+    reason="TEST_DATABASE_URL not set: use database/README.md harness (not DATABASE_URL)",
+)
+def test_postgres_round_trip_against_real_database() -> None:
+    """Delegated to integration suite; kept for discoverability."""
+    pytest.importorskip("psycopg", reason="psycopg not installed")
+    pytest.skip("Run tests/integration/postgresql/ with TEST_DATABASE_URL set")

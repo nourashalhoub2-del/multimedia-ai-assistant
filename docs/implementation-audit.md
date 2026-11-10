@@ -137,3 +137,15 @@ Detail: `docs/overnight-development-handoff.md` §T1–§T8. Still no official t
 | Canonical **74-task** plan | **Recovered** into `docs/architecture/development-implementation-plan.md` (v0.3.0) from pre-pull local stash; not previously on `develop` |
 | Real YOLO/OCR/VLM/speech/PostgreSQL/LiveKit | Still **NOT VERIFIED** on this machine (same as §6–§7) |
 | User stash | `stash@{0}` retains older `docs/api-contract.md` edits only — not applied (develop contract wins) |
+
+## 9. PostgreSQL harness (Task A — feature branch)
+
+| Item | Status |
+|------|--------|
+| Docker Compose (`database/docker-compose.yml`, Postgres 16) | **Implemented** |
+| `psycopg` migration `--apply` | **Implemented** (`backend/app/db/psycopg_adapter.py`) |
+| Real migration apply 0001–0004 | **BLOCKED here:** Docker Desktop engine not running (pipe missing); run `database/README.md` when Docker is up |
+| `PostgresVisualMemory` round-trip | **NOT VERIFIED** until `TEST_DATABASE_URL` tests run |
+| pgvector | **Not in schema** (0004); extension not enabled in harness |
+| `SESSION_REGISTRY_BACKEND=postgres` | **Still refused** at app startup (unchanged) |
+| Default in-memory app | **Unchanged** |

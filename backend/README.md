@@ -55,11 +55,18 @@ python -m app.db.migration_verifier --json   # machine-readable report
 
 A passing dry run is **not** evidence that the SQL runs on PostgreSQL.
 
-Proposed migration runner (plain SQL + LF-normalized checksums; pending approval P2):
+Migration runner (plain SQL + LF-normalized checksums):
 
 ```bash
-python -m app.db.migrate --dry-run   # plans 0001, 0002 against an empty DB; no connection
-python -m app.db.migrate --apply     # refused (exit 2) until P1/P2/P6 are approved
+python -m app.db.migrate --dry-run   # plan only; no connection
+python -m app.db.migrate --apply     # requires DATABASE_URL + psycopg (see database/README.md)
+```
+
+PostgreSQL integration tests:
+
+```bash
+# TEST_DATABASE_URL set; Docker harness running (database/README.md)
+python -m pytest tests/integration/postgresql -m postgresql
 ```
 
 ### LiveKit room control (server-side disconnection; NOT verified against a real server)
