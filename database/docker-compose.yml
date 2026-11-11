@@ -1,9 +1,10 @@
 # Local PostgreSQL for ViewSense development and integration tests only.
-# No pgvector image required: migrations 0001–0004 do not use the extension yet.
+# pgvector/pgvector:pg16 supplies the `vector` extension for migration 0005+.
+# Existing named volumes are preserved when switching from postgres:16-alpine.
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     container_name: viewsense-postgres-dev
     restart: unless-stopped
     environment:

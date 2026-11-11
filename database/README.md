@@ -5,8 +5,8 @@
 
 ## Image
 
-- **PostgreSQL 16** (`postgres:16-alpine`)
-- **pgvector:** not required for migrations `0001`–`0004` (embeddings are a later migration)
+- **PostgreSQL 16 + pgvector** (`pgvector/pgvector:pg16`)
+- **pgvector:** required for migration `0005` (CLIP embedding column). Migrations `0001`–`0004` run without it.
 
 ## Quick start
 
