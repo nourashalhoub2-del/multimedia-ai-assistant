@@ -9,7 +9,7 @@ import pytest
 
 from app.db.migrate import MigrationError, apply_migrations
 from app.db.migration_verifier import DEFAULT_MIGRATIONS_DIR
-from app.db.psycopg_adapter import connect_migration
+from app.db.psycopg_adapter import PsycopgMigrationConnection, connect_migration
 from app.services.memory.visual_memory import PostgresVisualMemory
 from tests.integration.postgresql.conftest import insert_assistant_session
 from tests.test_visual_memory import evidence, record
@@ -132,16 +132,19 @@ def test_invalid_credentials_refused() -> None:
         psycopg.connect(url, connect_timeout=3)
 
 
-def test_checksum_drift_refused(pg_conn, pg_migrated: str) -> None:
-    with pg_conn.cursor() as cur:
-        cur.execute(
-            "UPDATE schema_migrations SET checksum = %s WHERE version = '0001'",
-            ("0" * 64,),
-        )
-    pg_conn.commit()
-    adapter, conn = connect_migration(pg_migrated)
+def test_checksum_drift_refused(pg_migrated: str) -> None:
+    import psycopg
+
+    conn = psycopg.connect(pg_migrated, autocommit=False)
     try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE schema_migrations SET checksum = %s WHERE version = '0001'",
+                ("0" * 64,),
+            )
+        adapter = PsycopgMigrationConnection(conn)
         with pytest.raises(MigrationError, match="checksum drift"):
             apply_migrations(adapter, DEFAULT_MIGRATIONS_DIR)
     finally:
+        conn.rollback()
         conn.close()

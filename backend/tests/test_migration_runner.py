@@ -186,7 +186,11 @@ def test_cli_dry_run_passes_without_connection(capsys: pytest.CaptureFixture[str
     assert "NOT executed on PostgreSQL" in out
 
 
-def test_cli_apply_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_apply_is_refused(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("TEST_DATABASE_URL", raising=False)
     assert main(["--apply"]) == 2
     assert "Nothing was executed" in capsys.readouterr().out
 
