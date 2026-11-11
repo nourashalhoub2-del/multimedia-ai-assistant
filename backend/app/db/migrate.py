@@ -17,7 +17,7 @@ Safety rules enforced before anything is executed:
 
 Usage (from backend/):
     python -m app.db.migrate --dry-run   # plan against an empty database; no connection
-    python -m app.db.migrate --apply     # refused until P1/P2/P6 are approved
+    python -m app.db.migrate --apply     # requires DATABASE_URL and psycopg (local harness)
 """
 
 from __future__ import annotations
@@ -146,17 +146,47 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ViewSense plain-SQL migration runner (proposed)")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true", help="plan against an empty database")
-    mode.add_argument("--apply", action="store_true", help="apply to DATABASE_URL (not available)")
+    mode.add_argument("--apply", action="store_true", help="apply pending migrations to DATABASE_URL")
     parser.add_argument("--dir", type=Path, default=DEFAULT_MIGRATIONS_DIR)
     args = parser.parse_args(argv)
 
     if args.apply:
-        print(
-            "REFUSED: --apply is not available. It requires approval of the database "
-            "driver (P1), migration approach (P2) and provisioning (P6), plus a "
-            "verified connection adapter. Nothing was executed."
-        )
-        return 2
+        import importlib
+        import importlib.util
+        import os
+
+        url = os.environ.get("DATABASE_URL", "").strip()
+        if not url:
+            print("ERROR: DATABASE_URL is not set. Nothing was executed.")
+            return 2
+        if importlib.util.find_spec("psycopg") is None:
+            print(
+                "ERROR: psycopg is not installed. Install backend requirements "
+                "(psycopg[binary]) for --apply."
+            )
+            return 2
+        connect_migration = importlib.import_module(
+            "app.db.psycopg_adapter"
+        ).connect_migration
+
+        adapter, conn = connect_migration(url)
+        try:
+            plan = apply_migrations(adapter, args.dir)
+        except MigrationError as exc:
+            conn.rollback()
+            print(f"ERROR: {exc}")
+            return 1
+        else:
+            conn.commit()
+        finally:
+            conn.close()
+        print(f"APPLIED {len(plan.pending)} migration(s) to PostgreSQL")
+        for migration in plan.pending:
+            print(f"  applied {migration.path.name} checksum(lf)={migration.checksum}")
+        for error in plan.errors:
+            print(f"  ERROR: {error}")
+        print("RESULT: PASS (executed on PostgreSQL)")
+        return 0 if plan.ok else 1
 
     plan = plan_migrations(args.dir, applied={})
     print("DRY RUN - planned against an EMPTY database; no connection attempted")

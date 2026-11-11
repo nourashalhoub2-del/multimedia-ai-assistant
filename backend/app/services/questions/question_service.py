@@ -12,7 +12,7 @@ from app.core.datetime_utils import utc_now
 from app.core.exceptions import UnsupportedLanguageError
 from app.schemas.evidence import FrameEvidence
 from app.schemas.questions import QuestionCreate, QuestionResponse
-from app.services.grounding.intent import classify_with_target, parse_time_window
+from app.services.grounding.intent import classify, classify_with_target, parse_time_window
 from app.services.memory.query import ObservationQuery
 from app.services.memory.visual_memory import VisualMemory
 from app.schemas.vlm import EvidenceFrame, QuestionContext
@@ -74,6 +74,42 @@ class QuestionService:
         seen = {e.frame_id for e in recent}
         return [e for e in page.observations if e.frame_id not in seen]
 
+    def _retrieve_semantic(
+        self, body: QuestionCreate, recent: list[FrameEvidence]
+    ) -> tuple[list[FrameEvidence], dict]:
+        """pgvector cosine search within the session using a recent frame embedding as anchor."""
+        if self._memory is None:
+            return [], {}
+        intent = classify(body.question_text)
+        if intent not in ("similar", "history", "change"):
+            return [], {}
+        anchor = next((e for e in recent if e.clip_embedding), None)
+        if anchor is None or anchor.clip_embedding is None:
+            return [], {}
+        try:
+            hits = self._memory.search_similar(
+                body.session_id, anchor.clip_embedding, limit=_RETRIEVAL_LIMIT
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("question: semantic retrieval failed (%s)", type(exc).__name__)
+            return [], {}
+        seen = {e.frame_id for e in recent}
+        scores: dict = {}
+        for h in hits:
+            scores[h.frame_id] = max(0.0, min(1.0, 1.0 - (h.distance / 2.0)))
+        frame_ids = [h.frame_id for h in hits if h.frame_id not in seen]
+        if not frame_ids and not scores:
+            return [], {}
+        if not frame_ids:
+            return [], scores
+        try:
+            frames = self._memory.fetch_observations(body.session_id, frame_ids)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("question: semantic fetch failed (%s)", type(exc).__name__)
+            return [], {}
+        frames = [f for f in frames if f.session_id == body.session_id]
+        return frames, scores
+
     def answer_question(self, body: QuestionCreate) -> QuestionResponse:
         allowed = supported_answer_languages(self._settings)
         if body.language not in allowed:
@@ -88,15 +124,35 @@ class QuestionService:
             body.session_id, limit=_EVIDENCE_LIMIT
         )
         retrieved = self._retrieve(body, stored)
-        evidence_frames = [
-            EvidenceFrame.from_frame_evidence(evidence) for evidence in [*stored, *retrieved]
-        ]
+        semantic, relevance = self._retrieve_semantic(body, stored)
+        retrieved_ids = {e.frame_id for e in retrieved}
+        semantic = [e for e in semantic if e.frame_id not in retrieved_ids]
+        merged_retrieved = [*retrieved, *semantic]
+        pinned: list = []
+        seen_pin: set = set()
+        for fid in list(relevance.keys()) + [e.frame_id for e in merged_retrieved]:
+            if fid not in seen_pin:
+                seen_pin.add(fid)
+                pinned.append(fid)
+        evidence_frames = []
+        for evidence in stored:
+            evidence_frames.append(
+                EvidenceFrame.from_frame_evidence(
+                    evidence, relevance_score=relevance.get(evidence.frame_id)
+                )
+            )
+        for evidence in merged_retrieved:
+            evidence_frames.append(
+                EvidenceFrame.from_frame_evidence(
+                    evidence, relevance_score=relevance.get(evidence.frame_id)
+                )
+            )
         context = QuestionContext(
             session_id=body.session_id,
             question_text=body.question_text,
             language=body.language,
             evidence_frames=evidence_frames,
-            retrieved_frame_ids=[e.frame_id for e in retrieved],
+            retrieved_frame_ids=pinned,
         )
         draft = self._vlm.generate_answer(context)
         response = QuestionResponse(

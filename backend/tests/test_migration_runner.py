@@ -71,8 +71,8 @@ def _real_checksums() -> dict[str, str]:
 def test_empty_database_applies_all_in_order_and_records_checksums() -> None:
     conn = FakeConnection()
     plan = apply_migrations(conn)
-    assert conn.executed == ["0001", "0002", "0003", "0004"]
-    assert [m.version for m in plan.pending] == ["0001", "0002", "0003", "0004"]
+    assert conn.executed == ["0001", "0002", "0003", "0004", "0005"]
+    assert [m.version for m in plan.pending] == ["0001", "0002", "0003", "0004", "0005"]
     assert conn.rows == _real_checksums()
 
 
@@ -82,14 +82,14 @@ def test_rerun_is_a_no_op() -> None:
     conn.executed.clear()
     plan = apply_migrations(conn)
     assert conn.executed == [] and plan.pending == []
-    assert plan.verified_applied == ["0001", "0002", "0003", "0004"]
+    assert plan.verified_applied == ["0001", "0002", "0003", "0004", "0005"]
 
 
 def test_pre_checksum_database_is_backfilled() -> None:
     """0001 applied before the checksum column existed (stored NULL)."""
     conn = FakeConnection(applied={"0001": None})
     plan = apply_migrations(conn)
-    assert conn.executed == ["0002", "0003", "0004"]
+    assert conn.executed == ["0002", "0003", "0004", "0005"]
     assert plan.unrecorded_checksums == ["0001"]
     assert conn.rows == _real_checksums()
 
@@ -186,7 +186,11 @@ def test_cli_dry_run_passes_without_connection(capsys: pytest.CaptureFixture[str
     assert "NOT executed on PostgreSQL" in out
 
 
-def test_cli_apply_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_apply_is_refused(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("TEST_DATABASE_URL", raising=False)
     assert main(["--apply"]) == 2
     assert "Nothing was executed" in capsys.readouterr().out
 

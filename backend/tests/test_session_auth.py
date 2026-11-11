@@ -428,6 +428,25 @@ def test_publisher_token_without_microphone_consent_excludes_microphone(
     assert claims.video.can_publish_sources == ["camera"]
 
 
+def test_operator_token_can_publish_data_but_not_av(
+    secure_client: TestClient, livekit_env: None
+) -> None:
+    session_id, owner = _create_session(secure_client)
+    viewer = _viewer_token(secure_client, session_id, owner)
+    response = secure_client.post(
+        "/api/v1/livekit/token",
+        json={"session_id": session_id, "role": "operator"},
+        headers=_auth(viewer),
+    )
+    assert response.status_code == 200, response.text
+    claims = TokenVerifier(TEST_API_KEY, TEST_API_SECRET).verify(response.json()["token"])
+    assert claims.video is not None
+    assert claims.video.can_publish is False
+    assert claims.video.can_publish_data is True
+    assert claims.video.can_subscribe is True
+    assert claims.video.can_publish_sources == []
+
+
 def test_viewer_token_cannot_publish_and_has_unique_identity(
     secure_client: TestClient, livekit_env: None
 ) -> None:

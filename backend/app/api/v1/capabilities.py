@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from app.api.deps import get_frame_ingestion_optional, get_room_controller, get_speech_runtime_optional
 from app.config import Settings, get_settings
 from app.services.questions.question_service import supported_answer_languages
+from app.services.vision.embeddings import validate_embedding_config
 
 router = APIRouter(tags=["health"])
 
@@ -34,6 +35,7 @@ class CapabilitiesResponse(BaseModel):
     decoder: ComponentState
     object_detection: ComponentState
     ocr: ComponentState
+    image_embeddings: ComponentState
     speech_to_text: ComponentState
     text_to_speech: ComponentState
     # Counts only: never room names. room_control "none" = no server calls.
@@ -65,6 +67,13 @@ def get_capabilities(
     decoder = ComponentState(provider="pillow", state="not_loaded")
     detector = _static(settings.vision_detector)
     ocr = _static(settings.vision_ocr)
+    embeddings = _static(settings.embedding_provider)
+    if validate_embedding_config(settings):
+        embeddings = ComponentState(
+            provider=settings.embedding_provider,
+            state="unavailable",
+            reason="misconfigured",
+        )
     if ingestion is not None:
         status = ingestion.runtime_status()
         if status:
@@ -74,6 +83,9 @@ def get_capabilities(
                                       reason=status["detector"].reason)
             ocr = ComponentState(provider=status["ocr"].configured, state=status["ocr"].state,
                                  reason=status["ocr"].reason)
+            emb = status.get("embedding")
+            if emb is not None:
+                embeddings = ComponentState(provider=emb.configured, state=emb.state, reason=emb.reason)
     return CapabilitiesResponse(
         frame_ingestion_enabled=settings.frame_ingestion_enabled,
         media_streaming_enabled=settings.media_streaming_enabled,
@@ -82,6 +94,7 @@ def get_capabilities(
         decoder=decoder,
         object_detection=detector,
         ocr=ocr,
+        image_embeddings=embeddings,
         voice_questions_enabled=settings.voice_questions_enabled,
         speech_to_text=stt,
         text_to_speech=tts,

@@ -35,6 +35,8 @@ from app.schemas.evidence import (
     OcrLine,
 )
 from app.schemas.sessions import ConsentRecord
+from app.services.vision.embeddings.similarity import cosine_distance
+from app.services.vision.embeddings.validation import format_pgvector, validate_embedding_vector
 from app.services.memory.query import (
     ObservationPage,
     ObservationQuery,
@@ -57,6 +59,15 @@ class MemoryHit:
     confidence: float
     provider: str
     model_version: str | None
+
+
+@dataclass(frozen=True)
+class SimilarityHit:
+    frame_id: UUID
+    captured_at: datetime
+    distance: float
+    embedding_provider: str | None
+    embedding_model_version: str | None
 
 
 def _check_recordable(evidence: FrameEvidence, consent: ConsentRecord, session_active: bool) -> None:
@@ -95,6 +106,14 @@ class VisualMemory(Protocol):
         ...
 
     def search(self, session_id: UUID, query: str, *, limit: int = 20) -> list[MemoryHit]: ...
+
+    def search_similar(self, session_id: UUID, query_vector: list[float], *, limit: int = 20) -> list[SimilarityHit]:
+        """Cosine-distance retrieval within one session (session isolation)."""
+        ...
+
+    def fetch_observations(self, session_id: UUID, frame_ids: list[UUID]) -> list[FrameEvidence]:
+        """Load observations by id within one session only."""
+        ...
 
     def recent(
         self,
@@ -152,6 +171,34 @@ class InMemoryVisualMemory:
         hits = [h for e in self._frames(session_id) for h in _hits(e) if _matches(h, query)]
         return hits[: min(limit, 100)]
 
+    def fetch_observations(self, session_id, frame_ids: list[UUID]) -> list[FrameEvidence]:
+        if not frame_ids:
+            return []
+        want = {fid for fid in frame_ids if isinstance(fid, UUID)}
+        return [f for f in self._frames(session_id) if f.frame_id in want and f.session_id == session_id]
+
+    def search_similar(self, session_id, query_vector, *, limit=20) -> list[SimilarityHit]:
+        if limit < 1:
+            return []
+        query = validate_embedding_vector(query_vector, dimensions=len(query_vector))
+        ranked: list[SimilarityHit] = []
+        for ev in self._frames(session_id):
+            if ev.clip_embedding is None or ev.session_id != session_id:
+                continue
+            prov = ev.provenance
+            emb = prov.embedding if prov is not None else None
+            ranked.append(
+                SimilarityHit(
+                    ev.frame_id,
+                    ev.captured_at,
+                    cosine_distance(query, ev.clip_embedding),
+                    emb.provider if emb is not None else None,
+                    emb.model_version if emb is not None else None,
+                )
+            )
+        ranked.sort(key=lambda h: (h.distance, str(h.frame_id)))
+        return ranked[: min(limit, 100)]
+
     def recent(self, session_id, *, limit=20, since=None, before=None) -> list[FrameEvidence]:
         frames = [
             f for f in self._frames(session_id)
@@ -191,8 +238,10 @@ class SqlConnection(Protocol):
 
 INSERT_OBSERVATION = (
     "INSERT INTO visual_observations (observation_id, session_id, captured_at, recorded_at, purge_after, "
-    "pipeline_version, processed_width, processed_height, detection_status, ocr_status) "
-    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (observation_id) DO NOTHING RETURNING observation_id"
+    "pipeline_version, processed_width, processed_height, detection_status, ocr_status, "
+    "clip_embedding, embedding_provider, embedding_model_version) "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s, %s) "
+    "ON CONFLICT (observation_id) DO NOTHING RETURNING observation_id"
 )
 INSERT_DETECTION = (
     "INSERT INTO observation_detections (detection_id, observation_id, session_id, label, confidence, "
@@ -201,6 +250,14 @@ INSERT_DETECTION = (
 INSERT_OCR = (
     "INSERT INTO observation_ocr_lines (ocr_line_id, observation_id, session_id, line_text, text_language, confidence, "
     "x_min, y_min, x_max, y_max, provider, model_version) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+)
+SEARCH_SIMILAR = (
+    "SELECT observation_id, captured_at, clip_embedding <=> %s::vector AS distance, "
+    "embedding_provider, embedding_model_version "
+    "FROM visual_observations "
+    "WHERE session_id = %s AND clip_embedding IS NOT NULL "
+    "ORDER BY clip_embedding <=> %s::vector, observation_id "
+    "LIMIT %s"
 )
 SEARCH = (
     "SELECT o.observation_id, o.captured_at, 'object', d.label, d.confidence, d.provider, d.model_version "
@@ -211,6 +268,11 @@ SEARCH = (
     "FROM observation_ocr_lines t JOIN visual_observations o ON o.observation_id = t.observation_id "
     "WHERE t.session_id = %s AND o.session_id = %s AND t.line_text ILIKE %s ESCAPE '\\' "
     "ORDER BY 2 DESC LIMIT %s"
+)
+FETCH_OBSERVATIONS_BY_ID = (
+    "SELECT observation_id, captured_at, pipeline_version, processed_width, processed_height, "
+    "detection_status, ocr_status FROM visual_observations "
+    "WHERE session_id = %s AND observation_id = ANY(%s) ORDER BY captured_at DESC"
 )
 RECENT_OBSERVATIONS = (
     "SELECT observation_id, captured_at, pipeline_version, processed_width, processed_height, "
@@ -267,11 +329,35 @@ class PostgresVisualMemory:
         if retention <= timedelta(0):
             raise ValueError("retention must be positive")
         p = evidence.provenance
+        emb = p.embedding
+        vector_param = None
+        emb_provider = None
+        emb_version = None
+        if evidence.clip_embedding is not None:
+            dims = len(evidence.clip_embedding)
+            validate_embedding_vector(evidence.clip_embedding, dimensions=dims)
+            vector_param = format_pgvector(evidence.clip_embedding)
+            if emb is not None and emb.status == "ok":
+                emb_provider = emb.provider
+                emb_version = emb.model_version
         with self._db.transaction():
             inserted = self._db.execute(
                 INSERT_OBSERVATION,
-                (evidence.frame_id, evidence.session_id, evidence.captured_at, now, now + retention,
-                 p.pipeline_version, p.processed_width, p.processed_height, p.detection.status, p.ocr.status),
+                (
+                    evidence.frame_id,
+                    evidence.session_id,
+                    evidence.captured_at,
+                    now,
+                    now + retention,
+                    p.pipeline_version,
+                    p.processed_width,
+                    p.processed_height,
+                    p.detection.status,
+                    p.ocr.status,
+                    vector_param,
+                    emb_provider,
+                    emb_version,
+                ),
             )
             if not inserted:
                 return False  # already recorded: children were written in that transaction
@@ -297,6 +383,31 @@ class PostgresVisualMemory:
             SEARCH, (session_id, session_id, q, session_id, session_id, f"%{escape_like(q)}%", min(limit, 100))
         )
         return [MemoryHit(UUID(str(r[0])), r[1], r[2], r[3], float(r[4]), r[5], r[6]) for r in rows]
+
+    def fetch_observations(self, session_id, frame_ids: list[UUID]) -> list[FrameEvidence]:
+        if not frame_ids:
+            return []
+        observations = self._db.execute(
+            FETCH_OBSERVATIONS_BY_ID, (session_id, [str(fid) for fid in frame_ids])
+        )
+        return self._rebuild(session_id, observations)
+
+    def search_similar(self, session_id, query_vector, *, limit=20) -> list[SimilarityHit]:
+        if limit < 1:
+            return []
+        query = validate_embedding_vector(query_vector, dimensions=len(query_vector))
+        literal = format_pgvector(query)
+        rows = self._db.execute(SEARCH_SIMILAR, (literal, session_id, literal, min(limit, 100)))
+        return [
+            SimilarityHit(
+                UUID(str(r[0])),
+                r[1],
+                float(r[2]),
+                r[3],
+                r[4],
+            )
+            for r in rows
+        ]
 
     def recent(self, session_id, *, limit=20, since=None, before=None) -> list[FrameEvidence]:
         """Rebuild evidence from rows. Every query is filtered by session_id.

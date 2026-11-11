@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     # VLM_PROVIDER=local_llm only: OpenAI-compatible server on loopback/LAN (no cloud).
     local_llm_url: str = Field(default="", alias="LOCAL_LLM_URL")
     local_llm_model: str = Field(default="", alias="LOCAL_LLM_MODEL")
+    # VLM_PROVIDER=local_smol (Task 42): local SmolVLM-256M weights; never auto-downloaded.
+    smol_vlm_model_path: str = Field(default="", alias="SMOL_VLM_MODEL_PATH")
+    smol_vlm_max_new_tokens: int = Field(default=96, alias="SMOL_VLM_MAX_NEW_TOKENS", ge=16, le=256)
     mock_ocr_confidence_threshold: float = Field(
         default=0.75,
         alias="MOCK_OCR_CONFIDENCE_THRESHOLD",
@@ -215,6 +218,13 @@ class Settings(BaseSettings):
     frame_max_concurrent: int = Field(default=2, alias="FRAME_MAX_CONCURRENT", ge=1, le=32)
     frame_max_age_seconds: int = Field(default=30, alias="FRAME_MAX_AGE_SECONDS", ge=1, le=300)
     frame_max_stored_per_session: int = Field(default=200, alias="FRAME_MAX_STORED_PER_SESSION", ge=1, le=5000)
+    # Max cosine distance vs recent session embeddings to treat a frame as near-duplicate (Task 41).
+    frame_embedding_duplicate_max_distance: float = Field(
+        default=0.06,
+        alias="FRAME_EMBEDDING_DUPLICATE_MAX_DISTANCE",
+        ge=0.0,
+        le=0.5,
+    )
     # Derived-evidence (labels/OCR text, never pixels) retention in visual memory.
     visual_memory_retention_seconds: int = Field(
         default=3600, alias="VISUAL_MEMORY_RETENTION_SECONDS", ge=60, le=86_400
@@ -239,6 +249,15 @@ class Settings(BaseSettings):
     vision_threads: int = Field(default=2, alias="VISION_THREADS", ge=1, le=16)
     vision_reload_cooldown_seconds: float = Field(
         default=60.0, alias="VISION_RELOAD_COOLDOWN_SECONDS", ge=1.0, le=3600.0
+    )
+    embedding_provider: Literal["none", "openclip"] = Field(default="none", alias="EMBEDDING_PROVIDER")
+    embedding_model_path: str = Field(default="", alias="EMBEDDING_MODEL_PATH")
+    embedding_device: Literal["cpu", "cuda"] = Field(default="cpu", alias="EMBEDDING_DEVICE")
+    embedding_dimensions: int = Field(default=512, alias="EMBEDDING_DIMENSIONS", ge=64, le=4096)
+    openclip_model_arch: str = Field(default="ViT-B-32", alias="OPENCLIP_MODEL_ARCH")
+    database_url: str = Field(default="", alias="DATABASE_URL")
+    visual_memory_backend: Literal["memory", "postgres"] = Field(
+        default="memory", alias="VISUAL_MEMORY_BACKEND"
     )
 
     @model_validator(mode="after")

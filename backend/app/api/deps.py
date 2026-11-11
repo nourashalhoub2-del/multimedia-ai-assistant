@@ -17,6 +17,7 @@ from app.services.vlm.factory import create_vlm_provider
 from app.services.vlm.protocol import VlmProvider
 
 _STORE: MemoryStore | None = None
+_VLM_PROVIDER: VlmProvider | None = None
 _REGISTRY: SessionRegistry | None = None
 _SESSION_RATE_LIMITER: SlidingWindowRateLimiter | None = None
 _ROOM_CONTROLLER: RoomController | None = None
@@ -138,8 +139,34 @@ def get_memory_store() -> SessionStore:
     return _STORE
 
 
+def init_vlm_provider(provider: VlmProvider | None) -> None:
+    global _VLM_PROVIDER
+    if _VLM_PROVIDER is not None and hasattr(_VLM_PROVIDER, "close"):
+        try:
+            _VLM_PROVIDER.close()
+        except Exception:  # noqa: BLE001
+            pass
+    _VLM_PROVIDER = provider
+
+
 def get_vlm_provider(settings: Annotated[Settings, Depends(get_settings)]) -> VlmProvider:
-    return create_vlm_provider(settings)
+    global _VLM_PROVIDER
+    desired = settings.vlm_provider.strip().lower()
+    current = getattr(_VLM_PROVIDER, "provider_name", None) if _VLM_PROVIDER is not None else None
+    if _VLM_PROVIDER is None:
+        _VLM_PROVIDER = create_vlm_provider(settings)
+        return _VLM_PROVIDER
+    if current != desired:
+        # Lifespan initializes local_smol with a shared image cache; tests may swap other providers.
+        if current == "local_smol" and desired == "local_smol":
+            return _VLM_PROVIDER
+        if hasattr(_VLM_PROVIDER, "close"):
+            try:
+                _VLM_PROVIDER.close()
+            except Exception:  # noqa: BLE001
+                pass
+        _VLM_PROVIDER = create_vlm_provider(settings)
+    return _VLM_PROVIDER
 
 
 def get_question_service(
@@ -154,3 +181,4 @@ def get_question_service(
 def reset_dependency_caches_for_tests() -> None:
     """Hook for tests that swap settings-dependent singletons (no-op for now)."""
     get_settings.cache_clear()
+    init_vlm_provider(None)

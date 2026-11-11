@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, field_validator
 from app.core.datetime_utils import require_utc_aware
 from app.schemas.evidence import UuidV4, _require_uuid_v4
 
-LiveKitRole = Literal["publisher", "viewer"]
+LiveKitRole = Literal["publisher", "viewer", "operator"]
 
 
 class LiveKitTokenCreate(BaseModel):

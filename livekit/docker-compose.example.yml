@@ -1,0 +1,16 @@
+# Example only — copy to docker-compose.yml and set secrets before use.
+# Do NOT run `docker compose pull` without team approval.
+
+services:
+  livekit:
+    image: livekit/livekit-server:v1.8
+    container_name: viewsense-livekit
+    restart: unless-stopped
+    ports:
+      - "7880:7880"
+      - "7881:7881/udp"
+      - "7882:7882/udp"
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+    command: --dev --bind 0.0.0.0
+    # Production: replace --dev with a config file mounted from ./config/livekit.yaml

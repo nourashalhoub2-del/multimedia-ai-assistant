@@ -10,6 +10,12 @@ livekit-api>=0.8.0,<1.0.0
 # Added 2026-11-10 (docs/overnight-development-handoff.md §Dependencies).
 Pillow>=11.0,<12
 numpy>=2.1,<3
-# NOT installed (need approval + local model files, docs/vision-model-setup.md):
+# PostgreSQL harness (migrations + integration tests; optional for in-memory-only dev)
+psycopg[binary]>=3.2.0,<3.3.0
+# Optional ML (install only when enabling real providers; docs/vision-model-setup.md):
 #   onnxruntime>=1.20  (VISION_DETECTOR=yolo_onnx)
 #   paddleocr / paddlepaddle (VISION_OCR=paddleocr)
+#   torch (CPU) + open-clip-torch (EMBEDDING_PROVIDER=openclip) — torch often installed first
+open-clip-torch>=2.24.0,<2.27.0
+# Optional VLM (VLM_PROVIDER=local_smol; docs/smolvlm-model-setup.md — install after approval):
+#   transformers>=4.45,<5

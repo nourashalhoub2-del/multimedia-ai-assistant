@@ -6,7 +6,7 @@ v0.1 accepted an explicit caller room name; rooms are now always server-derived.
 from uuid import UUID
 
 from app.config import Settings
-from app.services.livekit.token import livekit_is_configured
+from app.services.livekit.token import _video_grants_for_role, livekit_is_configured
 from app.services.sessions.registry import derive_room_name
 
 SESSION = UUID("7c9e6679-7425-40de-944b-e07fc1f90ae7")
@@ -27,6 +27,20 @@ def test_derive_room_name_is_server_controlled() -> None:
     assert derive_room_name(SESSION, 3) == f"assist-{SESSION}-g3"
     with pytest.raises(ValueError):
         derive_room_name(SESSION, -1)
+
+
+def test_operator_grants_publish_data_without_av() -> None:
+    grants = _video_grants_for_role("operator", "assist-test-room")
+    assert grants.can_publish is False
+    assert grants.can_publish_data is True
+    assert grants.can_subscribe is True
+    assert grants.can_publish_sources == []
+
+
+def test_viewer_grants_are_receive_only() -> None:
+    grants = _video_grants_for_role("viewer", "assist-test-room")
+    assert grants.can_publish is False
+    assert grants.can_publish_data is False
 
 
 def test_livekit_is_configured_requires_all_fields() -> None:

@@ -10,6 +10,7 @@ from typing import Literal
 Intent = Literal[
     "safety",  # "is it safe to cross?" -> never answered affirmatively
     "change",  # "what changed?"
+    "similar",  # "did I see something like this before?" (CLIP/pgvector)
     "history",  # "what did you see earlier?", "when did you see X?"
     "text_presence",  # "is there any text?"
     "read_text",  # "read the sign"
@@ -30,6 +31,13 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
     (
         "change",
         re.compile(r"\b(what (has )?changed|anything (new|different)|what'?s different)\b|تغير|تغيّر|اختلف"),
+    ),
+    (
+        "similar",
+        re.compile(
+            r"\b(similar|look(?:ed)? like|same as|seen before|like that|resemble)\b"
+            r"|شبيه|يشبه|مشابه",
+        ),
     ),
     (
         "history",
