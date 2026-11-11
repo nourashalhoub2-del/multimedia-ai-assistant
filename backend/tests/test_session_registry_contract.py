@@ -1,17 +1,18 @@
 """Backend-independent behaviour contract for SessionRegistry implementations.
 
-Every registry backend must pass this suite. Only ``memory`` exists today; the
-``postgres`` parameter is an explicit skip until the PostgreSQL registry is
-approved (driver P1, migrations P2), implemented, and run against a real
-PostgreSQL instance. A skip here is NOT evidence that PostgreSQL works.
+Parametrized over ``memory`` always and ``postgres`` when ``TEST_DATABASE_URL``
+is set (see ``tests.integration.postgresql.conftest``). A missing env var is NOT
+evidence that PostgreSQL works.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import os
 from uuid import uuid4
 
 import pytest
+
+pytest_plugins = ["tests.integration.postgresql.conftest"]
 
 from app.config import Settings
 from app.core.exceptions import ConflictError, UnauthorizedError
@@ -34,30 +35,47 @@ MAX_VIEWERS = 2
 
 CONSENT = ConsentInput(policy_version="test-v1", camera=True, live_stream=True)
 
-RegistryFactory = Callable[[], SessionRegistry]
+
+def _registry_backends() -> list[str]:
+    backends = ["memory"]
+    if os.environ.get("TEST_DATABASE_URL", "").strip():
+        backends.append("postgres")
+    return backends
 
 
-@pytest.fixture(
-    params=[
-        "memory",
-        pytest.param(
-            "postgres",
-            marks=pytest.mark.skip(
-                reason="PostgreSQL registry not implemented; pending P1/P2 approval "
-                "and a real PostgreSQL instance (TEST_DATABASE_URL)."
-            ),
-        ),
-    ]
-)
-def registry(request: pytest.FixtureRequest, fake_clock: FakeClock) -> SessionRegistry:
-    if request.param == "memory":
+def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
+    if "registry_backend" in metafunc.fixturenames:
+        metafunc.parametrize("registry_backend", _registry_backends())
+
+
+@pytest.fixture
+def registry(
+    registry_backend: str,
+    fake_clock: FakeClock,
+    request: pytest.FixtureRequest,
+) -> SessionRegistry:
+    if registry_backend == "memory":
         return InMemorySessionRegistry(
             session_ttl_seconds=SESSION_TTL,
             viewer_grant_ttl_seconds=VIEWER_TTL,
             max_viewer_grants=MAX_VIEWERS,
             clock=fake_clock,
         )
-    raise AssertionError("unreachable: postgres parameter is skipped")
+    if registry_backend == "postgres":
+        from app.db.psycopg_adapter import PsycopgSqlConnection
+        from app.services.sessions.postgres_registry import PostgresSessionRegistry
+
+        pg_conn = request.getfixturevalue("pg_conn")
+        return PostgresSessionRegistry(
+            PsycopgSqlConnection(pg_conn),
+            pg_conn,
+            session_ttl_seconds=SESSION_TTL,
+            viewer_grant_ttl_seconds=VIEWER_TTL,
+            max_viewer_grants=MAX_VIEWERS,
+            metadata_retention_seconds=3600,
+            clock=fake_clock,
+        )
+    raise AssertionError(f"unknown registry backend: {registry_backend}")
 
 
 # ----- lifecycle and credentials ---------------------------------------------
@@ -311,8 +329,8 @@ def test_memory_backend_is_default() -> None:
     assert isinstance(create_session_registry(settings), InMemorySessionRegistry)
 
 
-def test_postgres_backend_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
-    settings = Settings(_env_file=None, SESSION_REGISTRY_BACKEND="postgres")
+def test_postgres_backend_fails_closed_without_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = Settings(_env_file=None, APP_ENV="development", SESSION_REGISTRY_BACKEND="postgres")
     with pytest.raises(RuntimeError) as exc:
         validate_registry_backend(settings)
     assert str(exc.value) == POSTGRES_UNAVAILABLE_MESSAGE
@@ -320,14 +338,17 @@ def test_postgres_backend_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
         create_session_registry(settings)
 
 
-def test_postgres_backend_refused_at_app_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_postgres_backend_refused_at_app_startup_without_database_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from app.config import get_settings
     from app.main import create_app
 
+    monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("SESSION_REGISTRY_BACKEND", "postgres")
     get_settings.cache_clear()
     try:
-        with pytest.raises(RuntimeError, match="not available"):
+        with pytest.raises(RuntimeError, match="DATABASE_URL"):
             create_app()
     finally:
         get_settings.cache_clear()

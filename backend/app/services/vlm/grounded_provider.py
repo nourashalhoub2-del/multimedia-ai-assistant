@@ -36,6 +36,7 @@ from app.services.grounding.labels import (
 )
 
 _QUALITY_ORDER = ("image_too_dark", "image_overexposed", "image_blurry")
+_SEMANTIC_MIN_RELEVANCE = 0.5
 
 T: dict[str, dict[str, str]] = {
     "en": {
@@ -79,6 +80,9 @@ T: dict[str, dict[str, str]] = {
         "u_low": "Answer is based on clear recent camera evidence.",
         "u_medium": "Some evidence is uncertain or partial.",
         "u_high": "There is not enough reliable evidence to answer.",
+        "similar_yes": "Yes, I have earlier camera views that look very similar ({items}).",
+        "similar_no": "I don't have an earlier view in this session that looks similar to the recent one.",
+        "similar_no_anchor": "I don't have a recent view with image embeddings to compare.",
     },
     "ar": {
         "no_evidence": "لا توجد لدي أي مشاهدات من الكاميرا في هذه الجلسة بعد، لذلك لا أستطيع الإجابة.",
@@ -121,6 +125,9 @@ T: dict[str, dict[str, str]] = {
         "u_low": "الإجابة مبنية على أدلة حديثة وواضحة من الكاميرا.",
         "u_medium": "بعض الأدلة غير مؤكدة أو جزئية.",
         "u_high": "لا توجد أدلة موثوقة كافية للإجابة.",
+        "similar_yes": "نعم، لدي مشاهدات سابقة من الكاميرا تبدو مشابهة جداً ({items}).",
+        "similar_no": "لا يوجد لدي منظر سابق في هذه الجلسة يشبه المنظر الحديث.",
+        "similar_no_anchor": "لا يوجد لدي منظر حديث بتمثيل بصري يمكن مقارنته.",
     },
 }
 
@@ -193,13 +200,28 @@ class GroundedTemplateProvider:
                 return t["seconds"].format(n=seconds)
             return t["minutes"].format(n=seconds // 60)
 
-        def draft(text: str, level: UncertaintyLevel, reason: str | None, frames: list[EvidenceFrame], labels=None, snippets=None):
+        def draft(
+            text: str,
+            level: UncertaintyLevel,
+            reason: str | None,
+            frames: list[EvidenceFrame],
+            labels=None,
+            snippets=None,
+            *,
+            cite_labels: bool = False,
+            cite_snippets: bool = False,
+        ):
             refs = [
                 EvidenceRef(
                     frame_id=f.frame_id,
                     captured_at=f.captured_at,
-                    detection_labels=sorted({d.label for d in f.detections}) if labels else None,
-                    ocr_snippets=[line.text for line in f.ocr_lines] if snippets else None,
+                    relevance_score=f.relevance_score,
+                    detection_labels=sorted({d.label for d in f.detections})
+                    if (labels or cite_labels) and f.detections
+                    else None,
+                    ocr_snippets=[line.text for line in f.ocr_lines]
+                    if (snippets or cite_snippets) and f.ocr_lines
+                    else None,
                 )
                 for f in frames
             ]
@@ -216,6 +238,44 @@ class GroundedTemplateProvider:
             return draft(t["safety"], "high", "safety_not_assessed", [])
         if not selection.frames:
             return draft(t["no_evidence"], "high", "no_evidence", [])
+
+        if intent == "similar":
+            pinned_ids = frozenset(context.retrieved_frame_ids)
+            semantic = [
+                f
+                for f in selection.frames
+                if f.frame_id in pinned_ids
+                and f.relevance_score is not None
+                and f.relevance_score >= _SEMANTIC_MIN_RELEVANCE
+            ]
+            semantic.sort(key=lambda f: (-(f.relevance_score or 0), -f.captured_at.timestamp()))
+            if not selection.current and not semantic:
+                if selection.historical:
+                    return draft(
+                        t["similar_no_anchor"],
+                        "high",
+                        "no_embedding_anchor",
+                        [],
+                    )
+                return draft(t["no_evidence"], "high", "no_evidence", [])
+            if not semantic:
+                cite = selection.current[:1] if selection.current else []
+                return draft(t["similar_no"], "medium", "no_similar_history", cite, cite_labels=True)
+            label = "a similar view" if lang == "en" else "منظر مشابه"
+            items = [t["item_ago"].format(item=label, age=age(f)) for f in semantic[:5]]
+            cited = semantic[:5]
+            if selection.current:
+                anchor = selection.current[0]
+                if anchor.frame_id not in {f.frame_id for f in cited}:
+                    cited = [anchor, *cited]
+            level: UncertaintyLevel = "low" if semantic[0].relevance_score and semantic[0].relevance_score >= 0.75 else "medium"
+            return draft(
+                t["similar_yes"].format(items=t["sep"].join(items)),
+                level,
+                "semantic_similarity",
+                cited,
+                cite_labels=True,
+            )
 
         if intent == "history":
             frames = selection.historical

@@ -12,11 +12,13 @@ from app.api.deps import (
     init_frame_ingestion,
     init_speech_runtime,
     init_visual_memory,
+    init_vlm_provider,
     init_room_controller,
     init_token_rate_limiter,
     init_session_rate_limiter,
     init_session_registry,
 )
+from app.services.vlm.factory import create_vlm_provider
 from app.api.router import api_router
 from app.config import LEGACY_AUTH_ACK_VALUE, Settings, get_settings
 from app.core.handlers import register_exception_handlers
@@ -33,10 +35,15 @@ from app.services.livekit.room_control_factory import (
 from app.services.sessions.cleanup import SessionCleanupWorker
 from app.services.sessions.factory import (
     create_session_registry,
+    validate_persistence_backends,
     validate_registry_backend,
 )
 from app.services.sessions.rate_limit import SlidingWindowRateLimiter
-from app.services.memory.visual_memory import InMemoryVisualMemory
+from app.services.memory.factory import (
+    create_in_memory_visual_memory,
+    create_postgres_visual_memory,
+    validate_visual_memory_backend,
+)
 from app.services.storage.memory_store import MemoryStore
 from app.services.speech.runtime import SpeechRuntime, validate_speech_config
 from app.services.vision.factory import validate_vision_config
@@ -51,6 +58,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     init_app_store(store)
     registry = create_session_registry(settings)
     init_session_registry(registry)
+    app.state.pg_session_registry = registry if hasattr(registry, "close") else None
     init_session_rate_limiter(
         SlidingWindowRateLimiter(
             max_requests=settings.session_create_rate_limit,
@@ -81,8 +89,25 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
     # App-scoped visual memory: always present (empty unless frames are ingested),
     # so questions can search the whole session and the observations API works.
-    visual_memory = InMemoryVisualMemory(max_frames_per_session=settings.frame_max_stored_per_session)
+    pg_visual_conn = None
+    if settings.visual_memory_backend.strip().lower() == "postgres":
+        from app.services.sessions.postgres_registry import PostgresSessionRegistry
+
+        if isinstance(registry, PostgresSessionRegistry):
+            visual_memory = registry.build_visual_memory()
+            pg_visual_conn = None  # closed with registry.close()
+        else:
+            visual_memory, pg_visual_conn = create_postgres_visual_memory(settings)
+    else:
+        visual_memory = create_in_memory_visual_memory(settings)
+    app.state.pg_visual_memory_conn = pg_visual_conn
     init_visual_memory(visual_memory)
+    vlm_frame_cache = None
+    if settings.vlm_provider.strip().lower() == "local_smol":
+        from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
+
+        vlm_frame_cache = EphemeralVlmFrameCache()
+    init_vlm_provider(create_vlm_provider(settings, image_cache=vlm_frame_cache))
     ingestion = None
     vision_runtime = None
     if settings.frame_ingestion_enabled:
@@ -101,6 +126,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             rate_limit_per_minute=settings.frame_rate_limit_per_minute,
             max_concurrent=settings.frame_max_concurrent,
             retention=timedelta(seconds=settings.visual_memory_retention_seconds),
+            embedding_duplicate_max_distance=settings.frame_embedding_duplicate_max_distance,
+            vlm_frame_cache=vlm_frame_cache,
         )
         logger.warning(
             "FRAME_INGESTION_ENABLED=true: owner-only frame analysis route is mounted "
@@ -134,9 +161,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await room_retry.stop()
         if vision_runtime is not None:
             vision_runtime.shutdown()
+        pg_visual_conn = getattr(app.state, "pg_visual_memory_conn", None)
+        if pg_visual_conn is not None:
+            pg_visual_conn.close()
+            app.state.pg_visual_memory_conn = None
+        pg_registry = getattr(app.state, "pg_session_registry", None)
+        if pg_registry is not None:
+            pg_registry.close()
+            app.state.pg_session_registry = None
         init_frame_ingestion(None)
         init_visual_memory(None)
         init_speech_runtime(None)
+        init_vlm_provider(None)
 
 
 def _check_auth_mode(settings: Settings) -> None:
@@ -189,8 +225,10 @@ def create_app() -> FastAPI:
     settings = get_settings()
     _check_auth_mode(settings)
     validate_registry_backend(settings)
+    validate_persistence_backends(settings)
     validate_room_control(settings)
     validate_vision_config(settings)
+    validate_visual_memory_backend(settings)
     validate_speech_config(settings)
     app = FastAPI(
         title=settings.app_name,

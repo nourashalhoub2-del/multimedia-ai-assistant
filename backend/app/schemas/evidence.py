@@ -77,6 +77,7 @@ class EvidenceProvenance(BaseModel):
     # Optional (additive): content-free capture-quality signals, e.g. "image_too_dark".
     quality_issues: list[str] = Field(default_factory=list)
     decoder: str | None = None
+    embedding: AnalysisRun | None = None
 
 
 class FrameEvidence(BaseModel):
@@ -87,6 +88,8 @@ class FrameEvidence(BaseModel):
     ocr_lines: list[OcrLine] = Field(default_factory=list)
     detections: list[ObjectDetection] = Field(default_factory=list)
     clip_embedding_id: str | None = None
+    # In-memory / persistence only: L2-normalised OpenCLIP vector; never raw pixels.
+    clip_embedding: list[float] | None = None
     storage_ref: str | None = None
     # Optional (additive): set by the real vision pipeline; None for legacy/mock data.
     provenance: EvidenceProvenance | None = None

@@ -105,7 +105,7 @@ def select_evidence(
     ]
 
     # History/change questions need older frames; scene/read questions prefer current.
-    if intent in ("history", "change", "find", "count"):
+    if intent in ("history", "change", "find", "count", "similar"):
         candidates = current + historical
     else:
         candidates = current or historical[:1]
@@ -125,7 +125,7 @@ def select_evidence(
     sel_current = [f for f in trimmed if f.frame_id in current_ids]
     sel_hist = [f for f in trimmed if f.frame_id not in current_ids]
     notes = []
-    if not sel_current and sel_hist and intent not in ("history", "change", "find", "count"):
+    if not sel_current and sel_hist and intent not in ("history", "change", "find", "count", "similar"):
         notes.append("no_current_evidence")
     return EvidenceSelection(
         intent=intent,

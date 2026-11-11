@@ -36,8 +36,15 @@ def pg_migrated(pg_available: str):
     try:
         apply_migrations(adapter, DEFAULT_MIGRATIONS_DIR)
         conn.commit()
-    except Exception:
+    except Exception as exc:
         conn.rollback()
+        message = str(exc).lower()
+        if "vector" in message and "extension" in message:
+            pytest.skip(
+                "Migration 0005 requires pgvector. Switch to image pgvector/pgvector:pg16 "
+                "(database/docker-compose.yml), recreate or upgrade the container, then "
+                "run `python -m app.db.migrate --apply` on viewsense_test."
+            )
         raise
     finally:
         conn.close()

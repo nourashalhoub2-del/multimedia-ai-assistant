@@ -54,26 +54,34 @@ def test_migration_checksums_recorded(pg_conn) -> None:
     with pg_conn.cursor() as cur:
         cur.execute("SELECT version, checksum FROM schema_migrations ORDER BY version")
         rows = cur.fetchall()
-    assert [r[0] for r in rows] == ["0001", "0002", "0003", "0004"]
+    assert [r[0] for r in rows] == ["0001", "0002", "0003", "0004", "0005"]
     assert all(r[1] and len(r[1]) == 64 for r in rows)
 
 
-def test_pgvector_not_required_yet(pg_conn) -> None:
+def test_pgvector_extension_and_cosine_query(pg_conn) -> None:
     with pg_conn.cursor() as cur:
         cur.execute("SELECT 1 FROM pg_available_extensions WHERE name = 'vector'")
-        available = cur.fetchone() is not None
+        if cur.fetchone() is None:
+            pytest.skip("pgvector extension package not installed on this PostgreSQL image")
+        cur.execute("SELECT 1 FROM pg_extension WHERE extname = 'vector'")
+        assert cur.fetchone() is not None
         cur.execute(
             """
-            SELECT 1 FROM information_schema.columns
-            WHERE table_schema = 'public' AND column_name LIKE '%embedding%'
+            SELECT column_name FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'visual_observations'
+              AND column_name = 'clip_embedding'
             """
         )
-        embedding_cols = cur.fetchone() is not None
-    assert not embedding_cols
-    if available:
-        with pg_conn.cursor() as cur:
-            cur.execute("SELECT 1 FROM pg_extension WHERE extname = 'vector'")
-            assert cur.fetchone() is None  # not enabled by harness
+        assert cur.fetchone() is not None
+        anchor = [1.0] + [0.0] * 511
+        near = [0.99] + [0.01] + [0.0] * 510
+        far = [0.0, 1.0] + [0.0] * 510
+        cur.execute(
+            "SELECT %s::vector <=> %s::vector, %s::vector <=> %s::vector",
+            (str(anchor), str(near), str(anchor), str(far)),
+        )
+        near_dist, far_dist = cur.fetchone()
+    assert near_dist < far_dist
 
 
 def test_visual_memory_round_trip(pg_conn, pg_sql) -> None:

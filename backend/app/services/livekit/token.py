@@ -26,10 +26,7 @@ from app.schemas.livekit import LiveKitRole, LiveKitTokenCreate, LiveKitTokenRes
 from app.schemas.sessions import ConsentRecord
 from app.services.sessions.registry import Principal
 
-_ROLE_FOR_CREDENTIAL: dict[str, LiveKitRole] = {
-    "owner": "publisher",
-    "viewer": "viewer",
-}
+_VIEWER_TOKEN_ROLES: frozenset[LiveKitRole] = frozenset({"viewer", "operator"})
 
 
 def derive_participant_identity(principal: Principal) -> str:
@@ -57,14 +54,29 @@ def _require_livekit_config(settings: Settings) -> None:
 def _video_grants_for_role(
     role: LiveKitRole, room: str, publish_sources: list[str] | None = None
 ) -> VideoGrants:
-    can_publish = role == "publisher"
+    """Grants verified against LiveKit SDK VideoGrants (task 28).
+
+    ``operator``: data/RPC only — subscribe + ``can_publish_data``, no A/V publish.
+    """
+    if role == "publisher":
+        can_publish = True
+        can_publish_data = True
+        sources = list(publish_sources or [])
+    elif role == "operator":
+        can_publish = False
+        can_publish_data = True
+        sources = []
+    else:
+        can_publish = False
+        can_publish_data = False
+        sources = []
     return VideoGrants(
         room_join=True,
         room=room,
         can_publish=can_publish,
         can_subscribe=True,
-        can_publish_data=can_publish,
-        can_publish_sources=publish_sources if can_publish and publish_sources else [],
+        can_publish_data=can_publish_data,
+        can_publish_sources=sources,
     )
 
 
@@ -92,11 +104,20 @@ def create_session_livekit_token(
 
     ``now`` must come from the same clock that set ``principal.expires_at``.
     """
-    allowed_role = _ROLE_FOR_CREDENTIAL[principal.role]
-    if body.role != allowed_role:
-        raise ForbiddenError(
-            f"A '{principal.role}' credential may only request '{allowed_role}' tokens."
-        )
+    if principal.role == "owner":
+        if body.role != "publisher":
+            raise ForbiddenError(
+                "An owner credential may only request publisher tokens.",
+                error="role_not_permitted",
+            )
+    elif principal.role == "viewer":
+        if body.role not in _VIEWER_TOKEN_ROLES:
+            raise ForbiddenError(
+                "A viewer credential may only request viewer or operator tokens.",
+                error="role_not_permitted",
+            )
+    else:
+        raise ForbiddenError("Unsupported credential role.", error="role_not_permitted")
 
     # Current consent-generation room from the registry (never caller-selected).
     room = room_name
@@ -139,11 +160,12 @@ def create_session_livekit_token(
     )
     if ttl <= timedelta(0):
         raise ForbiddenError("Session credential has no remaining lifetime.")
+    sources = publish_sources if body.role == "publisher" else None
     token = _sign(
         settings,
         identity,
         ttl,
-        _video_grants_for_role(allowed_role, room, publish_sources),
+        _video_grants_for_role(body.role, room, sources),
     )
     return LiveKitTokenResponse(
         token=token,

@@ -42,13 +42,16 @@ from app.services.memory.visual_memory import VisualMemory, VisualMemoryRefused
 from app.services.sessions.rate_limit import SlidingWindowRateLimiter
 from app.services.sessions.registry import SessionRegistry
 from app.services.storage.memory_store import SessionStore
+from app.services.vision.embeddings.similarity import cosine_distance
 from app.services.vision.image_validation import ImageValidationError
 from app.services.vision.pipeline import ConsentRequired, ProcessingCancelled, VisionResult
+from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
 from app.services.vision.factory import VisionRuntime
 
 logger = logging.getLogger(__name__)
 
 _DEDUP_WINDOW = 8
+_EMBEDDING_DEDUP_LOOKBACK = 8
 
 
 @dataclass(frozen=True)
@@ -84,11 +87,14 @@ class FrameIngestionService:
         clock: Callable[[], datetime] = utc_now,
         monotonic: Callable[[], float] = time.monotonic,
         max_tracked_sessions: int = 10_000,
+        embedding_duplicate_max_distance: float = 0.06,
+        vlm_frame_cache: EphemeralVlmFrameCache | None = None,
     ) -> None:
         self._registry = registry
         self._store = store
         self._memory = visual_memory
         self._runtime = runtime
+        self._vlm_frame_cache = vlm_frame_cache
         self._min_interval = min_interval_ms / 1000.0
         self._limiter = SlidingWindowRateLimiter(
             max_requests=rate_limit_per_minute, window_seconds=60, clock=clock, max_tracked_keys=max_tracked_sessions
@@ -100,6 +106,7 @@ class FrameIngestionService:
         self._lock = threading.Lock()
         self._sessions: OrderedDict[UUID, _SessionState] = OrderedDict()
         self._max_sessions = max_tracked_sessions
+        self._embedding_dup_max_distance = embedding_duplicate_max_distance
         self.counters: dict[str, int] = {}
 
     # ----- public ---------------------------------------------------------------------
@@ -159,7 +166,29 @@ class FrameIngestionService:
 
         try:
             result = self._process(session_id, image_bytes, content_type, captured_at)
+            near = self._near_duplicate_match(session_id, result)
+            if near is not None:
+                self._count("near_duplicate")
+                with self._lock:
+                    self._state(session_id).last_accepted = previous_accepted
+                return IngestOutcome(
+                    "duplicate",
+                    near.frame_id,
+                    None,
+                    (*result.issues, "near_duplicate"),
+                    result.quality_issues,
+                    result.timings_ms,
+                    False,
+                )
             stored = self._store_if_still_consented(session_id, result)
+            if (
+                stored
+                and result.evidence is not None
+                and result.preview_rgb is not None
+                and self._vlm_frame_cache is not None
+            ):
+                rgb, width, height = result.preview_rgb
+                self._vlm_frame_cache.put(session_id, result.evidence.frame_id, rgb, width, height)
         except ImageValidationError:
             # A rejected (invalid/stale) frame does not use up the sampling slot,
             # so the client's next valid frame is not delayed. It still counted
@@ -202,6 +231,8 @@ class FrameIngestionService:
         """Delete derived evidence and ingestion state of an ended/expired session."""
         with self._lock:
             self._sessions.pop(session_id, None)
+        if self._vlm_frame_cache is not None:
+            self._vlm_frame_cache.forget_session(session_id)
         removed = self._store.delete_frames(session_id)
         removed_memory = self._memory.delete_session(session_id)
         return removed + removed_memory
@@ -225,6 +256,24 @@ class FrameIngestionService:
 
     def _count(self, key: str) -> None:
         self.counters[key] = self.counters.get(key, 0) + 1
+
+    def _near_duplicate_match(self, session_id: UUID, result: VisionResult) -> FrameEvidence | None:
+        """CLIP near-duplicate within the session (after pipeline, before store)."""
+        ev = result.evidence
+        if ev is None or ev.clip_embedding is None:
+            return None
+        query = ev.clip_embedding
+        for previous in self._store.list_recent_frame_evidence(session_id, limit=_EMBEDDING_DEDUP_LOOKBACK):
+            if previous.session_id != session_id or previous.clip_embedding is None:
+                continue
+            if previous.frame_id == ev.frame_id:
+                continue
+            try:
+                if cosine_distance(query, previous.clip_embedding) <= self._embedding_dup_max_distance:
+                    return previous
+            except ValueError:
+                continue
+        return None
 
     def _state(self, session_id: UUID) -> _SessionState:
         state = self._sessions.get(session_id)

@@ -118,6 +118,31 @@ def test_per_session_bound_evicts_oldest() -> None:
     assert memory.evicted == 1 and first.frame_id not in {e.frame_id for e in memory.recent(sid)}
 
 
+def test_in_memory_similarity_search_is_session_scoped() -> None:
+    memory, a, b = InMemoryVisualMemory(), uuid4(), uuid4()
+    anchor = [1.0] + [0.0] * 511
+    near = [0.99] + [0.01] + [0.0] * 510
+    ev_a = evidence(a)
+    ev_a = ev_a.model_copy(update={"clip_embedding": anchor, "provenance": ev_a.provenance.model_copy(
+        update={"embedding": AnalysisRun(provider="openclip", model_version="t", status="ok")}
+    )})
+    ev_near = evidence(a, minutes=1)
+    ev_near = ev_near.model_copy(update={"clip_embedding": near, "provenance": ev_near.provenance.model_copy(
+        update={"embedding": AnalysisRun(provider="openclip", model_version="t", status="ok")}
+    )})
+    ev_b = evidence(b)
+    ev_b = ev_b.model_copy(update={"clip_embedding": anchor, "provenance": ev_b.provenance.model_copy(
+        update={"embedding": AnalysisRun(provider="openclip", model_version="t", status="ok")}
+    )})
+    record(memory, ev_a)
+    record(memory, ev_near)
+    record(memory, ev_b)
+    hits = memory.search_similar(a, anchor, limit=3)
+    assert len(hits) == 2
+    assert all(h.frame_id != ev_b.frame_id for h in hits)
+    assert memory.search_similar(b, anchor)[0].frame_id == ev_b.frame_id
+
+
 def test_empty_query_returns_nothing() -> None:
     memory, sid = InMemoryVisualMemory(), uuid4()
     record(memory, evidence(sid))
@@ -191,13 +216,20 @@ def test_sql_is_parameterised_and_session_scoped(sql: str) -> None:
     assert "session_id" in sql
 
 
-def test_sql_columns_exist_in_migration_0004() -> None:
-    migration = MIGRATION.read_text(encoding="utf-8").lower()
+def test_sql_columns_exist_in_migrations() -> None:
+    migration_0004 = MIGRATION.read_text(encoding="utf-8").lower()
+    migration_0005 = (
+        Path(__file__).resolve().parents[2] / "database" / "migrations" / "0005_pgvector_embeddings.sql"
+    ).read_text(encoding="utf-8").lower()
+    combined = migration_0004 + "\n" + migration_0005
     for sql in (INSERT_OBSERVATION, INSERT_DETECTION, INSERT_OCR):
         table, columns = re.match(r"insert into (\w+) \(([^)]+)\)", sql.lower()).groups()
-        block = migration.split(f"create table if not exists {table} (", 1)[1].split(");", 1)[0]
+        if table == "visual_observations":
+            block = combined
+        else:
+            block = migration_0004.split(f"create table if not exists {table} (", 1)[1].split(");", 1)[0]
         for column in (c.strip() for c in columns.split(",")):
-            assert re.search(rf"\b{column}\b", block), f"{table}.{column} missing from 0004"
+            assert re.search(rf"\b{column}\b", block), f"{table}.{column} missing from migrations"
 
 
 # ----- real PostgreSQL (opt-in) ------------------------------------------------------------

@@ -19,6 +19,8 @@ from datetime import timedelta
 from pathlib import Path
 
 from app.config import Settings
+from app.services.vision.embeddings import create_embedding_provider, validate_embedding_config
+from app.services.vision.embeddings.protocol import EmbeddingProvider
 from app.services.vision.image_validation import ImageLimits
 from app.services.vision.pipeline import InferenceExecutor, VisionPipeline
 from app.services.vision.preprocessing import PreprocessingUnavailable, UnavailableDecoder
@@ -44,6 +46,10 @@ def _check_abs_file(value: str, var: str, *, directory: bool = False) -> None:
 
 
 def validate_vision_config(settings: Settings) -> None:
+    if settings.embedding_provider.strip().lower() != "none":
+        problems = validate_embedding_config(settings)
+        if problems:
+            raise VisionConfigError("; ".join(problems))
     if settings.vision_detector != "none":
         _check_abs_file(settings.vision_detector_model_path, "VISION_DETECTOR_MODEL_PATH")
         if settings.vision_detector == "yolo_onnx" and not settings.vision_detector_model_path.lower().endswith(".onnx"):
@@ -112,6 +118,10 @@ class VisionRuntime:
         self._ocr_status = ComponentStatus(
             settings.vision_ocr, "not_configured" if settings.vision_ocr == "none" else "not_loaded"
         )
+        self._embedding_status = ComponentStatus(
+            settings.embedding_provider,
+            "not_configured" if settings.embedding_provider == "none" else "not_loaded",
+        )
         self._decoder_status = ComponentStatus("pillow", "not_loaded")
         self._executor = InferenceExecutor(max_workers=settings.frame_max_concurrent)
 
@@ -142,11 +152,14 @@ class VisionRuntime:
             return self._pipeline
 
     def _degraded(self) -> bool:
-        return any(c.state == "unavailable" for c in (self._detector_status, self._ocr_status, self._decoder_status))
+        return any(
+            c.state == "unavailable"
+            for c in (self._detector_status, self._ocr_status, self._embedding_status, self._decoder_status)
+        )
 
     @staticmethod
     def _close_providers(pipeline: VisionPipeline) -> None:
-        for provider in (pipeline.detector, pipeline.ocr):
+        for provider in (pipeline.detector, pipeline.ocr, pipeline.embedder):
             close = getattr(provider, "close", None)
             if callable(close):
                 try:
@@ -156,7 +169,12 @@ class VisionRuntime:
 
     def status(self) -> dict[str, ComponentStatus]:
         with self._lock:
-            return {"decoder": self._decoder_status, "detector": self._detector_status, "ocr": self._ocr_status}
+            return {
+                "decoder": self._decoder_status,
+                "detector": self._detector_status,
+                "ocr": self._ocr_status,
+                "embedding": self._embedding_status,
+            }
 
     def shutdown(self) -> None:
         with self._lock:
@@ -172,9 +190,12 @@ class VisionRuntime:
         decoder, quality_fn = self._load_decoder()
         detector = self._load_detector()
         ocr = self._load_ocr()
+        embedder = self._load_embedder()
         return VisionPipeline(
             detector=detector,
             ocr=ocr,
+            embedder=embedder,
+            embedding_dimensions=s.embedding_dimensions,
             decoder=decoder,
             limits=self.limits,
             detection_config=DetectionConfig(min_confidence=s.vision_detection_min_confidence),
@@ -241,3 +262,22 @@ class VisionRuntime:
             return None
         self._ocr_status = ComponentStatus(s.vision_ocr, "ready", ocr.model_version)
         return ocr
+
+    def _load_embedder(self) -> EmbeddingProvider | None:
+        s = self._settings
+        if s.embedding_provider.strip().lower() == "none":
+            return None
+        try:
+            embedder = create_embedding_provider(s)
+        except Exception as exc:
+            self._embedding_status = ComponentStatus(
+                s.embedding_provider, "unavailable", reason=_reason(exc)
+            )
+            logger.error("vision: embedding unavailable (%s)", self._embedding_status.reason)
+            return None
+        if embedder is None:
+            return None
+        self._embedding_status = ComponentStatus(
+            s.embedding_provider, "ready", embedder.model_version
+        )
+        return embedder

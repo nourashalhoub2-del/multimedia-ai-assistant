@@ -34,7 +34,7 @@ def test_default_capabilities_promise_nothing(make_client) -> None:
     with make_client(SESSION_AUTH_MODE="enforced") as client:
         body = client.get("/api/v1/capabilities").json()
     assert body["frame_ingestion_enabled"] is False and body["media_streaming_enabled"] is False
-    for key in ("object_detection", "ocr", "speech_to_text", "text_to_speech"):
+    for key in ("object_detection", "ocr", "image_embeddings", "speech_to_text", "text_to_speech"):
         assert body[key]["state"] == "not_configured"
 
 

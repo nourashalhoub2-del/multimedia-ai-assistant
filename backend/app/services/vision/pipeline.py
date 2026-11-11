@@ -54,6 +54,9 @@ from app.services.vision.preprocessing import (
     UnavailableDecoder,
     plan_preprocessing,
 )
+from app.services.vision.embeddings.protocol import EmbeddingProvider
+from app.services.vision.embeddings.protocol import EmbeddingUnavailable
+from app.services.vision.embeddings.validation import InvalidEmbeddingVector
 from app.services.vision.providers import (
     DetectionConfig,
     InvalidProviderOutput,
@@ -68,7 +71,7 @@ from app.services.vision.providers import (
 
 logger = logging.getLogger(__name__)
 
-PIPELINE_VERSION = "vision-pipeline/0.2"
+PIPELINE_VERSION = "vision-pipeline/0.3"
 PipelineStatus = Literal["complete", "partial", "unavailable"]
 
 
@@ -91,6 +94,8 @@ class VisionResult:
     issues: tuple[str, ...] = field(default_factory=tuple)
     quality_issues: tuple[str, ...] = field(default_factory=tuple)
     timings_ms: dict[str, float] = field(default_factory=dict)
+    # Ephemeral RGB preview for session-local VLM (never persisted on evidence).
+    preview_rgb: tuple[bytes, int, int] | None = None
 
 
 class InferenceExecutor:
@@ -139,6 +144,8 @@ class VisionPipeline:
     step_timeout_seconds: float | None = None
     executor: InferenceExecutor | None = None
     quality_fn: Callable[[DecodedImage], Any] | None = None
+    embedder: EmbeddingProvider | None = None
+    embedding_dimensions: int = 512
 
     @property
     def detector_ready(self) -> bool:
@@ -147,6 +154,10 @@ class VisionPipeline:
     @property
     def ocr_ready(self) -> bool:
         return self.ocr is not None
+
+    @property
+    def embedder_ready(self) -> bool:
+        return self.embedder is not None
 
     def process_frame(
         self,
@@ -196,29 +207,51 @@ class VisionPipeline:
         ocr_lines, ocr_run = self._read(decoded, issues)
         timings["ocr"] = ocr_run.latency_ms or 0.0
         checkpoint()
-        if detection_run.status != "ok" and ocr_run.status != "ok":
+        clip_embedding, embedding_run = self._embed(decoded, issues)
+        timings["embedding"] = embedding_run.latency_ms or 0.0
+        checkpoint()
+
+        def _step_ok(run: AnalysisRun, configured: bool) -> bool:
+            return configured and run.status == "ok"
+
+        if not (
+            _step_ok(detection_run, self.detector is not None)
+            or _step_ok(ocr_run, self.ocr is not None)
+            or _step_ok(embedding_run, self.embedder is not None)
+        ):
             return VisionResult("unavailable", None, tuple(issues), quality_issues, timings)
 
+        frame_id = uuid4()
         evidence = FrameEvidence(
-            frame_id=uuid4(),
+            frame_id=frame_id,
             session_id=session_id,
             captured_at=captured_at,
             quality_score=quality.score if quality is not None else None,
             ocr_lines=ocr_lines,
             detections=detections,
             storage_ref=None,
+            clip_embedding=clip_embedding,
+            clip_embedding_id=str(frame_id) if clip_embedding is not None else None,
             provenance=EvidenceProvenance(
                 pipeline_version=PIPELINE_VERSION,
                 processed_width=decoded.width,
                 processed_height=decoded.height,
                 detection=detection_run,
                 ocr=ocr_run,
+                embedding=embedding_run,
                 quality_issues=list(quality_issues),
                 decoder=getattr(self.decoder, "version", None) or getattr(self.decoder, "name", None),
             ),
         )
         status: PipelineStatus = "complete" if not issues else "partial"
-        return VisionResult(status, evidence, tuple(issues), quality_issues, timings)
+        return VisionResult(
+            status,
+            evidence,
+            tuple(issues),
+            quality_issues,
+            timings,
+            preview_rgb=(decoded.rgb, decoded.width, decoded.height),
+        )
 
     # ----- steps ------------------------------------------------------------
 
@@ -298,6 +331,34 @@ class VisionPipeline:
             logger.error("vision: OCR failed: %s", type(exc).__name__)
             return [], AnalysisRun(status="failed", issue="error", latency_ms=_ms(started), **run)
         return result, AnalysisRun(status="ok", latency_ms=_ms(started), **run)
+
+    def _embed(self, decoded, issues: list[str]) -> tuple[list[float] | None, AnalysisRun]:
+        if self.embedder is None:
+            return None, AnalysisRun(provider="none", status="unavailable")
+        run = dict(
+            provider=self.embedder.name,
+            model_version=self.embedder.model_version,
+        )
+        started = time.perf_counter()
+        try:
+            vector = self._invoke(
+                self.embedder.embed_rgb, decoded.rgb, decoded.width, decoded.height
+            )
+            from app.services.vision.embeddings.validation import validate_embedding_vector
+
+            validated = validate_embedding_vector(vector, dimensions=self.embedding_dimensions)
+        except StepTimeout:
+            issues.append("embedding_timeout")
+            logger.warning("vision: embedding timed out (result discarded)")
+            return None, AnalysisRun(status="failed", issue="timeout", latency_ms=_ms(started), **run)
+        except (EmbeddingUnavailable, InvalidEmbeddingVector):
+            issues.append("embedding_unavailable")
+            return None, AnalysisRun(status="unavailable", latency_ms=_ms(started), **run)
+        except Exception as exc:  # noqa: BLE001
+            issues.append("embedding_failed")
+            logger.error("vision: embedding failed: %s", type(exc).__name__)
+            return None, AnalysisRun(status="failed", issue="error", latency_ms=_ms(started), **run)
+        return validated, AnalysisRun(status="ok", latency_ms=_ms(started), **run)
 
 
 __all__ = [
