@@ -61,7 +61,41 @@ $env:VIEWSENSE_REAL_OCR_DET_DIR="C:\viewsense-models\ocr\det"; $env:VIEWSENSE_RE
 backend\.venv\Scripts\python.exe -m pytest -q -s backend\tests\integration\test_vision_models_real.py
 ```
 
-## 3. Running the backend with real vision (development only)
+## 3. Image embeddings — OpenCLIP ViT-B-32 (512-d)
+
+| Item | Value |
+|---|---|
+| Provider | `EMBEDDING_PROVIDER=openclip` (`app/services/vision/embeddings/`) |
+| Runtime | **PyTorch CPU** + `open-clip-torch` (installed in `backend/.venv`, 2026-11-11) |
+| Architecture | `OPENCLIP_MODEL_ARCH=ViT-B-32` only (512-d; must match `EMBEDDING_DIMENSIONS=512`) |
+| Weights | **Not downloaded by the app.** Provide a local checkpoint path via `EMBEDDING_MODEL_PATH` |
+| Checkpoint format | Single `.pt`/`.bin` file **or** directory containing `open_clip_pytorch_model.bin` (state dict for ViT-B-32) |
+| Recommended file | OpenCLIP ViT-B-32 weights trained on LAION-2B (e.g. OpenAI-compatible `ViT-B-32.pt` export) — **verify license** (`docs/architecture/ai-model-comparison.md`) |
+| Disk (estimate) | ViT-B-32 checkpoint ≈ **350–400 MB** (`.pt` / `.bin`; not in repo) |
+| RAM (estimate, CPU) | ≈ **1.2–1.8 GB** peak during first `encode_image` on 8 GB laptop (PyTorch 2.15 + model; measure on your machine) |
+| Lazy load | Model loads on **first** `embed_rgb` only (`OpenClipEmbeddingProvider._ensure_loaded`); not at app startup when `EMBEDDING_PROVIDER=none` |
+| No auto-download | `pretrained=None`; missing path → `EmbeddingUnavailable` / startup validation failure |
+| CPU | One embedding per frame; runs **after** detect/OCR in the shared `InferenceExecutor` (sequential) |
+| PostgreSQL | Vectors persist to `visual_observations.clip_embedding` (migration 0005) when visual memory records pipeline output |
+
+Steps (checkpoint requires **explicit approval**):
+
+```powershell
+# Runtime (open-clip-torch already in .venv if pip install completed)
+backend\.venv\Scripts\python.exe -c "import torch, open_clip; print(torch.__version__, open_clip.__version__)"
+# Place approved weights outside the repo, e.g. C:\viewsense-models\openclip\ViT-B-32.pt
+EMBEDDING_PROVIDER=openclip
+EMBEDDING_MODEL_PATH=C:\viewsense-models\openclip\ViT-B-32.pt
+EMBEDDING_DEVICE=cpu
+OPENCLIP_MODEL_ARCH=ViT-B-32
+EMBEDDING_DIMENSIONS=512
+$env:VIEWSENSE_REAL_OPENCLIP_CHECKPOINT="C:\viewsense-models\openclip\ViT-B-32.pt"
+backend\.venv\Scripts\python.exe -m pytest -q backend\tests\integration\postgresql\test_embedding_persistence.py::test_real_openclip_checkpoint_produces_stored_vector -v
+```
+
+Task **22** remains **PARTIAL** until the opt-in test above passes on a real checkpoint (no fabricated vectors in CI).
+
+## 4. Running the backend with real vision (development only)
 
 ```powershell
 $env:APP_ENV="development"; $env:FRAME_INGESTION_ENABLED="true"; $env:VLM_PROVIDER="grounded"

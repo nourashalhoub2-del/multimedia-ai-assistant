@@ -524,3 +524,68 @@ Details: `docs/overnight-development-handoff.md` (work, files, commands, device 
 
 - **M1-03 / M1-04:** remain **PARTIAL** until the newest build passes the handoff §4 checklist and backend logs show 201/200 cleanup.
 - **Recoverable task IDs verified complete:** 2 (M1-02, M3-01). The official 74-task list is unavailable.
+
+## 22. Continue-session snapshot (2026-11-11)
+
+Branch **`feature/continue-real-ai-integration`** (commit `3880566` plus uncommitted work). Authoritative detail: **`docs/implementation-audit.md` §10**.
+
+| Check | Exact result |
+|---|---|
+| Backend `pytest -q` (no PostgreSQL env) | **662 passed, 45 skipped**, 1 deprecation warning |
+| Backend PostgreSQL integration (`TEST_DATABASE_URL` set) | **1 passed, 7 skipped** until the Docker image includes **pgvector** (`pgvector/pgvector:pg16`) and migration **0005** is applied |
+| Dashboard `npm run build` | **PASS** |
+| Flutter | **NOT RUN** in this environment |
+
+**Increment this session:** migration **0005** (pgvector + `clip_embedding`), OpenCLIP embedding provider scaffold (`EMBEDDING_*`), LiveKit **`operator`** role (`can_publish_data` without A/V), capabilities field `image_embeddings`. **Not verified:** real model inference, pgvector on your host until the container image is upgraded, end-to-end phone→dashboard workflow.
+
+## 24. Continue-session update (2026-11-11, Phase 2)
+
+| Check | Exact result |
+|---|---|
+| Unified Team Document in `docs/reference/` | **Not present yet** — reconcile pending when copied |
+| `open-clip-torch` in `backend/.venv` | **Installed** 2.26.1; `torch` **2.15.0+cpu** (unchanged) |
+| OpenCLIP checkpoint inference | **NOT VERIFIED** — no weights downloaded |
+| Compatible checkpoint | OpenCLIP **ViT-B-32** → `open_clip_pytorch_model.bin` or `.pt` state dict (**512-d**); see `docs/vision-model-setup.md` §3 |
+| Backend `pytest -q` (no PG env) | **743 passed, 44 skipped** |
+| Task **22** OpenCLIP | **PARTIAL** — pipeline + DB + deps installed; real checkpoint test still skipped |
+| Task **40** Semantic retrieval | **PARTIAL** — `QuestionService._retrieve_semantic` + `relevance_score`; tasks **59** tests added |
+| Task **24** Frame persistence | **PARTIAL** — `VISUAL_MEMORY_BACKEND=postgres` opt-in (dev/test); default **memory** |
+| Task **14** LiveKit LAN | **PARTIAL** — `livekit/docker-compose.example.yml` + README (no image pull) |
+| Task **28** Operator grants | **PARTIAL** (uncommitted) — JWT tests pass |
+
+## 25. Continue-session update (2026-11-11, citations + dedup phase)
+
+| Check | Exact result |
+|---|---|
+| Backend `pytest -q` (no `TEST_DATABASE_URL`; PG tests skip) | See latest run in §26 |
+| Backend `pytest -q` (`TEST_DATABASE_URL` set) | See latest run in §26 |
+| HTTP E2E (Postgres visual memory + semantic Q&A) | **5 tests** in `test_e2e_semantic_qa_http.py` (frame → PG → question → citations) |
+| Task **40** Semantic retrieval + citations | **PARTIAL** — semantic frames in `retrieved_frame_ids`; grounded `similar` intent cites `evidence_refs` with `relevance_score`; tests in `test_grounding_semantic_citations.py` |
+| Task **41** Image similarity in pipeline | **PARTIAL** — CLIP near-duplicate after inference (`near_duplicate` issue, status `duplicate`); threshold `FRAME_EMBEDDING_DUPLICATE_MAX_DISTANCE=0.06` |
+| Task **24** Postgres visual memory | **PARTIAL** — lifespan + record/search tests in `test_postgres_visual_memory_lifespan.py`; default **memory** |
+| Task **14** Client LiveKit | **PARTIAL** — React + Flutter scaffolds only; **NOT VERIFIED** on device |
+
+## 26. Session registry + PostgreSQL (2026-11-11)
+
+| Check | Exact result |
+|---|---|
+| `PostgresSessionRegistry` | Implemented (`SESSION_REGISTRY_BACKEND=postgres`, dev/test + `DATABASE_URL`) |
+| FK coherence | `VISUAL_MEMORY_BACKEND=postgres` **requires** `SESSION_REGISTRY_BACKEND=postgres` |
+| HTTP E2E semantic pipeline | **No manual `assistant_sessions` seeding** — `test_e2e_semantic_qa_http.py` (5 tests) |
+| PG integration suite | **19 passed, 1 skipped** (with `TEST_DATABASE_URL`) |
+| Full backend `pytest -q` | **768 passed, 36 skipped**, 1 warning (~78s) |
+| Full backend with `TEST_DATABASE_URL` | **19 passed, 1 skipped** in `tests/integration/postgresql` |
+| Task **4** PostgreSQL session metadata | **PARTIAL** — registry + migrations; not production-default |
+| Unified Word doc in `docs/reference/` | **Still missing** |
+
+## 27. Registry contract + SmolVLM skeleton (2026-11-11)
+
+| Check | Exact result |
+|---|---|
+| Session registry contract (`memory` + `postgres`) | **44 passed** per run when `TEST_DATABASE_URL` set (`test_session_registry_contract.py`) |
+| Postgres purge semantics | Aligned with in-memory (`purge_after` uses caller `retention_seconds`; `session_expired` audited once) |
+| Full backend `pytest -q` + `TEST_DATABASE_URL` | **795 passed, 16 skipped**, 1 warning (~49s) |
+| PostgreSQL integration dir | **19 passed, 1 skipped** (unchanged) |
+| Task **42** SmolVLM provider | **PARTIAL** — Transformers offline runtime + ephemeral ingest previews; **no real inference verified** |
+| Tests added | `test_smol_vlm_provider.py`, `test_smol_vlm_runtime.py`, opt-in `tests/integration/test_smol_vlm_real.py` |
+| Full backend + `TEST_DATABASE_URL` | **798 passed, 19 skipped**, 2 warnings (~88s) |

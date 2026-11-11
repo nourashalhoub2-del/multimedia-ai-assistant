@@ -44,7 +44,7 @@ D12 asked whether frames should come from a backend LiveKit worker or an authent
 ```
 
 - `unavailable`: nothing could analyse the frame. **No evidence is created** and `stored` is false. This is never reported as "nothing there".
-- `duplicate`: byte-identical to one of the last 8 frames of this session. It isn't re-processed and refers to the earlier `frame_id`.
+- `duplicate`: byte-identical to one of the last 8 frames of this session, **or** CLIP-nearest to a recent stored embedding within `FRAME_EMBEDDING_DUPLICATE_MAX_DISTANCE` (cosine distance). Near-duplicates add issue `near_duplicate`. In both cases the frame isn't stored again and refers to the earlier `frame_id`.
 - Image bytes, pixels and hashes are never returned, stored or logged.
 
 ### Errors (body `{"error", "message"}`; messages never echo content)
