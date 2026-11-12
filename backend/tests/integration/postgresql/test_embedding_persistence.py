@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import json
+import math
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
 
+from app.db.psycopg_adapter import connect_sql
 from app.schemas.evidence import AnalysisRun, BoundingBox, EvidenceProvenance, FrameEvidence, ObjectDetection
-from app.schemas.sessions import ConsentRecord
+from app.schemas.sessions import ConsentInput, ConsentRecord
 from app.services.memory.visual_memory import PostgresVisualMemory
+from app.services.sessions.postgres_registry import PostgresSessionRegistry
 from app.services.vision.embeddings.validation import validate_embedding_vector
 from tests.integration.postgresql.conftest import insert_assistant_session
 
@@ -63,7 +68,8 @@ def test_clip_embedding_persisted_and_similarity_is_session_scoped(pg_conn, pg_s
     assert hits_b[0].frame_id == ev_other_session.frame_id
 
 
-def test_real_openclip_checkpoint_produces_stored_vector() -> None:
+@pytest.mark.postgresql
+def test_real_openclip_checkpoint_produces_stored_vector(request: pytest.FixtureRequest) -> None:
     import os
     from pathlib import Path
 
@@ -78,7 +84,68 @@ def test_real_openclip_checkpoint_produces_stored_vector() -> None:
 
     from app.services.vision.embeddings.openclip import OpenClipEmbeddingProvider
 
+    # Use a pre-migrated test database. The pg_conn fixture commits a truncate.
+    database_url = request.getfixturevalue("pg_available")
     provider = OpenClipEmbeddingProvider(str(resolved), device="cpu")
     rgb = bytes([128, 64, 32] * (32 * 32))
     vector = provider.embed_rgb(rgb, 32, 32)
     assert len(vector) == 512
+    assert all(isinstance(value, (int, float)) and math.isfinite(value) for value in vector)
+    assert math.hypot(*vector) == pytest.approx(1.0, abs=1e-5)
+
+    consent = ConsentInput(policy_version="t", camera=True)
+    pg_sql, pg_conn = connect_sql(database_url)
+    with closing(pg_conn), pg_conn.transaction(force_rollback=True):
+        registry = PostgresSessionRegistry(
+            pg_sql,
+            pg_conn,
+            session_ttl_seconds=3600,
+            viewer_grant_ttl_seconds=600,
+            max_viewer_grants=2,
+            metadata_retention_seconds=3600,
+            clock=lambda: NOW,
+        )
+        memory = PostgresVisualMemory(pg_sql)
+        session, _ = registry.create_session(consent)
+        other_session, _ = registry.create_session(consent)
+        evidence = FrameEvidence(
+            frame_id=uuid4(),
+            session_id=session.session_id,
+            captured_at=NOW,
+            clip_embedding=vector,
+            provenance=EvidenceProvenance(
+                pipeline_version="vision-pipeline/0.3",
+                processed_width=32,
+                processed_height=32,
+                detection=AnalysisRun(provider="none", status="unavailable"),
+                ocr=AnalysisRun(provider="none", status="unavailable"),
+                embedding=AnalysisRun(
+                    provider=provider.name, model_version=provider.model_version, status="ok"
+                ),
+            ),
+        )
+        assert memory.record(
+            evidence, consent=session.consent, session_active=session.status == "active",
+            retention=RETENTION, now=NOW,
+        )
+
+        hit, = memory.search_similar(session.session_id, vector)
+        assert hit.frame_id == evidence.frame_id
+        assert hit.captured_at == evidence.captured_at
+        assert hit.distance == pytest.approx(0.0, abs=1e-6)
+        assert hit.embedding_provider == provider.name
+        assert hit.embedding_model_version == provider.model_version
+        observation, = memory.fetch_observations(session.session_id, [hit.frame_id])
+        assert observation.frame_id == evidence.frame_id
+        assert observation.session_id == session.session_id
+
+        # The store's read methods expose references and distances, so read the
+        # column separately to compare every stored component at float32 precision.
+        (stored_vector,), = pg_sql.execute(
+            "SELECT clip_embedding::text FROM visual_observations "
+            "WHERE session_id = %s AND observation_id = %s",
+            (session.session_id, hit.frame_id),
+        )
+        assert json.loads(stored_vector) == pytest.approx(vector, rel=1e-6, abs=1e-8)
+        assert memory.search_similar(other_session.session_id, vector) == []
+        assert memory.fetch_observations(other_session.session_id, [hit.frame_id]) == []
