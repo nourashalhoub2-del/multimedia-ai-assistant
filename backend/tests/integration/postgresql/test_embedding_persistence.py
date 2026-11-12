@@ -286,6 +286,14 @@ def test_real_openclip_ranks_multiple_images_within_session(request: pytest.Fixt
         if ordered_distances[2] - ordered_distances[1] > 2 * tolerance:
             assert {hit.frame_id for hit in top} == {hit.frame_id for hit in hits[:2]}
 
+        newest = max(hits, key=lambda hit: hit.captured_at)
+        assert newest.distance > hits[0].distance
+        bounded, = memory.search_similar(
+            session_a.session_id, query, since=newest.captured_at, until=NOW, limit=1,
+        )
+        assert bounded.frame_id == newest.frame_id
+        assert bounded.distance == pytest.approx(candidate_ids[newest.frame_id], rel=0, abs=tolerance)
+
         assert memory.fetch_observations(session_a.session_id, [foreign.frame_id]) == []
         own_hit, = memory.search_similar(session_b.session_id, query)
         assert own_hit.frame_id == foreign.frame_id

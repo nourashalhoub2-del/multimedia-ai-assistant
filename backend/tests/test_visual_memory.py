@@ -143,6 +143,37 @@ def test_in_memory_similarity_search_is_session_scoped() -> None:
     assert memory.search_similar(b, anchor)[0].frame_id == ev_b.frame_id
 
 
+@pytest.mark.parametrize(
+    ("bounds", "limit", "expected"),
+    [
+        ({}, 20, ["older", "upper", "lower", "middle"]),
+        ({"since": NOW}, 20, ["upper", "lower", "middle"]),
+        ({"until": NOW + timedelta(minutes=2)}, 20, ["older", "lower", "middle"]),
+        ({"since": NOW, "until": NOW + timedelta(minutes=2)}, 20, ["lower", "middle"]),
+        ({"since": NOW, "until": NOW + timedelta(minutes=2)}, 1, ["lower"]),
+    ],
+    ids=["unbounded", "since-only", "until-only", "both-boundaries", "before-limit"],
+)
+def test_in_memory_similarity_search_time_bounds(bounds, limit, expected) -> None:
+    memory, sid = InMemoryVisualMemory(), uuid4()
+    observations = {
+        "older": (-1, [1.0, 0.0]),
+        "lower": (0, [0.6, 0.8]),
+        "middle": (1, [0.0, 1.0]),
+        "upper": (2, [0.8, 0.6]),
+    }
+    ids = {}
+    for name, (minutes, vector) in observations.items():
+        ev = evidence(sid, minutes=minutes).model_copy(update={"clip_embedding": vector})
+        record(memory, ev)
+        ids[name] = ev.frame_id
+    foreign = evidence(uuid4()).model_copy(update={"clip_embedding": [1.0, 0.0]})
+    record(memory, foreign)
+
+    hits = memory.search_similar(sid, [1.0, 0.0], limit=limit, **bounds)
+    assert [hit.frame_id for hit in hits] == [ids[name] for name in expected]
+
+
 def test_empty_query_returns_nothing() -> None:
     memory, sid = InMemoryVisualMemory(), uuid4()
     record(memory, evidence(sid))
@@ -198,6 +229,32 @@ def test_postgres_search_is_session_scoped_and_escapes_wildcards() -> None:
     assert params.count(sid) == 4 and params[-1] == 100  # limit capped
     assert params[5] == "%50\\%\\_off%"
     assert hits[0].value == "50% OFF"
+
+
+def test_postgres_similarity_search_binds_utc_bounds_before_ranking_and_limit() -> None:
+    conn, sid = FakeConnection(), uuid4()
+    memory = PostgresVisualMemory(conn)
+    until = NOW + timedelta(minutes=2)
+    offset = timezone(timedelta(hours=2))
+
+    assert memory.search_similar(sid, [1.0, 0.0], since=NOW.astimezone(offset), until=until, limit=500) == []
+    (sql, params), = conn.statements
+    where, ordering = sql.split("ORDER BY", 1)
+    assert "WHERE session_id = %s AND clip_embedding IS NOT NULL" in where
+    assert "(%s::timestamptz IS NULL OR captured_at >= %s)" in where
+    assert "(%s::timestamptz IS NULL OR captured_at < %s)" in where
+    assert ordering.strip() == "clip_embedding <=> %s::vector, observation_id LIMIT %s"
+    assert params == ("[1.0,0.0]", sid, NOW, NOW, until, until, "[1.0,0.0]", 100)
+    assert params[2].tzinfo is timezone.utc
+
+
+@pytest.mark.parametrize("bound", ["since", "until"])
+def test_similarity_search_rejects_naive_bounds_in_both_stores(bound) -> None:
+    conn = FakeConnection()
+    for memory in (InMemoryVisualMemory(), PostgresVisualMemory(conn)):
+        with pytest.raises(ValueError, match="timezone-aware"):
+            memory.search_similar(uuid4(), [1.0, 0.0], **{bound: NOW.replace(tzinfo=None)})
+    assert conn.statements == []
 
 
 def test_postgres_refuses_the_same_things_as_memory() -> None:
