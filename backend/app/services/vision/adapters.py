@@ -130,6 +130,23 @@ def parse_paddle_output(output: Any, *, language: str) -> list[RawOcrLine]:
     return raw
 
 
+def _paddle_model_name(model_dir: Path) -> str:
+    # PyYAML is already required by PaddleOCR 3.x. Keep it optional for the app.
+    import yaml
+
+    try:
+        with (model_dir / "inference.yml").open(encoding="utf-8") as config_file:
+            name = yaml.safe_load(config_file)["Global"]["model_name"]
+    except (OSError, UnicodeError, yaml.YAMLError, KeyError, TypeError) as exc:
+        raise ProviderUnavailable(
+            "PaddleOCR local model needs a readable inference.yml with Global.model_name.",
+            reason="model_load_failed",
+        ) from exc
+    if not isinstance(name, str) or not name.strip():
+        raise ProviderUnavailable("PaddleOCR Global.model_name must be a nonempty string.", reason="model_load_failed")
+    return name
+
+
 class PaddleOcrEngine:
     name = "paddleocr"
 
@@ -147,8 +164,9 @@ class PaddleOcrEngine:
         self._v3 = major.isdigit() and int(major) >= 3
         if self._v3:
             self._engine = PaddleOCR(
-                lang=_PADDLE_LANG[language],
+                text_detection_model_name=_paddle_model_name(det),
                 text_detection_model_dir=str(det),
+                text_recognition_model_name=_paddle_model_name(rec),
                 text_recognition_model_dir=str(rec),
                 use_textline_orientation=True,
                 use_doc_orientation_classify=False,
