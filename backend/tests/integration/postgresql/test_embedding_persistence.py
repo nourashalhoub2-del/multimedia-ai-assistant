@@ -10,12 +10,17 @@ from uuid import uuid4
 
 import pytest
 
+from app.config import Settings
 from app.db.psycopg_adapter import connect_sql
 from app.schemas.evidence import AnalysisRun, BoundingBox, EvidenceProvenance, FrameEvidence, ObjectDetection
+from app.schemas.questions import QuestionCreate
 from app.schemas.sessions import ConsentInput, ConsentRecord
 from app.services.memory.visual_memory import PostgresVisualMemory
+from app.services.questions.question_service import QuestionService
 from app.services.sessions.postgres_registry import PostgresSessionRegistry
+from app.services.storage.memory_store import MemoryStore
 from app.services.vision.embeddings.validation import validate_embedding_vector
+from app.services.vlm.grounded_provider import GroundedTemplateProvider
 from tests.integration.postgresql.conftest import insert_assistant_session
 
 NOW = datetime(2026, 11, 11, 12, 0, tzinfo=timezone.utc)
@@ -151,8 +156,8 @@ def test_real_openclip_checkpoint_produces_stored_vector(request: pytest.Fixture
         assert memory.fetch_observations(other_session.session_id, [hit.frame_id]) == []
 
 
-@pytest.mark.postgresql
-def test_real_openclip_ranks_multiple_images_within_session(request: pytest.FixtureRequest) -> None:
+@pytest.fixture
+def real_openclip_postgres(request: pytest.FixtureRequest):
     import os
     from pathlib import Path
 
@@ -166,7 +171,6 @@ def test_real_openclip_ranks_multiple_images_within_session(request: pytest.Fixt
     pytest.importorskip("open_clip")
     pytest.importorskip("PIL")
 
-    from PIL import Image, ImageDraw
     from psycopg import ProgrammingError
     from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
@@ -180,8 +184,17 @@ def test_real_openclip_ranks_multiple_images_within_session(request: pytest.Fixt
     if (target.get("host"), target.get("port"), target.get("dbname")) != (
         "127.0.0.1", "5433", "viewsense_test"
     ) or target.get("hostaddr", "127.0.0.1") != "127.0.0.1":
-        pytest.fail("Task 40 requires the disposable viewsense_test database on 127.0.0.1:5433", pytrace=False)
+        pytest.fail("Expected the disposable viewsense_test database on 127.0.0.1:5433", pytrace=False)
 
+    provider = OpenClipEmbeddingProvider(str(resolved), device="cpu")
+    return provider, make_conninfo(database_url, hostaddr="127.0.0.1")
+
+
+@pytest.mark.postgresql
+def test_real_openclip_ranks_multiple_images_within_session(real_openclip_postgres) -> None:
+    from PIL import Image, ImageDraw
+
+    provider, database_url = real_openclip_postgres
     size = 128
     background = "#202830"
     sign = Image.new("RGB", (size, size), background)
@@ -203,7 +216,6 @@ def test_real_openclip_ranks_multiple_images_within_session(request: pytest.Fixt
     draw.ellipse((8, 10, 71, 73), fill="navy")
     draw.polygon([(78, 36), (118, 111), (28, 111)], fill="crimson")
 
-    provider = OpenClipEmbeddingProvider(str(resolved), device="cpu")
     try:
         vectors = [
             provider.embed_rgb(image.tobytes(), *image.size)
@@ -234,7 +246,7 @@ def test_real_openclip_ranks_multiple_images_within_session(request: pytest.Fixt
         ocr=AnalysisRun(provider="none", status="unavailable"),
         embedding=AnalysisRun(provider=provider.name, model_version=provider.model_version, status="ok"),
     )
-    pg_sql, pg_conn = connect_sql(make_conninfo(database_url, hostaddr="127.0.0.1"))
+    pg_sql, pg_conn = connect_sql(database_url)
     with closing(pg_conn), pg_conn.transaction(force_rollback=True):
         assert pg_sql.execute("SELECT current_database()") == [("viewsense_test",)]
         registry = PostgresSessionRegistry(
@@ -298,3 +310,96 @@ def test_real_openclip_ranks_multiple_images_within_session(request: pytest.Fixt
         own_hit, = memory.search_similar(session_b.session_id, query)
         assert own_hit.frame_id == foreign.frame_id
         assert own_hit.distance == pytest.approx(0.0, abs=tolerance)
+
+
+@pytest.mark.postgresql
+def test_real_historical_question_uses_eligible_frame(real_openclip_postgres) -> None:
+    from PIL import Image, ImageDraw
+
+    provider, database_url = real_openclip_postgres
+    size = 128
+    background = "#202830"
+    current_image = Image.new("RGB", (size, size), background)
+    draw = ImageDraw.Draw(current_image)
+    draw.rectangle((20, 40, 108, 88), fill="darkgreen", outline="white", width=3)
+    draw.text((42, 57), "EXIT", fill="white")
+    earlier_image = Image.new("RGB", current_image.size, background)
+    earlier_image.paste(current_image, (8, -6))
+    other_image = Image.new("RGB", current_image.size, "gold")
+    ImageDraw.Draw(other_image).ellipse((20, 20, 108, 108), fill="navy")
+
+    try:
+        query, earlier_vector, other_vector = (
+            provider.embed_rgb(image.tobytes(), *image.size)
+            for image in (current_image, earlier_image, other_image)
+        )
+    finally:
+        provider.close()
+    for vector in (query, earlier_vector, other_vector):
+        assert len(vector) == 512 and all(map(math.isfinite, vector))
+    similarity = math.fsum(a * b for a, b in zip(query, earlier_vector, strict=True)) / (
+        math.hypot(*query) * math.hypot(*earlier_vector)
+    )
+    # The exact query copies are closer, and the shifted sign clears the citation threshold.
+    assert 0.0 < similarity < 1.0 - 1e-6
+    expected_score = (1.0 + similarity) / 2.0
+
+    provenance = EvidenceProvenance(
+        pipeline_version="vision-pipeline/0.3",
+        processed_width=size,
+        processed_height=size,
+        detection=AnalysisRun(provider="none", status="unavailable"),
+        ocr=AnalysisRun(provider="none", status="unavailable"),
+        embedding=AnalysisRun(provider=provider.name, model_version=provider.model_version, status="ok"),
+    )
+    pg_sql, pg_conn = connect_sql(database_url)
+    with closing(pg_conn), pg_conn.transaction(force_rollback=True):
+        assert pg_sql.execute("SELECT current_database()") == [("viewsense_test",)]
+        registry = PostgresSessionRegistry(
+            pg_sql, pg_conn, session_ttl_seconds=3600, viewer_grant_ttl_seconds=600,
+            max_viewer_grants=2, metadata_retention_seconds=3600, clock=lambda: NOW - timedelta(minutes=10),
+        )
+        consent = ConsentInput(policy_version="t", camera=True)
+        session, _ = registry.create_session(consent)
+        other_session, _ = registry.create_session(consent)
+        memory = PostgresVisualMemory(pg_sql)
+
+        def store_observation(owner, vector, minutes_ago):
+            frame = FrameEvidence(
+                frame_id=uuid4(), session_id=owner.session_id, captured_at=NOW - timedelta(minutes=minutes_ago),
+                clip_embedding=vector, provenance=provenance,
+            )
+            assert memory.record(
+                frame, consent=owner.consent, session_active=owner.status == "active", retention=RETENTION, now=NOW,
+            )
+            return frame
+
+        current = store_observation(session, query, 0)
+        eligible = store_observation(session, earlier_vector, 5)
+        outside = store_observation(session, query, 6)
+        foreign_match = store_observation(other_session, query, 2)
+        foreign_other = store_observation(other_session, other_vector, 3)
+
+        # Only the current frame is cached. The historical citation must come from PostgreSQL.
+        recent = MemoryStore()
+        recent.add_frame(current)
+        service = QuestionService(
+            store=recent, vlm=GroundedTemplateProvider(clock=lambda: NOW),
+            settings=Settings(_env_file=None, vlm_provider="grounded"), visual_memory=memory, clock=lambda: NOW,
+        )
+        response = service.answer_question(QuestionCreate(
+            session_id=session.session_id,
+            question_text="Did I see something similar in the last five minutes?",
+            language="en",
+        ))
+
+        assert response.uncertainty.reason_code == "semantic_similarity"
+        citations = {ref.frame_id: ref for ref in response.evidence_refs}
+        assert set(citations) == {current.frame_id, eligible.frame_id}
+        assert citations[current.frame_id].relevance_score is None
+        assert citations[eligible.frame_id].captured_at == eligible.captured_at
+        assert citations[eligible.frame_id].relevance_score == pytest.approx(expected_score, abs=1e-6)
+
+        hits = memory.search_similar(session.session_id, query, since=NOW - timedelta(minutes=5), until=NOW)
+        assert [hit.frame_id for hit in hits] == [eligible.frame_id]
+        assert {outside.frame_id, foreign_match.frame_id, foreign_other.frame_id}.isdisjoint(citations)
