@@ -20,7 +20,7 @@ np = pytest.importorskip("numpy")
 from app.config import Settings  # noqa: E402
 from app.services.vision.factory import VisionRuntime  # noqa: E402
 from app.services.vision.preprocessing import DecodedImage  # noqa: E402
-from app.services.vision.providers import ProviderUnavailable, normalize_detections, normalize_ocr  # noqa: E402
+from app.services.vision.providers import OcrConfig, ProviderUnavailable, normalize_detections, normalize_ocr  # noqa: E402
 
 SEEN: dict = {}
 
@@ -187,12 +187,23 @@ def test_runtime_retries_failed_load_after_cooldown(monkeypatch, model) -> None:
     runtime.shutdown()
 
 
-def test_paddle_v3_adapter_passes_bgr_and_parses(monkeypatch, tmp_path) -> None:
+@pytest.mark.parametrize(
+    ("version", "language", "recognition_model", "text"),
+    [
+        ("3.4.0", "en", "en_PP-OCRv5_mobile_rec", "OPEN"),
+        ("3.1.0", "ar", "arabic_PP-OCRv5_mobile_rec", "مخرج"),
+    ],
+)
+def test_paddle_v3_adapter_passes_local_models_and_bgr(
+    monkeypatch, tmp_path, version, language, recognition_model, text
+) -> None:
     det, rec = tmp_path / "det", tmp_path / "rec"
     det.mkdir()
     rec.mkdir()
+    (det / "inference.yml").write_text("Global:\n  model_name: PP-OCRv5_mobile_det\n", encoding="utf-8")
+    (rec / "inference.yml").write_text(f"Global:\n  model_name: {recognition_model}\n", encoding="utf-8")
     mod = types.ModuleType("paddleocr")
-    mod.__version__ = "3.1.0"
+    mod.__version__ = version
     captured = {}
 
     class PaddleOCR:
@@ -201,7 +212,7 @@ def test_paddle_v3_adapter_passes_bgr_and_parses(monkeypatch, tmp_path) -> None:
 
         def predict(self, array):
             captured["array"] = array
-            return [{"res": {"rec_texts": ["مخرج", "EXIT"], "rec_scores": [0.9, 0.95],
+            return [{"res": {"rec_texts": [text, "EXIT"], "rec_scores": [0.9, 0.95],
                              "rec_polys": [np.array([[60, 5], [120, 5], [120, 20], [60, 20]]),
                                            np.array([[5, 40], [50, 40], [50, 55], [5, 55]])]}}]
 
@@ -209,15 +220,37 @@ def test_paddle_v3_adapter_passes_bgr_and_parses(monkeypatch, tmp_path) -> None:
     monkeypatch.setitem(sys.modules, "paddleocr", mod)
     from app.services.vision.adapters import PaddleOcrEngine
 
-    engine = PaddleOcrEngine(language="ar", det_model_dir=str(det), rec_model_dir=str(rec))
-    assert captured["kwargs"]["lang"] == "arabic" and captured["kwargs"]["text_detection_model_dir"] == str(det)
+    engine = PaddleOcrEngine(language=language, det_model_dir=str(det), rec_model_dir=str(rec))
+    assert captured["kwargs"]["text_detection_model_name"] == "PP-OCRv5_mobile_det"
+    assert captured["kwargs"]["text_detection_model_dir"] == str(det)
+    assert captured["kwargs"]["text_recognition_model_name"] == recognition_model
+    assert captured["kwargs"]["text_recognition_model_dir"] == str(rec)
     image = red_image()
-    raw = engine.read(image, frozenset({"ar"}))
+    raw = engine.read(image, frozenset({language}))
     assert captured["array"][0, 0].tolist() == [0, 0, 255]  # BGR: red pixel -> (B, G, R)
-    lines = normalize_ocr(raw, width=128, height=64,
-                          config=__import__("app.services.vision.providers", fromlist=["OcrConfig"]).OcrConfig(languages=frozenset({"ar"})))
-    assert [ln.text for ln in lines] == ["مخرج", "EXIT"]
-    assert engine.model_version.startswith("paddleocr-3.1.0:")
+    lines = normalize_ocr(raw, width=128, height=64, config=OcrConfig(languages=frozenset({language})))
+    assert [ln.text for ln in lines] == [text, "EXIT"]
+    assert engine.model_version.startswith(f"paddleocr-{version}:")
     with pytest.raises(ProviderUnavailable) as exc:
-        engine.read(image, frozenset({"en"}))
+        engine.read(image, frozenset({"en", "ar"}))
     assert exc.value.reason == "language_unavailable"
+
+
+def test_paddle_v2_adapter_keeps_legacy_model_arguments(monkeypatch, tmp_path) -> None:
+    det, rec = tmp_path / "det", tmp_path / "rec"
+    det.mkdir()
+    rec.mkdir()
+    mod = types.ModuleType("paddleocr")
+    mod.__version__ = "2.10.0"
+
+    class PaddleOCR:
+        def __init__(self, *, lang, det_model_dir, rec_model_dir, use_angle_cls, show_log):
+            assert (lang, det_model_dir, rec_model_dir) == ("arabic", str(det), str(rec))
+            assert use_angle_cls and not show_log
+
+    mod.PaddleOCR = PaddleOCR
+    monkeypatch.setitem(sys.modules, "paddleocr", mod)
+    from app.services.vision.adapters import PaddleOcrEngine
+
+    engine = PaddleOcrEngine(language="ar", det_model_dir=str(det), rec_model_dir=str(rec))
+    assert engine.languages == frozenset({"ar"})

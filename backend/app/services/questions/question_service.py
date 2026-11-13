@@ -86,9 +86,14 @@ class QuestionService:
         anchor = next((e for e in recent if e.clip_embedding), None)
         if anchor is None or anchor.clip_embedding is None:
             return [], {}
+        window = parse_time_window(body.question_text)
+        bounds: dict[str, datetime] = {}
+        if window is not None:
+            now = self._clock()
+            bounds = {"since": now - window, "until": now}
         try:
             hits = self._memory.search_similar(
-                body.session_id, anchor.clip_embedding, limit=_RETRIEVAL_LIMIT
+                body.session_id, anchor.clip_embedding, limit=_RETRIEVAL_LIMIT, **bounds
             )
         except Exception as exc:  # noqa: BLE001
             logger.warning("question: semantic retrieval failed (%s)", type(exc).__name__)
