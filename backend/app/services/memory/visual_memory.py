@@ -26,6 +26,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal, Protocol
 from uuid import UUID, uuid4
 
+from app.core.datetime_utils import require_utc_aware
 from app.schemas.evidence import (
     AnalysisRun,
     BoundingBox,
@@ -107,8 +108,19 @@ class VisualMemory(Protocol):
 
     def search(self, session_id: UUID, query: str, *, limit: int = 20) -> list[MemoryHit]: ...
 
-    def search_similar(self, session_id: UUID, query_vector: list[float], *, limit: int = 20) -> list[SimilarityHit]:
-        """Cosine-distance retrieval within one session (session isolation)."""
+    def search_similar(
+        self,
+        session_id: UUID,
+        query_vector: list[float],
+        *,
+        limit: int = 20,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[SimilarityHit]:
+        """Rank one session's observations within ``since <= captured_at < until``.
+
+        Omitted bounds leave that side open. Supplied bounds must be timezone-aware.
+        """
         ...
 
     def fetch_observations(self, session_id: UUID, frame_ids: list[UUID]) -> list[FrameEvidence]:
@@ -177,13 +189,20 @@ class InMemoryVisualMemory:
         want = {fid for fid in frame_ids if isinstance(fid, UUID)}
         return [f for f in self._frames(session_id) if f.frame_id in want and f.session_id == session_id]
 
-    def search_similar(self, session_id, query_vector, *, limit=20) -> list[SimilarityHit]:
+    def search_similar(
+        self, session_id, query_vector, *, limit=20,
+        since: datetime | None = None, until: datetime | None = None,
+    ) -> list[SimilarityHit]:
         if limit < 1:
             return []
+        since = require_utc_aware(since) if since is not None else None
+        until = require_utc_aware(until) if until is not None else None
         query = validate_embedding_vector(query_vector, dimensions=len(query_vector))
         ranked: list[SimilarityHit] = []
         for ev in self._frames(session_id):
             if ev.clip_embedding is None or ev.session_id != session_id:
+                continue
+            if (since is not None and ev.captured_at < since) or (until is not None and ev.captured_at >= until):
                 continue
             prov = ev.provenance
             emb = prov.embedding if prov is not None else None
@@ -256,6 +275,8 @@ SEARCH_SIMILAR = (
     "embedding_provider, embedding_model_version "
     "FROM visual_observations "
     "WHERE session_id = %s AND clip_embedding IS NOT NULL "
+    "AND (%s::timestamptz IS NULL OR captured_at >= %s) "
+    "AND (%s::timestamptz IS NULL OR captured_at < %s) "
     "ORDER BY clip_embedding <=> %s::vector, observation_id "
     "LIMIT %s"
 )
@@ -392,12 +413,19 @@ class PostgresVisualMemory:
         )
         return self._rebuild(session_id, observations)
 
-    def search_similar(self, session_id, query_vector, *, limit=20) -> list[SimilarityHit]:
+    def search_similar(
+        self, session_id, query_vector, *, limit=20,
+        since: datetime | None = None, until: datetime | None = None,
+    ) -> list[SimilarityHit]:
         if limit < 1:
             return []
+        since = require_utc_aware(since) if since is not None else None
+        until = require_utc_aware(until) if until is not None else None
         query = validate_embedding_vector(query_vector, dimensions=len(query_vector))
         literal = format_pgvector(query)
-        rows = self._db.execute(SEARCH_SIMILAR, (literal, session_id, literal, min(limit, 100)))
+        rows = self._db.execute(
+            SEARCH_SIMILAR, (literal, session_id, since, since, until, until, literal, min(limit, 100))
+        )
         return [
             SimilarityHit(
                 UUID(str(r[0])),

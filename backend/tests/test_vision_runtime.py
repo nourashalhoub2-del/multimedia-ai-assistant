@@ -172,6 +172,11 @@ def test_dark_frame_is_flagged() -> None:
     assert q.too_dark and "image_too_dark" in q.issues
 
 
+def test_overexposed_frame_is_flagged() -> None:
+    q = frame_quality(_decoded(Image.new("RGB", (64, 64), (255, 255, 255))))
+    assert q.overexposed and "image_overexposed" in q.issues
+
+
 def test_flat_frame_is_blurry_and_checkerboard_is_sharp() -> None:
     flat = frame_quality(_decoded(Image.new("RGB", (64, 64), (128, 128, 128))))
     board = np.indices((64, 64)).sum(axis=0) % 2 * 255
