@@ -6,7 +6,7 @@
 | **Official definition** | `docs/architecture/development-implementation-plan.md` (Phase 2) |
 | **Assessment date** | 2026-11-14 (Wave 10 — gate status unchanged) |
 | **Environment** | Windows 10; Flutter **not on PATH**; Docker engine **running**; LiveKit **:7880 refused**; **:8000** occupied by non-ViewSense stack |
-| **Gate decision** | **NOT PASSED** — partial implementation and mocked integration only; no demonstrated LAN video + real pipeline E2E |
+| **Gate decision** | **NOT PASSED** — real English OCR and backend speech verified in separate tests; combined backend scenario and LAN video remain pending |
 
 ---
 
@@ -43,19 +43,19 @@ There is no separate numbered acceptance checklist beyond this sentence in the r
 | **R2a** | Flutter **video publisher** | **PARTIAL** | `frontend/mobile_flutter/lib/livekit/livekit_publisher.dart`, `livekit_token_client.dart`, `livekit_session_scaffold.dart` | Authored: `test/livekit_publisher_task29_test.dart`, `livekit_token_client_test.dart` — **NOT EXECUTED** (no `flutter` on PATH) | **NOT VERIFIED** | Code ready; device/LAN pending Task **14** |
 | **R2b** | Dashboard **subscriber** | **PARTIAL** | `frontend/dashboard/src/components/LiveStreamPanel.tsx`, `src/livekit/viewerToken.ts` | `npm test -- --run` → **exit 0**, **25 passed** (2026-11-13) | LAN subscribe **NOT VERIFIED** | Vitest mocks `room.connect`; not WebRTC proof |
 | **R3** | ≥1 frame via **intended** ingestion path | **PARTIAL** | Owner HTTP: `POST /api/v1/sessions/{id}/frames`; internal `POST /api/v1/internal/frames/process`; LiveKit sampler + `FrameIngestWorker` (`ingest_worker.py`, `frame_sampler.py`) | `test_frame_ingestion_api.py::test_frame_is_analysed_stored_and_visible_to_questions` — **MOCK-INT** (FakeDetector/OCR) | LiveKit→sampler path **NOT E2E** (Task **14**, **27**) | HTTP ingest path verified in tests; streaming path not |
-| **R4** | OCR/YOLO **JSON** on frame evidence | **PARTIAL** (mock vision) | Response + store: `detections[]`, `ocr_lines[]`, `FrameEvidence` + `EvidenceProvenance` | Same ingestion test asserts `["door"]`, `["EXIT"]`; store lists evidence | Real `VISION_DETECTOR` / `VISION_OCR` **NOT RUN** on this machine | Fake engines ≠ real inference |
-| **R5** | Question **round-trip**, MockVlm + **stored** evidence | **MET** (mock vision) | `QuestionService` → `SessionStore.list_recent_frame_evidence`; default `VLM_PROVIDER=mock` | `pytest tests/test_questions_vision_wiring.py` (+ related) → **exit 0**, **59 passed** (Task **36** gate, 2026-11-13) | — | Ingest → store → `POST /questions` cites OCR/detection refs |
-| **R6** | **Speech path started** (Tasks 33–35) | **PARTIAL** | STT: `FasterWhisperStt`; TTS: `PiperTts`; `piper_readiness.py`; `POST` voice route in `test_voice_questions.py`; Flutter `lib/speech/*`, `VoiceQuestionPanel` | Backend: `pytest tests/test_voice_questions.py tests/test_faster_whisper_stt.py …` → **55 passed** speech subset; focused **23 passed** (wiring+voice+worker) | Real whisper weights / Piper binary **NOT RUN**; `flutter test` **NOT RUN** | Orchestration mocked; device mic/TTS **NOT VERIFIED** |
+| **R4** | OCR/YOLO **JSON** on frame evidence | **PARTIAL** | Response + store expose `detections[]`, `ocr_lines[]`, and provenance | Fake detector and fake OCR exercised together | Real English PaddleOCR upload stored EXIT with confidence and a normalized box. Real YOLO pending. | `test_real_paddleocr_upload_answers_english_sign` |
+| **R5** | Question **round-trip**, MockVlm + **stored** evidence | **MET** (backend) | `QuestionService` → `SessionStore.list_recent_frame_evidence`; default `VLM_PROVIDER=mock` | Existing Task 36 auth and evidence tests | Authenticated typed answer cited the uploaded EXIT frame from real PaddleOCR. | `test_real_paddleocr_upload_answers_english_sign` |
+| **R6** | **Speech path started** (Tasks 33–35) | **PARTIAL** (backend verified) | `FasterWhisperStt`, `PiperTts`, authenticated voice route | Existing voice authorization and fallback coverage | Windows English round-trip **1 passed, 1 warning in 4.85 s** with seeded EXIT evidence. Exact transcript, matching citation, 4.078 s WAV at 22,050 Hz, no speech error. STT ~1,885 ms; TTS ~1,472 ms. | `test_real_english_voice_question_cites_exit`; device capture/playback and uploaded-evidence speech pending |
 | **R7** | Consent, auth, isolation, honest uncertainty | **MET** (automated) | `authorize_session`, consent on frames, capabilities disclaimer | `test_frame_ingestion_api.py` (consent 403, cross-session 403); `test_questions_vision_wiring.py` (session isolation); `test_capabilities_and_runtime.py` (no fabricated evidence when detector missing) | — | `GET /capabilities` `answer_provider` separate from vision `ready` |
 
 ### Summary counts
 
 | Verdict | Requirements |
 |---------|----------------|
-| **MET** (within mock scope) | R1 (token), R5, R7 |
+| **MET** (tested scope) | R1 (token), R5, R7 |
 | **PARTIAL** | R2, R3, R4, R6 |
 | **BLOCKED** | R1b (server), all LAN/DEVICE legs of R2–R3 |
-| **NOT STARTED** (for W2 E2E) | Demonstrated sprint demo recording, real model W2 frame |
+| **NOT STARTED** (for W2 E2E) | Sprint demo recording, combined real OCR/YOLO frame and spoken question |
 
 ---
 
@@ -65,7 +65,7 @@ There is no separate numbered acceptance checklist beyond this sentence in the r
 |----------|--------|
 | Does the **codebase** support the W2 journey? | **Yes**, for HTTP ingest + mock VLM + speech orchestration + LiveKit clients |
 | Is the **sprint W2 gate** satisfied per roadmap? | **No** |
-| Why not? | **No** running LiveKit server, **no** verified video publish/subscribe, **no** real OCR/YOLO frame in gate evidence, **no** executed Flutter/mobile speech E2E |
+| Why not? | LiveKit and LAN video are pending. The combined real OCR/YOLO frame and spoken question are pending, along with mobile capture and playback. |
 
 **Formal decision: W2 gate NOT PASSED.** Treat **27 JWT tests** and **59 Q&A wiring tests** as necessary but insufficient.
 
@@ -78,9 +78,9 @@ There is no separate numbered acceptance checklist beyond this sentence in the r
 | **P0** | LiveKit server not running | R1b, R2, R3 (stream path) | User approval for Docker image pull / compose | Start Docker Desktop → `livekit/docker compose -f docker-compose.example.yml up -d` → `python scripts/livekit_preflight.py ws://<LAN-IP>:7880 --phone-test` **exit 0** → set `LIVEKIT_URL=ws://<LAN-IP>:7880` in `.env` |
 | **P0** | `LIVEKIT_URL` loopback on phone path | R2 LAN | Task **14** | Backend must return LAN-reachable URL (`docs/livekit-lan-deployment.md` §1) |
 | **P1** | Flutter SDK not on audit machine | R2a, R6 device | Local install | Add Flutter to PATH → `cd frontend/mobile_flutter && flutter test` → device run with `VIEWSENSE_API_BASE_URL` |
-| **P1** | Vision weights / runtime not approved | R4 REAL | Tasks **19–20** | Configure `VISION_*` per `docs/vision-model-setup.md`; run opt-in `test_vision_models_real.py` — **do not** claim W2 with FakeDetector |
+| **P1** | Approved detector export, license decision, and annotated positive fixture missing | R4 REAL | Task **19** | Run the opt-in scene node on CPU, then verify detections, OCR, and a spoken answer citing the uploaded frame in one session |
 | **P1** | RTC subscriber package + sampler E2E | R3 stream path | **14**, **27** | `LIVEKIT_INTEGRATION=1` + real room; verify sampler enqueues worker (`test_frame_ingest_worker.py` is queue-only) |
-| **P2** | Real STT/TTS binaries | R6 full voice | **33–34** | Opt-in `test_stt_real_faster_whisper.py`; install Piper; keep AR experimental until checklist in `piper_readiness` |
+| **P2** | Mobile speech capture and playback pending | R6 device | **35** | Capture and play back the answer on a device using the verified English backend path |
 | **P2** | PostgreSQL harness optional for W2 | Persistence at scale | Docker PG | Not required for minimal W2 if memory store used in dev; needed for production parity |
 
 ---

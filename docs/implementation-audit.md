@@ -1043,11 +1043,20 @@ Queue worker for ingest jobs; worker runs without blocking the API.
 
 | Item | Status |
 |------|--------|
-| Real `VISION_*` ONNX/Tesseract on device scenes | **NOT RUN** |
+| Real ONNX YOLO on a positive scene | **NOT RUN** |
 | Postgres-backed store E2E for questions | **NOT RUN** (requires `TEST_DATABASE_URL`) |
-| W2 voice round-trip (Task **35**) | **NOT VERIFIED** |
+| Device voice capture and playback (Task **35**) | **NOT VERIFIED** |
 
-### Task **36** status: **LOCAL VERIFIED** (ingest → store → mock VLM Q&A, session auth); real neural vision/VLM **NOT VERIFIED**.
+### English backend verification (2026-11-14)
+
+- Real PaddleOCR upload and typed Q&A passed in `test_real_paddleocr_upload_answers_english_sign`. The authenticated development upload stored EXIT evidence and the typed answer cited the uploaded frame.
+- `test_real_english_voice_question_cites_exit` used **seeded EXIT evidence** in memory. The authenticated voice endpoint ran Faster Whisper on CPU and local Piper around the deterministic mock answer provider.
+- **Reported Windows run:** 1 passed, 1 existing Starlette/AnyIO deprecation warning in 4.85 s. Faster Whisper transcribed “What does the sign say?” exactly in about 1,885 ms. The answer cited `a1b2c3d4-e5f6-4780-8bcd-ef1234567890`. Piper took about 1,472 ms and returned a 4.078 s WAV at 22,050 Hz with `speech_error=None`.
+- **Local rerun:** 1 passed, 1 existing Starlette/AnyIO deprecation warning in 4.48 s. The transcript and frame citation matched. STT took about 1,695 ms and TTS about 1,514 ms. The 22,050 Hz WAV was 4.043 s with `speech_error=None`.
+
+### Task **36** status: **PARTIAL**
+
+The combined scenario still needs one session with an uploaded frame that produces real YOLO detections and OCR, followed by a spoken question whose answer cites that uploaded frame and returns playable audio. ONNX Runtime 1.32.0 exposes `CPUExecutionProvider` locally. The approved detector export and license decision, plus a fixed positive fixture with a reference box, are still missing.
 
 **Next official task:** **39** — Week 2 gate deliverable (partial).
 
