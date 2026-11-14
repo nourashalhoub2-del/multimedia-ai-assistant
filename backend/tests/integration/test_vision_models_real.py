@@ -28,9 +28,11 @@ pytest.importorskip("numpy")
 from PIL import Image, ImageDraw  # noqa: E402
 
 from app.schemas.evidence import FrameEvidence
+from app.schemas.sessions import ConsentRecord
 from app.services.vision.decoder import PillowDecoder  # noqa: E402
 from app.services.vision.image_validation import ImageLimits, validate_image  # noqa: E402
-from app.services.vision.ocr_metrics import character_error_rate, ocr_lines_to_text
+from app.services.vision.ocr_metrics import character_error_rate, normalize_for_cer, ocr_lines_to_text
+from app.services.vision.pipeline import VisionPipeline
 from app.services.vision.preprocessing import plan_preprocessing  # noqa: E402
 from app.services.vision.providers import OcrConfig, normalize_detections, normalize_ocr  # noqa: E402
 from tests.fixtures.ocr_render import load_ocr_en_fixtures, render_ocr_case
@@ -119,23 +121,51 @@ def test_real_paddleocr_t02_exit_confidence() -> None:
 
 @pytest.mark.skipif(not ocr_env_ready(), reason="PaddleOCR model dirs not set")
 def test_real_paddleocr_fixture_cer_suite() -> None:
-    """Measure CER on the small synthetic fixture set; print results for the audit log."""
+    """Measure the generated-sign baseline from real pipeline evidence."""
     require_real_ocr()
+    started = time.perf_counter()
     engine = build_paddle_engine()
-    results: list[tuple[str, float, str]] = []
+    print(f"ocr-engine init_ms={(time.perf_counter() - started) * 1000:.1f}")
+    now = datetime.now(timezone.utc)
+    pipeline = VisionPipeline(ocr=engine, decoder=PillowDecoder(), clock=lambda: now)
+    consent = ConsentRecord(policy_version="test", camera=True, recorded_at=now)
+    session_id = uuid4()
+    edits = reference_chars = 0
     for case in load_ocr_en_fixtures()["cases"]:
-        png = render_ocr_case(case)
-        lines, _ = _ocr_lines_from_png(engine, png)
+        result = pipeline.process_frame(
+            session_id=session_id,
+            consent=consent,
+            session_active=True,
+            captured_at=now,
+            image_bytes=render_ocr_case(case),
+            declared_mime="image/png",
+        )
+        evidence = result.evidence
+        assert evidence is not None, result.issues
+        assert evidence.provenance is not None and evidence.provenance.ocr.status == "ok", result.issues
+        lines = evidence.ocr_lines
+        reference = case["reference"]
+        recognized = ocr_lines_to_text(lines)
+        cer = character_error_rate(reference=reference, hypothesis=recognized)
+        print(
+            f"ocr-cer {case['id']}: expected={reference!r} recognized={recognized!r} "
+            f"cer={cer:.4f} ocr_ms={result.timings_ms['ocr']:.1f} "
+            f"lines={[line.model_dump() for line in lines]}"
+        )
         if case.get("expect_empty"):
             assert lines == [], case["id"]
-            results.append((case["id"], 0.0, ""))
             continue
-        hyp = ocr_lines_to_text(lines)
-        cer = character_error_rate(reference=case["reference"], hypothesis=hyp)
-        results.append((case["id"], cer, hyp))
-        assert cer <= float(case["max_cer"]), (case["id"], cer, hyp, case["reference"])
-    for row in results:
-        print(f"ocr-cer {row[0]}: cer={row[1]:.4f} recognized={row[2]!r}")
+        assert lines and cer <= float(case["max_cer"]), (case["id"], cer, reference)
+        for line in lines:
+            assert line.text and line.language == "en"
+            assert pipeline.ocr_config.min_confidence <= line.confidence <= 1.0
+            assert line.bbox.coordinate_space == "normalized_image"
+            assert 0.0 <= line.bbox.x_min < line.bbox.x_max <= 1.0
+            assert 0.0 <= line.bbox.y_min < line.bbox.y_max <= 1.0
+        chars = len(normalize_for_cer(reference))
+        edits += round(cer * chars)
+        reference_chars += chars
+    print(f"ocr-cer aggregate: {edits}/{reference_chars} = {edits / reference_chars:.4f}")
 
 
 @pytest.mark.skipif(not ocr_env_ready(), reason="PaddleOCR model dirs not set")
