@@ -81,6 +81,10 @@ class Settings(BaseSettings):
         default="memory",
         alias="SESSION_REGISTRY_BACKEND",
     )
+    session_store_backend: Literal["memory", "postgres"] = Field(
+        default="memory",
+        alias="SESSION_STORE_BACKEND",
+    )
     # Abuse protection for unauthenticated POST /sessions (provisional defaults,
     # pending team approval: docs/session-auth-contract.md D8).
     session_create_rate_limit: int = Field(
@@ -188,12 +192,20 @@ class Settings(BaseSettings):
     voice_questions_enabled: bool = Field(default=False, alias="VOICE_QUESTIONS_ENABLED")
     stt_provider: Literal["none", "faster_whisper"] = Field(default="none", alias="STT_PROVIDER")
     stt_model_dir: str = Field(default="", alias="STT_MODEL_DIR")
+    stt_model_size: Literal["tiny", "base", "small"] = Field(default="tiny", alias="STT_MODEL_SIZE")
     stt_device: Literal["cpu", "cuda"] = Field(default="cpu", alias="STT_DEVICE")
+    stt_compute_type: str = Field(default="int8", alias="STT_COMPUTE_TYPE")
+    stt_wer_log_path: str = Field(default="", alias="STT_WER_LOG_PATH")
     stt_timeout_seconds: float = Field(default=15.0, alias="STT_TIMEOUT_SECONDS", ge=1.0, le=120.0)
     tts_provider: Literal["none", "piper"] = Field(default="none", alias="TTS_PROVIDER")
     piper_executable: str = Field(default="", alias="PIPER_EXECUTABLE")
     piper_voice_en: str = Field(default="", alias="PIPER_VOICE_EN")
     piper_voice_ar: str = Field(default="", alias="PIPER_VOICE_AR")
+    # Team sets true only after MOS/listening checklist for Arabic Piper voice (Task 34).
+    piper_ar_voice_certified: bool = Field(default=False, alias="PIPER_AR_VOICE_CERTIFIED")
+    # Task 54: Arabic *answer* generation; independent of STT/TTS and VLM_PROVIDER.
+    arabic_answer_certified: bool = Field(default=False, alias="ARABIC_ANSWER_CERTIFIED")
+    piper_ar_license_acknowledged: bool = Field(default=False, alias="PIPER_AR_LICENSE_ACK")
     tts_timeout_seconds: float = Field(default=10.0, alias="TTS_TIMEOUT_SECONDS", ge=1.0, le=120.0)
     voice_max_concurrent: int = Field(default=1, alias="VOICE_MAX_CONCURRENT", ge=1, le=8)
     voice_rate_limit_per_minute: int = Field(default=10, alias="VOICE_RATE_LIMIT_PER_MINUTE", ge=1, le=120)
@@ -202,6 +214,12 @@ class Settings(BaseSettings):
     livekit_token_rate_limit_per_minute: int = Field(
         default=20, alias="LIVEKIT_TOKEN_RATE_LIMIT_PER_MINUTE", ge=1, le=600
     )
+    # Task 27: server-side frame sampler (in-process; RTC subscribe optional / blocked without ``livekit`` pkg).
+    livekit_frame_sampler_enabled: bool = Field(default=False, alias="LIVEKIT_FRAME_SAMPLER_ENABLED")
+    livekit_sample_interval_ms: int = Field(
+        default=500, alias="LIVEKIT_SAMPLE_INTERVAL_MS", ge=333, le=1000
+    )
+    livekit_sample_queue_max: int = Field(default=4, alias="LIVEKIT_SAMPLE_QUEUE_MAX", ge=1, le=32)
     # Redact session IDs, query values and credentials from access/app logs.
     access_log_redaction: bool = Field(default=True, alias="ACCESS_LOG_REDACTION")
 
@@ -209,6 +227,9 @@ class Settings(BaseSettings):
     # Off by default. When off, POST /sessions/{id}/frames is NOT MOUNTED at all.
     # Refused outside development/test until the team approves D12.
     frame_ingestion_enabled: bool = Field(default=False, alias="FRAME_INGESTION_ENABLED")
+    # Internal worker route POST /api/v1/frames/process (Task 26); not a public upload path.
+    internal_frame_process_enabled: bool = Field(default=False, alias="INTERNAL_FRAME_PROCESS_ENABLED")
+    internal_api_key: str = Field(default="", alias="INTERNAL_API_KEY")
     frame_max_bytes: int = Field(default=2 * 1024 * 1024, alias="FRAME_MAX_BYTES", ge=1024, le=4 * 1024 * 1024)
     frame_max_dimension: int = Field(default=4096, alias="FRAME_MAX_DIMENSION", ge=64, le=4096)
     # Sampling: minimum spacing between accepted frames of one session.
@@ -216,6 +237,9 @@ class Settings(BaseSettings):
     frame_rate_limit_per_minute: int = Field(default=30, alias="FRAME_RATE_LIMIT_PER_MINUTE", ge=1, le=600)
     # Backpressure: frames processed concurrently across ALL sessions.
     frame_max_concurrent: int = Field(default=2, alias="FRAME_MAX_CONCURRENT", ge=1, le=32)
+    # Task 38: asyncio queue worker for ingest jobs (non-blocking API/sampler handoff).
+    frame_ingest_worker_enabled: bool = Field(default=True, alias="FRAME_INGEST_WORKER_ENABLED")
+    frame_ingest_queue_max: int = Field(default=32, alias="FRAME_INGEST_QUEUE_MAX", ge=1, le=256)
     frame_max_age_seconds: int = Field(default=30, alias="FRAME_MAX_AGE_SECONDS", ge=1, le=300)
     frame_max_stored_per_session: int = Field(default=200, alias="FRAME_MAX_STORED_PER_SESSION", ge=1, le=5000)
     # Max cosine distance vs recent session embeddings to treat a frame as near-duplicate (Task 41).
@@ -225,6 +249,15 @@ class Settings(BaseSettings):
         ge=0.0,
         le=0.5,
     )
+    # How many prior session embeddings to compare during ingest (Task 41; uses VisualMemory.search_similar).
+    frame_embedding_dedup_lookback: int = Field(
+        default=8,
+        alias="FRAME_EMBEDDING_DEDUP_LOOKBACK",
+        ge=1,
+        le=100,
+    )
+    # Task 65: when true, VLM errors become 503 instead of grounded high-uncertainty 200.
+    questions_vlm_fail_closed: bool = Field(default=False, alias="QUESTIONS_VLM_FAIL_CLOSED")
     # Derived-evidence (labels/OCR text, never pixels) retention in visual memory.
     visual_memory_retention_seconds: int = Field(
         default=3600, alias="VISUAL_MEMORY_RETENTION_SECONDS", ge=60, le=86_400
@@ -243,6 +276,12 @@ class Settings(BaseSettings):
     vision_ocr_language: Literal["en", "ar"] = Field(default="en", alias="VISION_OCR_LANGUAGE")
     vision_ocr_det_model_dir: str = Field(default="", alias="VISION_OCR_DET_MODEL_DIR")
     vision_ocr_rec_model_dir: str = Field(default="", alias="VISION_OCR_REC_MODEL_DIR")
+    # PaddleOCR 3.x text-line orientation (optional but recommended when use_textline_orientation is on).
+    vision_ocr_textline_orientation_model_dir: str = Field(
+        default="", alias="VISION_OCR_TEXTLINE_ORIENTATION_MODEL_DIR"
+    )
+    # PaddleOCR 3.x only: MKL-DNN (oneDNN) on CPU. Default false avoids PaddlePaddle 3.3.x PIR crashes.
+    vision_ocr_enable_mkldnn: bool = Field(default=False, alias="VISION_OCR_ENABLE_MKLDNN")
     vision_ocr_min_confidence: float = Field(default=0.5, alias="VISION_OCR_MIN_CONFIDENCE", ge=0.0, le=1.0)
     vision_step_timeout_seconds: float = Field(default=10.0, alias="VISION_STEP_TIMEOUT_SECONDS", ge=0.5, le=120.0)
     vision_max_side: int = Field(default=1280, alias="VISION_MAX_SIDE", ge=64, le=4096)

@@ -14,12 +14,14 @@ import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from uuid import UUID
 
 from app.services.sessions.registry import SessionRegistry
 
 # Called with the room names of sessions that expired in a run. Kept as a plain
 # callback so this module never imports LiveKit, storage or vision code.
 ExpiredRoomsHandler = Callable[[tuple[str, ...]], None]
+AfterRunHandler = Callable[[tuple[UUID, ...]], object]
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +45,7 @@ class SessionCleanupWorker:
         batch_limit: int,
         max_batches_per_run: int = 10,
         on_expired_rooms: ExpiredRoomsHandler | None = None,
-        after_run: Callable[[], object] | None = None,
+        after_run: AfterRunHandler | None = None,
     ) -> None:
         if retention_seconds < 0:
             raise ValueError("retention_seconds must be >= 0")
@@ -70,6 +72,7 @@ class SessionCleanupWorker:
         """Purge in bounded batches until nothing is due or the batch cap is hit."""
         purged = credentials = expired = batches = 0
         remaining = 0
+        purged_session_ids: list[UUID] = []
         while batches < self._max_batches:
             result = self._registry.purge_expired(
                 retention_seconds=self._retention, batch_limit=self._batch_limit
@@ -78,6 +81,7 @@ class SessionCleanupWorker:
             purged += result.purged_sessions
             credentials += result.purged_credentials
             expired += result.newly_expired
+            purged_session_ids.extend(result.purged_session_ids)
             self._close_expired_rooms(result.expired_rooms)
             remaining = result.remaining_due
             if remaining == 0:
@@ -85,7 +89,7 @@ class SessionCleanupWorker:
         self.runs += 1
         if self._after_run is not None:
             try:
-                self._after_run()
+                self._after_run(tuple(purged_session_ids))
             except Exception:  # noqa: BLE001 - no content logged
                 self.after_run_failures += 1
                 logger.error("session cleanup: after-run hook failed")

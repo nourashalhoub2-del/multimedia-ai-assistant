@@ -225,6 +225,7 @@ def test_paddle_v3_adapter_passes_local_models_and_bgr(
     assert captured["kwargs"]["text_detection_model_dir"] == str(det)
     assert captured["kwargs"]["text_recognition_model_name"] == recognition_model
     assert captured["kwargs"]["text_recognition_model_dir"] == str(rec)
+    assert captured["kwargs"]["enable_mkldnn"] is False
     image = red_image()
     raw = engine.read(image, frozenset({language}))
     assert captured["array"][0, 0].tolist() == [0, 0, 255]  # BGR: red pixel -> (B, G, R)
@@ -254,3 +255,28 @@ def test_paddle_v2_adapter_keeps_legacy_model_arguments(monkeypatch, tmp_path) -
 
     engine = PaddleOcrEngine(language="ar", det_model_dir=str(det), rec_model_dir=str(rec))
     assert engine.languages == frozenset({"ar"})
+
+
+def test_paddle_v3_adapter_passes_enable_mkldnn_setting(monkeypatch, tmp_path) -> None:
+    det, rec = tmp_path / "det", tmp_path / "rec"
+    det.mkdir()
+    rec.mkdir()
+    mod = types.ModuleType("paddleocr")
+    mod.__version__ = "3.4.0"
+    captured = {}
+    (det / "inference.yml").write_text("Global:\n  model_name: PP-OCRv5_mobile_det\n", encoding="utf-8")
+    (rec / "inference.yml").write_text("Global:\n  model_name: en_PP-OCRv5_mobile_rec\n", encoding="utf-8")
+
+    class PaddleOCR:
+        def __init__(self, **kwargs):
+            captured["kwargs"] = kwargs
+
+        def predict(self, array):
+            return []
+
+    mod.PaddleOCR = PaddleOCR
+    monkeypatch.setitem(sys.modules, "paddleocr", mod)
+    from app.services.vision.adapters import PaddleOcrEngine
+
+    PaddleOcrEngine(language="en", det_model_dir=str(det), rec_model_dir=str(rec), enable_mkldnn=True)
+    assert captured["kwargs"]["enable_mkldnn"] is True

@@ -16,12 +16,15 @@ Map<String, Object?> report({
   String stt = 'not_configured',
   bool voice = false,
   bool streaming = false,
+  Map<String, String>? answerCertification,
 }) => {
   'frame_ingestion_enabled': false,
   'voice_questions_enabled': voice,
   'media_streaming_enabled': streaming,
   'answer_provider': 'grounded',
   'answer_languages': ['ar', 'en'],
+  'answer_language_certification': answerCertification ??
+      {'en': 'certified', 'ar': 'draft_provider_only_not_benchmarked'},
   'decoder': {'provider': 'pillow', 'state': 'ready'},
   'object_detection': {'provider': 'yolo_onnx', 'state': detector},
   'ocr': {'provider': 'paddleocr', 'state': ocr},
@@ -98,6 +101,28 @@ void main() {
         () => BackendCapabilities.fromJson({'object_detection': 'ready'}),
         throwsFormatException,
       );
+    });
+
+    test('parses answer certification and does not treat languages as certified', () {
+      final caps = BackendCapabilities.fromJson(
+        report(
+          answerCertification: {
+            'en': 'certified',
+            'ar': 'not_certified_pending_tasks_21_33_34_47',
+          },
+        ),
+      );
+      expect(caps.isAnswerGenerationCertified('en'), isTrue);
+      expect(caps.isAnswerGenerationCertified('ar'), isFalse);
+      expect(caps.answerLanguages, contains('ar'));
+    });
+
+    test('missing certification map fails closed', () {
+      final json = report();
+      json.remove('answer_language_certification');
+      final caps = BackendCapabilities.fromJson(json);
+      expect(caps.hasAnswerCertificationReport, isFalse);
+      expect(caps.isAnswerGenerationCertified('en'), isFalse);
     });
   });
 
@@ -190,6 +215,17 @@ void main() {
       await tapTab(tester, 'nav-settings');
       await scrollAndTap(tester, find.byKey(const Key('check-connection')));
       expect(find.text('No backend address is configured in this build.'), findsOneWidget);
+    });
+
+    testWidgets('shows answer certification after a successful check', (tester) async {
+      await pumpSettings(
+        tester,
+        client(FakeGet((_) async => (200, report()))),
+      );
+      await scrollAndTap(tester, find.byKey(const Key('check-connection')));
+      expect(find.text('Answer languages'), findsOneWidget);
+      expect(find.text('Certified for grounded answers'), findsOneWidget);
+      expect(find.text('Draft path only — not benchmarked'), findsOneWidget);
     });
   });
 }

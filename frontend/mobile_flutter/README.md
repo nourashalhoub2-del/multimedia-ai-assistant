@@ -23,8 +23,19 @@ photo capture, video recording, image streaming to Dart, file storage, network
 upload, LiveKit, or microphone use. Preview starts only after the user checks the
 camera consent and the backend creates a protected session.
 
-**Not implemented yet (shown as honest placeholders):** speech recognition,
-text-to-speech, LiveKit, and history. Settings has a user-started **backend
+**LiveKit publisher (Task 29):** when live-stream consent is checked, the app
+requests `POST /api/v1/livekit/token` with the owner bearer (`role=publisher`),
+connects via `livekit_client`, publishes camera and/or microphone per consent,
+shows a **Live** indicator, and stops tracks on Stop, tab change, or app pause.
+Requires `MEDIA_STREAMING_ENABLED` on the backend and a native `flutter run`
+build (not widget-only tests).
+
+**Task 31 (HTTP Q&A / frames / history):** with an active owner session from the
+Camera tab, History calls `GET /frames`, `GET /history`, and `POST /questions`
+with the in-memory bearer (`lib/api/session_data_client.dart`). Build with
+`--dart-define=VIEWSENSE_API_BASE_URL=https://<host>/api/v1/`.
+
+**Not implemented yet:** speech recognition and text-to-speech. Settings has a user-started **backend
 features** check (`GET /api/v1/capabilities`; no credentials, nothing runs automatically). Dashboard pairing
 is blocked on decision D2. Live streaming stays disabled until server-side
 revocation and the related retention decisions are complete.
@@ -38,16 +49,29 @@ revocation and the related retention decisions are complete.
 
 ```sh
 flutter pub get      # also regenerates lib/l10n/app_localizations*.dart
+flutter gen-l10n
 flutter analyze
 flutter test
 flutter build apk --debug
 flutter run
 ```
 
+### Physical Android device (LAN)
+
+```sh
+flutter build apk --debug \
+  --dart-define=VIEWSENSE_API_BASE_URL=http://<LAPTOP_LAN_IP>:8000/api/v1/
+adb install -r build/app/outputs/flutter-apk/app-debug.apk
+```
+
+See `docs/architecture/remote-android-device-readiness.md`. **Task 62** adds bounded HTTP retry, pending question queue, and LiveKit reconnect helpers — UI does not claim delivery until HTTP succeeds.
+
 Configure the development backend without checking an address into source:
 
 ```sh
 flutter run --dart-define=VIEWSENSE_API_BASE_URL=http://192.168.x.x:8000/api/v1/
+
+Voice questions (Task 35) use the History tab after starting a session **with microphone consent** on the Camera tab. The backend must enable `VOICE_QUESTIONS_ENABLED=true` (dev/test). Real STT/TTS requires approved on-server models — not verified in CI.
 ```
 
 The current consent text and `2026-11-draft` policy version are development-only

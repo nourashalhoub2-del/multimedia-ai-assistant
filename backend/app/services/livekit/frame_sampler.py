@@ -1,0 +1,249 @@
+"""LiveKit stream consumer / frame sampler (Task 27).
+
+Architecture:
+  * **In-process path (implemented):** ``LiveKitFrameSampler`` receives frames from a
+    ``VideoTrackSource`` port (fake in CI), validates session/room/identity via
+    ``SessionRegistry.media_snapshot``, then calls ``FrameIngestionService.ingest()``.
+    This matches Task 26 authorization and consent without exposing ``INTERNAL_API_KEY``
+    to mobile clients (worker runs server-side only).
+  * **RTC subscription path (BLOCKED):** Subscribing to remote video tracks requires the
+    ``livekit`` Python RTC package (not in ``requirements.txt``; only ``livekit-api`` is
+    installed for JWT issuance). See ``rtc_subscriber.py``.
+
+Sampling defaults to ~2 FPS (500 ms); safe range 333–1000 ms (3–1 FPS).
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from uuid import UUID
+
+from app.core.datetime_utils import utc_now
+from app.core.exceptions import ForbiddenError, UnauthorizedError
+from app.services.livekit.session_binding import (
+    resolve_session_room,
+    verify_publisher_identity,
+)
+from app.services.sessions.registry import SessionRegistry
+from app.services.vision.image_validation import ImageValidationError
+from app.services.vision.ingest_worker import FrameIngestJob, FrameIngestWorker
+from app.services.vision.ingestion import FrameIngestionService
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class VideoFramePacket:
+    """One sampled video frame from a publisher track (pixels only in memory)."""
+
+    image_bytes: bytes
+    content_type: str
+    captured_at: datetime
+
+
+@dataclass(frozen=True)
+class StreamSubscription:
+    """Binding established before any frame is accepted (not authorization by itself)."""
+
+    room_name: str
+    participant_identity: str
+    session_id: UUID
+
+
+class VideoTrackSource:
+    """Port: pushes frames into the sampler (LiveKit RTC adapter implements this elsewhere)."""
+
+    def start(self, sink: Callable[[VideoFramePacket], None]) -> None: ...
+
+    def stop(self) -> None: ...
+
+
+@dataclass
+class SamplerLimits:
+    sample_interval_ms: int = 500
+    queue_max: int = 4
+
+    def __post_init__(self) -> None:
+        if not (333 <= self.sample_interval_ms <= 1000):
+            raise ValueError("sample_interval_ms must be between 333 and 1000 (1–3 FPS).")
+        if self.queue_max < 1 or self.queue_max > 32:
+            raise ValueError("queue_max must be between 1 and 32")
+
+
+@dataclass
+class SamplerMetrics:
+    sampled: int = 0
+    dropped_queue_full: int = 0
+    dropped_rate_limit: int = 0
+    dropped_invalid: int = 0
+    processed_ok: int = 0
+    processed_failed: int = 0
+
+
+@dataclass
+class _SessionSamplerState:
+    subscription: StreamSubscription | None = None
+    last_sample_monotonic: float = 0.0
+    pending: int = 0
+
+
+class LiveKitFrameSampler:
+    """Bounded, consent-aware sampler → ``FrameIngestionService``."""
+
+    def __init__(
+        self,
+        *,
+        registry: SessionRegistry,
+        ingestion: FrameIngestionService,
+        limits: SamplerLimits,
+        ingest_worker: FrameIngestWorker | None = None,
+        clock: Callable[[], datetime] = utc_now,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._registry = registry
+        self._ingestion = ingestion
+        self._worker = ingest_worker
+        self._limits = limits
+        self._clock = clock
+        self._monotonic = monotonic
+        self._lock = threading.Lock()
+        self._sessions: dict[UUID, _SessionSamplerState] = {}
+        self.metrics = SamplerMetrics()
+
+    def bind_subscription(self, room_name: str, participant_identity: str) -> StreamSubscription:
+        """Validate room/identity and attach sampler to the session (call before frames)."""
+        parsed = resolve_session_room(self._registry, room_name)
+        verify_publisher_identity(parsed.session_id, participant_identity)
+        sub = StreamSubscription(
+            room_name=room_name,
+            participant_identity=participant_identity,
+            session_id=parsed.session_id,
+        )
+        with self._lock:
+            self._sessions[parsed.session_id] = _SessionSamplerState(subscription=sub)
+        return sub
+
+    def unbind(self, session_id: UUID) -> None:
+        with self._lock:
+            self._sessions.pop(session_id, None)
+
+    def _still_consented(self, session_id: UUID) -> bool:
+        try:
+            snap = self._registry.media_snapshot(session_id)
+        except Exception:  # noqa: BLE001
+            return False
+        return snap.consent.camera and snap.consent.live_stream
+
+    def on_video_frame(self, subscription: StreamSubscription, packet: VideoFramePacket) -> None:
+        if not packet.image_bytes or len(packet.image_bytes) < 16:
+            self.metrics.dropped_invalid += 1
+            return
+        session_id = subscription.session_id
+        if subscription.session_id != session_id:
+            self.metrics.dropped_invalid += 1
+            raise ForbiddenError("Frame subscription session mismatch.", error="forbidden")
+        try:
+            resolve_session_room(self._registry, subscription.room_name)
+            verify_publisher_identity(session_id, subscription.participant_identity)
+        except (ForbiddenError, UnauthorizedError):
+            self.metrics.dropped_invalid += 1
+            return
+        if not self._still_consented(session_id):
+            self.metrics.dropped_invalid += 1
+            return
+
+        now = self._monotonic()
+        with self._lock:
+            state = self._sessions.get(session_id)
+            if state is None or state.subscription != subscription:
+                self.metrics.dropped_invalid += 1
+                return
+            if now - state.last_sample_monotonic < self._limits.sample_interval_ms / 1000.0:
+                self.metrics.dropped_rate_limit += 1
+                return
+            if state.pending >= self._limits.queue_max:
+                self.metrics.dropped_queue_full += 1
+                return
+            state.last_sample_monotonic = now
+            state.pending += 1
+        self.metrics.sampled += 1
+        if self._worker is not None:
+            job = FrameIngestJob(
+                session_id=session_id,
+                image_bytes=packet.image_bytes,
+                content_type=packet.content_type,
+                captured_at=packet.captured_at,
+            )
+            if not self._worker.submit(job):
+                self.metrics.processed_failed += 1
+                with self._lock:
+                    st = self._sessions.get(session_id)
+                    if st is not None:
+                        st.pending = max(0, st.pending - 1)
+            return
+        threading.Thread(
+            target=self._ingest_frame,
+            args=(session_id, packet),
+            name=f"lk-sampler-{session_id}",
+            daemon=True,
+        ).start()
+
+    def _ingest_frame(self, session_id: UUID, packet: VideoFramePacket) -> None:
+        try:
+            outcome = self._ingestion.ingest(
+                session_id=session_id,
+                image_bytes=packet.image_bytes,
+                content_type=packet.content_type,
+                captured_at=packet.captured_at,
+            )
+            if outcome.stored:
+                self.metrics.processed_ok += 1
+            else:
+                self.metrics.processed_failed += 1
+        except ImageValidationError:
+            self.metrics.processed_failed += 1
+        except Exception:  # noqa: BLE001 - isolate sampling failures per frame
+            self.metrics.processed_failed += 1
+            logger.warning("livekit sampler: ingest failed for session (no content logged)")
+        finally:
+            with self._lock:
+                st = self._sessions.get(session_id)
+                if st is not None:
+                    st.pending = max(0, st.pending - 1)
+
+    def _on_worker_complete(self, job: FrameIngestJob, stored: bool) -> None:
+        if stored:
+            self.metrics.processed_ok += 1
+        else:
+            self.metrics.processed_failed += 1
+
+
+class InMemoryVideoTrackSource(VideoTrackSource):
+    """Test double: replay frames on a background thread."""
+
+    def __init__(self, frames: list[VideoFramePacket], *, interval_s: float = 0.2) -> None:
+        self._frames = frames
+        self._interval = interval_s
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self, sink: Callable[[VideoFramePacket], None]) -> None:
+        def run() -> None:
+            for frame in self._frames:
+                if self._stop.is_set():
+                    break
+                sink(frame)
+                self._stop.wait(self._interval)
+
+        self._thread = threading.Thread(target=run, name="fake-video-track", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)

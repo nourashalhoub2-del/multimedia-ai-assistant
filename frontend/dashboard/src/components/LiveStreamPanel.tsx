@@ -1,0 +1,223 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { buildOperatorMessage } from "../livekit/operatorMessages";
+import {
+  Room,
+  RoomEvent,
+  Track,
+  type RemoteTrack,
+  type RemoteTrackPublication,
+  type RemoteParticipant,
+} from "livekit-client";
+import { SessionEventDedupe } from "../livekit/sessionEventDedupe";
+import { parseSessionEvent, type SessionDataNotification } from "../livekit/sessionEvents";
+import { fetchLiveKitViewerToken, type LiveKitTokenBundle } from "../livekit/viewerToken";
+
+export type LiveStreamPhase = "idle" | "fetching_token" | "connecting" | "connected" | "error" | "disconnected";
+
+export interface LiveStreamPanelProps {
+  apiBase: string;
+  sessionId: string;
+  viewerBearer: string;
+  enabled: boolean;
+  /** Injected for unit tests — avoids a real WebRTC room. */
+  roomFactory?: () => Room;
+  tokenFetcher?: typeof fetchLiveKitViewerToken;
+  /** Task 37 — notifications only; caller must refresh via HTTP API. */
+  onSessionEvent?: (event: SessionDataNotification) => void;
+  onPhaseChange?: (phase: LiveStreamPhase) => void;
+  liveKitRole?: "viewer" | "operator";
+  onOperatorSendReady?: (send: (text: string) => Promise<{ ok: boolean; error?: string }>) => void;
+}
+
+function attachVideo(track: RemoteTrack, element: HTMLVideoElement | null) {
+  if (!element || track.kind !== Track.Kind.Video) return;
+  track.attach(element);
+}
+
+export function LiveStreamPanel({
+  apiBase,
+  sessionId,
+  viewerBearer,
+  enabled,
+  roomFactory,
+  tokenFetcher = fetchLiveKitViewerToken,
+  onSessionEvent,
+  onPhaseChange,
+  liveKitRole = "viewer",
+  onOperatorSendReady,
+}: LiveStreamPanelProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const roomRef = useRef<Room | null>(null);
+  const [phase, setPhase] = useState<LiveStreamPhase>("idle");
+  const [detail, setDetail] = useState<string | null>(null);
+  const [publisherIdentity, setPublisherIdentity] = useState<string | null>(null);
+  const dedupeRef = useRef(new SessionEventDedupe());
+
+  useEffect(() => {
+    onPhaseChange?.(phase);
+  }, [phase, onPhaseChange]);
+
+  useEffect(() => {
+    if (!enabled) {
+      void (async () => {
+        const room = roomRef.current;
+        roomRef.current = null;
+        if (room) {
+          await room.disconnect();
+        }
+        setPhase("idle");
+        setPublisherIdentity(null);
+      })();
+      return;
+    }
+
+    const abort = new AbortController();
+    let cancelled = false;
+
+    async function run() {
+      setPhase("fetching_token");
+      setDetail(null);
+      let bundle: LiveKitTokenBundle;
+      try {
+        bundle = await tokenFetcher({
+          apiBase,
+          sessionId,
+          viewerBearer,
+          role: liveKitRole,
+          signal: abort.signal,
+        });
+      } catch {
+        if (!cancelled) {
+          setPhase("error");
+          setDetail("Could not obtain a LiveKit viewer token.");
+        }
+        return;
+      }
+      if (cancelled) return;
+
+      const room = roomFactory?.() ?? new Room({ adaptiveStream: true, dynacast: true });
+      roomRef.current = room;
+
+      const onTrack = (
+        track: RemoteTrack,
+        _publication: RemoteTrackPublication,
+        participant: RemoteParticipant,
+      ) => {
+        if (participant.isLocal) return;
+        setPublisherIdentity(participant.identity);
+        if (track.kind === Track.Kind.Video) {
+          attachVideo(track, videoRef.current);
+        } else if (track.kind === Track.Kind.Audio && audioRef.current) {
+          track.attach(audioRef.current);
+        }
+        if (!cancelled) setPhase("connected");
+      };
+
+      const onData = (payload: Uint8Array) => {
+        const parsed = parseSessionEvent(payload, sessionId);
+        if (!parsed || !dedupeRef.current.accept(parsed.dedupeKey)) return;
+        onSessionEvent?.(parsed);
+      };
+
+      room.on(RoomEvent.TrackSubscribed, onTrack);
+      room.on(RoomEvent.DataReceived, onData);
+      room.on(RoomEvent.Disconnected, () => {
+        if (!cancelled) {
+          setPhase("disconnected");
+          setDetail("Live stream ended or the room closed.");
+        }
+      });
+
+      setPhase("connecting");
+      try {
+        await room.connect(bundle.livekitUrl, bundle.token);
+        for (const participant of room.remoteParticipants.values()) {
+          for (const pub of participant.trackPublications.values()) {
+            if (pub.track) onTrack(pub.track, pub, participant);
+          }
+        }
+        if (!cancelled && room.remoteParticipants.size === 0) {
+          setPhase("connecting");
+          setDetail("Connected to the room. Waiting for the mobile publisher…");
+        }
+      } catch {
+        if (!cancelled) {
+          setPhase("error");
+          setDetail("Could not join the LiveKit room on this network.");
+        }
+        await room.disconnect();
+        roomRef.current = null;
+      }
+    }
+
+    void run();
+
+    return () => {
+      cancelled = true;
+      abort.abort();
+      dedupeRef.current.reset();
+      const room = roomRef.current;
+      roomRef.current = null;
+      if (room) void room.disconnect();
+    };
+  }, [enabled, apiBase, sessionId, viewerBearer, roomFactory, tokenFetcher, onSessionEvent, liveKitRole]);
+
+  const publishOperatorText = useCallback(
+    async (text: string): Promise<{ ok: boolean; error?: string }> => {
+      const room = roomRef.current;
+      if (!room || phase !== "connected") {
+        return { ok: false, error: "LiveKit room is not connected." };
+      }
+      const payload = buildOperatorMessage(sessionId, text);
+      if (!payload) return { ok: false, error: "Message is empty or too long." };
+      try {
+        await room.localParticipant.publishData(new Uint8Array(payload), { reliable: true });
+        return { ok: true };
+      } catch {
+        return { ok: false, error: "publishData failed." };
+      }
+    },
+    [phase, sessionId],
+  );
+
+  useEffect(() => {
+    onOperatorSendReady?.(publishOperatorText);
+  }, [onOperatorSendReady, publishOperatorText]);
+
+  if (!enabled) return null;
+
+  const statusText: Record<LiveStreamPhase, string> = {
+    idle: "Live stream inactive.",
+    fetching_token: "Requesting viewer stream access…",
+    connecting: detail ?? "Connecting to the LiveKit room…",
+    connected: publisherIdentity
+      ? `Receiving stream from ${publisherIdentity}.`
+      : "Receiving live stream.",
+    error: detail ?? "Live stream error.",
+    disconnected: detail ?? "Disconnected from live stream.",
+  };
+
+  return (
+    <section className="live-panel" aria-labelledby="live-stream-title" aria-busy={phase === "connecting" || phase === "fetching_token"}>
+      <h2 id="live-stream-title">Live monitor</h2>
+      <p role="status" aria-live="polite" className="muted">
+        {statusText[phase]}
+      </p>
+      <div className="live-video-shell">
+        <video ref={videoRef} className="live-video" playsInline autoPlay muted aria-label="Remote camera preview" />
+        <audio ref={audioRef} autoPlay className="visually-hidden" aria-label="Remote microphone audio" />
+        {phase !== "connected" && (
+          <p className="live-video-placeholder">
+            {phase === "connecting" || phase === "fetching_token"
+              ? "Connecting…"
+              : "No live video yet. Start streaming from the mobile app with live stream consent."}
+          </p>
+        )}
+      </div>
+      <p className="hint">
+        This panel subscribes only. The dashboard cannot publish camera or microphone tracks (viewer token).
+      </p>
+    </section>
+  );
+}

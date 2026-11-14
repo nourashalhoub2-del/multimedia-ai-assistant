@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../localization/locale_controller.dart';
+import '../session/answer_language_guard.dart';
 import '../session/capabilities.dart';
 import '../theme/app_colors.dart';
 import '../widgets/screen_layout.dart';
@@ -328,8 +329,77 @@ class _ConnectionPanelState extends State<_ConnectionPanel> {
           ),
           const SizedBox(height: 8),
           Text(l10n.capabilityNote, style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 16),
+          Text(
+            l10n.capabilityAnswerLanguagesTitle,
+            style: theme.textTheme.titleSmall,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l10n.capabilityAnswerLanguagesBody,
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l10n.capabilityUiLanguageNote,
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          ..._answerLanguageRows(l10n, result),
+          if (result.textToSpeechArabic != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              l10n.capabilityPiperArabicTitle,
+              style: theme.textTheme.titleSmall,
+            ),
+            Text(
+              l10n.capabilityPiperArabicBody,
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 4),
+            _InfoRow(
+              label: l10n.capabilityPiperArabicTitle,
+              value: result.textToSpeechArabic!.demoStatus ?? l10n.capabilityAnswerCertificationUnknown,
+            ),
+          ],
         ],
       ],
     );
+  }
+
+  List<Widget> _answerLanguageRows(
+    AppLocalizations l10n,
+    BackendCapabilities result,
+  ) {
+    final codes = <String>{
+      ...result.answerLanguages,
+      ...result.answerLanguageCertification.keys,
+    }.toList()
+      ..sort();
+    if (codes.isEmpty) {
+      return [
+        Text(
+          l10n.capabilityAnswerCertificationUnknown,
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+      ];
+    }
+    return codes.map((code) {
+      final status = certificationDisplayLabel(
+        result.certificationStatus(code),
+        () => l10n.capabilityAnswerCertified,
+        () => l10n.capabilityAnswerNotCertified,
+        () => l10n.capabilityAnswerDraftNotBenchmarked,
+        () => l10n.capabilityAnswerCertificationUnknown,
+      );
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: _InfoRow(
+          label: code,
+          value: status,
+          valueIsLtr: true,
+        ),
+      );
+    }).toList();
   }
 }

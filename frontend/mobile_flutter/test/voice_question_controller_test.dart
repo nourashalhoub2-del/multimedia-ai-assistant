@@ -1,0 +1,131 @@
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:viewsense_flutter/api/voice_question_client.dart';
+import 'package:viewsense_flutter/session/owner_session.dart';
+import 'package:viewsense_flutter/speech/answer_playback_port.dart';
+import 'package:viewsense_flutter/speech/pcm_wav.dart';
+import 'package:viewsense_flutter/speech/speech_audio_limits.dart';
+import 'package:viewsense_flutter/speech/voice_question_controller.dart';
+import 'package:viewsense_flutter/speech/voice_recorder_port.dart';
+
+void main() {
+  final sessionWithMic = OwnerSession(
+    sessionId: '22222222-2222-4222-8222-222222222222',
+    accessToken: 'token',
+    expiresAt: DateTime.utc(2030, 1, 1),
+    consent: const SessionConsent(camera: true, microphone: true, liveStream: false),
+  );
+  final sessionNoMic = OwnerSession(
+    sessionId: '33333333-3333-4333-8333-333333333333',
+    accessToken: 'token',
+    expiresAt: DateTime.utc(2030, 1, 1),
+    consent: const SessionConsent(camera: true, microphone: false, liveStream: false),
+  );
+
+  test('blocks recording without microphone consent', () async {
+    final recorder = _FakeRecorder();
+    final controller = VoiceQuestionController.test(
+      recorder: recorder,
+      client: _FakeClient(),
+      playback: _FakePlayback(),
+    );
+    await controller.startRecording(sessionNoMic);
+    expect(controller.state.phase, VoiceQuestionPhase.consentRequired);
+    expect(recorder.isRecording, isFalse);
+  });
+
+  test('uploads wav after stop', () async {
+    final recorder = _FakeRecorder();
+    final client = _FakeClient();
+    final controller = VoiceQuestionController.test(
+      recorder: recorder,
+      client: client,
+      playback: _FakePlayback(),
+    );
+    await controller.startRecording(sessionWithMic);
+    await controller.stopAndSubmit(sessionWithMic, 'en', speak: false);
+    expect(controller.state.phase, VoiceQuestionPhase.success);
+    expect(client.lastWav, isNotNull);
+    expect(validateWavBytes(Uint8List.fromList(client.lastWav!)), isNull);
+  });
+
+  test('cancel releases recorder', () async {
+    final recorder = _FakeRecorder();
+    final controller = VoiceQuestionController.test(
+      recorder: recorder,
+      client: _FakeClient(),
+      playback: _FakePlayback(),
+    );
+    await controller.startRecording(sessionWithMic);
+    await controller.cancelRecording();
+    expect(recorder.cancelled, isTrue);
+    expect(controller.state.phase, VoiceQuestionPhase.idle);
+  });
+}
+
+class _FakeRecorder implements VoiceRecorderPort {
+  bool cancelled = false;
+  bool _recording = false;
+
+  @override
+  bool get isRecording => _recording;
+
+  @override
+  Future<void> cancel() async {
+    cancelled = true;
+    _recording = false;
+  }
+
+  @override
+  Future<bool> hasMicPermission() async => true;
+
+  @override
+  Future<void> requestMicPermission() async {}
+
+  @override
+  Future<void> start() async {
+    _recording = true;
+  }
+
+  @override
+  Future<Uint8List> stopToPcm() async {
+    _recording = false;
+    return Uint8List(SpeechAudioLimits.sampleRate ~/ 2);
+  }
+}
+
+class _FakeClient extends VoiceQuestionClient {
+  _FakeClient() : super(apiBaseUrl: 'http://127.0.0.1:8000/api/v1/');
+  List<int>? lastWav;
+
+  @override
+  Future<VoiceAnswer> askWithWav(
+    OwnerSession session, {
+    required List<int> wavBytes,
+    required String sttLanguageCode,
+    String answerLanguageCode = 'en',
+    bool speak = true,
+  }) async {
+    lastWav = wavBytes;
+    return const VoiceAnswer(
+      transcript: 'hello',
+      answerText: 'ok',
+      language: 'en',
+    );
+  }
+}
+
+class _FakePlayback implements AnswerPlaybackPort {
+  @override
+  bool get isPlaying => false;
+
+  @override
+  Future<void> playWav(Uint8List wav) async {}
+
+  @override
+  Future<void> speakText(String text, {required String languageCode}) async {}
+
+  @override
+  Future<void> stop() async {}
+}

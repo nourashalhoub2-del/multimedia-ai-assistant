@@ -83,7 +83,28 @@ def test_livekit_token_viewer_cannot_publish(
     claims = TokenVerifier(TEST_API_KEY, TEST_API_SECRET).verify(response.json()["token"])
     assert claims.video is not None
     assert claims.video.can_publish is False
+    assert claims.video.can_publish_data is False
     assert claims.video.can_subscribe is True
+
+
+def test_livekit_token_operator_publish_data_not_av(
+    secure_client: TestClient, livekit_env: None
+) -> None:
+    session_id, owner = _session(secure_client)
+    viewer = secure_client.post(
+        f"/api/v1/sessions/{session_id}/viewer-grants", headers=_auth(owner)
+    ).json()["credential"]["access_token"]
+    response = secure_client.post(
+        "/api/v1/livekit/token",
+        json={"session_id": session_id, "role": "operator"},
+        headers=_auth(viewer),
+    )
+    assert response.status_code == 200
+    claims = TokenVerifier(TEST_API_KEY, TEST_API_SECRET).verify(response.json()["token"])
+    assert claims.video is not None
+    assert claims.video.can_publish is False
+    assert claims.video.can_publish_data is True
+    assert claims.video.can_publish_sources == []
 
 
 def test_livekit_token_custom_room_name_rejected(

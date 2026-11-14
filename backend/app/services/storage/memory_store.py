@@ -110,7 +110,7 @@ class MemoryStore:
         with self._lock:
             frames = self._frames.setdefault(session_id, [])
             if any(f.frame_id == evidence.frame_id for f in frames):
-                raise ValueError("frame_id already exists in session")
+                return  # idempotent retry (aligned with visual_observations ON CONFLICT)
             frames.append(evidence)
             frames.sort(key=_frame_sort_key, reverse=True)
             # Bounded per session: the OLDEST evidence is evicted first.
@@ -164,7 +164,7 @@ class MemoryStore:
         session_id = record.session_id
         items = self._history.setdefault(session_id, [])
         if any(h.answer_id == record.answer_id for h in items):
-            raise ValueError("answer_id already exists in session")
+            return
         items.append(record)
         items.sort(key=_history_sort_key, reverse=True)
 

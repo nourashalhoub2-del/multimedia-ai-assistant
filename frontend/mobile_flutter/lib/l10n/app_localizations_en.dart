@@ -136,6 +136,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'The camera is visible only on this screen. Leaving the screen stops it.';
 
   @override
+  String get cameraLiveStreamActive => 'Live';
+
+  @override
+  String get cameraLiveStreamActiveTitle => 'Live stream active';
+
+  @override
+  String get cameraLiveStreamActiveBody =>
+      'Video is published to the protected session room only while this screen stays open and consent remains granted.';
+
+  @override
   String get cameraCouldNotStart => 'Camera could not start';
 
   @override
@@ -196,6 +206,122 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get historyPlaceholderBody =>
       'No sessions, questions, or answers are available on this screen.';
+
+  @override
+  String get historyNoActiveSessionBody =>
+      'Start a protected session from the Camera tab first. History loads from the backend using your owner credential.';
+
+  @override
+  String historyActiveSessionLabel(String sessionId) =>
+      'Active session $sessionId';
+
+  @override
+  String get historyRefresh => 'Refresh from backend';
+
+  @override
+  String get historyAskTitle => 'Ask a text question';
+
+  @override
+  String get historyAskFieldLabel => 'Question';
+
+  @override
+  String get historyAskSubmit => 'Send question';
+
+  @override
+  String get historyLatestAnswer => 'Latest answer';
+
+  @override
+  String historyUncertaintyLabel(String level) => 'Uncertainty: $level';
+
+  @override
+  String historyFramesSection(int count) => 'Frame evidence ($count)';
+
+  @override
+  String get historyFramesEmpty => 'No frame metadata yet.';
+
+  @override
+  String get historyObjectsNone => 'No objects listed';
+
+  @override
+  String get historyTextNone => 'No text listed';
+
+  @override
+  String historyAnswersSection(int count) => 'Past answers ($count)';
+
+  @override
+  String get historyAnswersEmpty => 'No questions have been answered yet.';
+
+  @override
+  String get historyErrorUnauthorized =>
+      'The session credential was rejected. Stop the camera session and start again.';
+
+  @override
+  String get historyErrorForbidden =>
+      'This credential cannot access that session data.';
+
+  @override
+  String get historyErrorMismatch =>
+      'The backend returned data for a different session.';
+
+  @override
+  String get historyErrorNotFound =>
+      'That session or resource was not found.';
+
+  @override
+  String get historyErrorValidation =>
+      'The question or request was rejected. Check the text and language.';
+
+  @override
+  String get voiceAskTitle => 'Ask with your voice';
+
+  @override
+  String get voicePlaybackConsent =>
+      'Play spoken answer audio when returned by the backend';
+
+  @override
+  String get voiceRecordStart => 'Hold to ask — start recording';
+
+  @override
+  String get voiceRecordStop => 'Stop and send';
+
+  @override
+  String get voiceRecordCancel => 'Cancel recording';
+
+  @override
+  String get voiceStatusIdle =>
+      'Ready to record when microphone consent is active.';
+
+  @override
+  String get voiceStatusRecording => 'Recording…';
+
+  @override
+  String get voiceStatusUploading => 'Sending audio for processing…';
+
+  @override
+  String get voiceStatusSuccess => 'Voice question completed.';
+
+  @override
+  String get voiceStatusConsentRequired =>
+      'Enable microphone consent on the Camera tab before recording.';
+
+  @override
+  String get voiceStatusPermissionDenied =>
+      'Microphone permission was denied on this device.';
+
+  @override
+  String get voiceStatusUnavailable =>
+      'Voice questions are unavailable. Check backend configuration and network.';
+
+  @override
+  String voiceStatusError(String detail) =>
+      'Voice question failed ($detail).';
+
+  @override
+  String get voiceTranscriptLabel => 'Recognized question';
+
+  @override
+  String voiceSpeechUnavailable(String reason) =>
+      'Spoken answer audio unavailable ($reason). Text answer is still shown.';
 
   @override
   String get settingsTitle => 'Settings';
@@ -290,6 +416,49 @@ class AppLocalizationsEn extends AppLocalizations {
       '“Ready” means the feature is installed. It does not mean its accuracy has been checked.';
 
   @override
+  String get capabilityAnswerLanguagesTitle => 'Answer languages';
+
+  @override
+  String get capabilityAnswerLanguagesBody =>
+      'Which languages the backend can generate answers in, and whether each path is certified.';
+
+  @override
+  String capabilityAnswerLanguageRow(String language, String status) =>
+      '$language: $status';
+
+  @override
+  String get capabilityAnswerCertified => 'Certified for grounded answers';
+
+  @override
+  String get capabilityAnswerNotCertified => 'Not certified for answers';
+
+  @override
+  String get capabilityAnswerDraftNotBenchmarked =>
+      'Draft path only — not benchmarked';
+
+  @override
+  String get capabilityAnswerCertificationUnknown => 'Certification unknown';
+
+  @override
+  String get capabilityUiLanguageNote =>
+      'App interface language is separate from answer-language certification.';
+
+  @override
+  String get capabilityPiperArabicTitle => 'Arabic speech output (Piper)';
+
+  @override
+  String get capabilityPiperArabicBody =>
+      'Separate from whether Arabic answers are certified.';
+
+  @override
+  String get historyAnswerLanguageNotCertified =>
+      'Arabic answers are not certified on this backend. Switch the app to English for questions, or check backend features in Settings.';
+
+  @override
+  String get historyErrorUnsupportedLanguage =>
+      'This answer language is not certified or supported by the backend.';
+
+  @override
   String get settingsAboutTitle => 'About this build';
 
   @override
@@ -300,4 +469,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAppIdLabel => 'Application ID';
+
+  @override
+  String get connectionLiveStreamActive =>
+      'Live stream connected. Media is active only while you stay on Camera with stream consent.';
+
+  @override
+  String get connectionLiveStreamReconnecting => 'Reconnecting live stream…';
+
+  @override
+  String get connectionLiveStreamError =>
+      'Live stream is not connected. No media is being sent.';
+
+  @override
+  String connectionApiDegraded(int count) =>
+      'Network issue. $count question(s) waiting to send.';
+
+  @override
+  String get historyQuestionQueued =>
+      'Question saved. It will send when the connection recovers (not delivered yet).';
 }

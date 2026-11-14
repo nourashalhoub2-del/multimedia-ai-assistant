@@ -1,6 +1,8 @@
-# Self-hosted LiveKit (LAN) — scaffold only
+# Self-hosted LiveKit (LAN) — Task 14
 
-**Status:** Documentation and compose template only. **No images are pulled** by this step.
+**Status (2026-11-13):** Deployment guide + compose + LAN RTC config added. **Server not verified** on audit laptop (Docker Desktop engine was stopped; no listener on :7880).
+
+**Authoritative runbooks:** `docs/livekit-lan-deployment.md` (Task **14**), `docs/architecture/connectivity-lan-and-remote.md` (Task **53**)
 
 Use this when the team approves running LiveKit OSS on the same LAN as the Flutter phone and React dashboard.
 
@@ -27,13 +29,14 @@ Backend issues tokens via `POST /api/v1/livekit/token` (session-bound). Roles:
 
 ## Compose template
 
-Edit `livekit/docker-compose.example.yml` with your LAN IP and secrets, then:
-
 ```powershell
 cd livekit
 copy docker-compose.example.yml docker-compose.yml
-# After approval:
+copy config\livekit.lan.example.yaml config\livekit.lan.yaml
+# Edit config\livekit.lan.yaml → rtc.node_ip = your Wi‑Fi IPv4
+# After Docker Desktop is running and image pull is approved:
 # docker compose up -d
+python ..\scripts\livekit_preflight.py ws://<your-lan-ip>:7880 --phone-test
 ```
 
 See also: `docs/livekit-real-server-test-plan.md`, `backend/tests/integration/livekit-server.test.yaml`.

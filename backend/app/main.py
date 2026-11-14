@@ -33,6 +33,7 @@ from app.services.livekit.room_control_factory import (
     validate_room_control,
 )
 from app.services.sessions.cleanup import SessionCleanupWorker
+from app.services.sessions.retention_hooks import build_retention_after_run
 from app.services.sessions.factory import (
     create_session_registry,
     validate_persistence_backends,
@@ -44,9 +45,11 @@ from app.services.memory.factory import (
     create_postgres_visual_memory,
     validate_visual_memory_backend,
 )
-from app.services.storage.memory_store import MemoryStore
+from app.services.storage.factory import create_session_store, validate_session_store_backend
 from app.services.speech.runtime import SpeechRuntime, validate_speech_config
 from app.services.vision.factory import validate_vision_config
+from app.services.livekit.sampler_enablement import validate_livekit_frame_sampler
+from app.services.vision.ingest_enablement import validate_internal_frame_process
 
 logger = logging.getLogger(__name__)
 
@@ -54,9 +57,9 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
-    store = MemoryStore(max_frames_per_session=settings.frame_max_stored_per_session)
-    init_app_store(store)
     registry = create_session_registry(settings)
+    store = create_session_store(settings, registry=registry)
+    init_app_store(store)
     init_session_registry(registry)
     app.state.pg_session_registry = registry if hasattr(registry, "close") else None
     init_session_rate_limiter(
@@ -127,6 +130,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             max_concurrent=settings.frame_max_concurrent,
             retention=timedelta(seconds=settings.visual_memory_retention_seconds),
             embedding_duplicate_max_distance=settings.frame_embedding_duplicate_max_distance,
+            embedding_dedup_lookback=settings.frame_embedding_dedup_lookback,
             vlm_frame_cache=vlm_frame_cache,
         )
         logger.warning(
@@ -135,6 +139,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             settings.vision_detector,
             settings.vision_ocr,
         )
+    ingest_worker = None
+    if ingestion is not None and settings.frame_ingest_worker_enabled:
+        from app.services.vision.ingest_worker import FrameIngestWorker
+
+        ingest_worker = FrameIngestWorker(
+            ingestion, queue_max=settings.frame_ingest_queue_max
+        )
+        ingest_worker.start()
+        app.state.frame_ingest_worker = ingest_worker
     init_frame_ingestion(ingestion)
     app.state.frame_ingestion = ingestion
     init_speech_runtime(SpeechRuntime(settings) if settings.voice_questions_enabled else None)
@@ -148,13 +161,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             interval_seconds=settings.session_cleanup_interval_seconds,
             batch_limit=settings.session_cleanup_batch_limit,
             on_expired_rooms=lambda names: close_expired_rooms(rooms, names),
-            after_run=ingestion.sweep if ingestion is not None else None,
+            after_run=build_retention_after_run(
+                store=store, memory=visual_memory, ingestion=ingestion
+            ),
         )
         cleanup.start()
     app.state.session_cleanup = cleanup
     try:
         yield
     finally:
+        ingest_worker = getattr(app.state, "frame_ingest_worker", None)
+        if ingest_worker is not None:
+            await ingest_worker.stop()
+            app.state.frame_ingest_worker = None
         if cleanup is not None:
             await cleanup.stop()
         if room_retry is not None:
@@ -226,10 +245,13 @@ def create_app() -> FastAPI:
     _check_auth_mode(settings)
     validate_registry_backend(settings)
     validate_persistence_backends(settings)
+    validate_session_store_backend(settings)
     validate_room_control(settings)
     validate_vision_config(settings)
     validate_visual_memory_backend(settings)
     validate_speech_config(settings)
+    validate_internal_frame_process(settings)
+    validate_livekit_frame_sampler(settings)
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
@@ -261,6 +283,14 @@ def create_app() -> FastAPI:
         from app.api.v1 import frame_ingest
 
         app.include_router(frame_ingest.router, prefix="/api/v1")
+    if settings.internal_frame_process_enabled:
+        from app.api.v1 import internal_frame_process
+
+        app.include_router(internal_frame_process.router, prefix="/api/v1")
+        logger.warning(
+            "INTERNAL_FRAME_PROCESS_ENABLED=true: worker route POST /api/v1/frames/process "
+            "is mounted (development/test only; requires X-Internal-Api-Key)."
+        )
     if settings.voice_questions_enabled:
         from app.api.v1 import voice
 

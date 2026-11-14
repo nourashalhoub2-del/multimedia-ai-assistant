@@ -18,6 +18,14 @@ participant publishes NO tracks. Tokens and room names are never printed.
 
 Tier A uses only installed packages (livekit-api, aiohttp). Tier B needs an
 external join client (e.g. the LiveKit CLI); installing one needs approval.
+
+Task 28 (operator grants): JWT claims verified in ``tests/test_livekit_operator_grants.py``
+(TokenVerifier). Real-room ``publishData``/RPC without A/V publish is **NOT VERIFIED** here.
+
+Task 27 (frame sampler): video-track subscription requires the ``livekit`` RTC
+Python package, which is **not** in backend requirements (only ``livekit-api``).
+Until that dependency is approved and a subscribe/join harness exists here, real
+stream sampling is **NOT VERIFIED** — CI uses ``tests/test_livekit_frame_sampler.py``.
 """
 
 from __future__ import annotations

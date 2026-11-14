@@ -326,6 +326,24 @@ abstract class AppLocalizations {
   /// **'The camera is visible only on this screen. Leaving the screen stops it.'**
   String get cameraPreviewActiveBody;
 
+  /// No description provided for @cameraLiveStreamActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Live'**
+  String get cameraLiveStreamActive;
+
+  /// No description provided for @cameraLiveStreamActiveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Live stream active'**
+  String get cameraLiveStreamActiveTitle;
+
+  /// No description provided for @cameraLiveStreamActiveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Video is published to the protected session room only while this screen stays open and consent remains granted.'**
+  String get cameraLiveStreamActiveBody;
+
   /// No description provided for @cameraCouldNotStart.
   ///
   /// In en, this message translates to:
@@ -421,6 +439,74 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No sessions, questions, or answers are available on this screen.'**
   String get historyPlaceholderBody;
+
+  String get historyNoActiveSessionBody;
+
+  String historyActiveSessionLabel(String sessionId);
+
+  String get historyRefresh;
+
+  String get historyAskTitle;
+
+  String get historyAskFieldLabel;
+
+  String get historyAskSubmit;
+
+  String get historyLatestAnswer;
+
+  String historyUncertaintyLabel(String level);
+
+  String historyFramesSection(int count);
+
+  String get historyFramesEmpty;
+
+  String get historyObjectsNone;
+
+  String get historyTextNone;
+
+  String historyAnswersSection(int count);
+
+  String get historyAnswersEmpty;
+
+  String get historyErrorUnauthorized;
+
+  String get historyErrorForbidden;
+
+  String get historyErrorMismatch;
+
+  String get historyErrorNotFound;
+
+  String get historyErrorValidation;
+
+  String get voiceAskTitle;
+
+  String get voicePlaybackConsent;
+
+  String get voiceRecordStart;
+
+  String get voiceRecordStop;
+
+  String get voiceRecordCancel;
+
+  String get voiceStatusIdle;
+
+  String get voiceStatusRecording;
+
+  String get voiceStatusUploading;
+
+  String get voiceStatusSuccess;
+
+  String get voiceStatusConsentRequired;
+
+  String get voiceStatusPermissionDenied;
+
+  String get voiceStatusUnavailable;
+
+  String voiceStatusError(String detail);
+
+  String get voiceTranscriptLabel;
+
+  String voiceSpeechUnavailable(String reason);
 
   /// No description provided for @settingsTitle.
   ///
@@ -590,6 +676,30 @@ abstract class AppLocalizations {
   /// **'“Ready” means the feature is installed. It does not mean its accuracy has been checked.'**
   String get capabilityNote;
 
+  String get capabilityAnswerLanguagesTitle;
+
+  String get capabilityAnswerLanguagesBody;
+
+  String capabilityAnswerLanguageRow(String language, String status);
+
+  String get capabilityAnswerCertified;
+
+  String get capabilityAnswerNotCertified;
+
+  String get capabilityAnswerDraftNotBenchmarked;
+
+  String get capabilityAnswerCertificationUnknown;
+
+  String get capabilityUiLanguageNote;
+
+  String get capabilityPiperArabicTitle;
+
+  String get capabilityPiperArabicBody;
+
+  String get historyAnswerLanguageNotCertified;
+
+  String get historyErrorUnsupportedLanguage;
+
   /// No description provided for @settingsAboutTitle.
   ///
   /// In en, this message translates to:
@@ -613,6 +723,16 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Application ID'**
   String get settingsAppIdLabel;
+
+  String get connectionLiveStreamActive;
+
+  String get connectionLiveStreamReconnecting;
+
+  String get connectionLiveStreamError;
+
+  String connectionApiDegraded(int count);
+
+  String get historyQuestionQueued;
 }
 
 class _AppLocalizationsDelegate

@@ -59,6 +59,12 @@ def validate_vision_config(settings: Settings) -> None:
     if settings.vision_ocr != "none":
         _check_abs_file(settings.vision_ocr_det_model_dir, "VISION_OCR_DET_MODEL_DIR", directory=True)
         _check_abs_file(settings.vision_ocr_rec_model_dir, "VISION_OCR_REC_MODEL_DIR", directory=True)
+        if settings.vision_ocr_textline_orientation_model_dir:
+            _check_abs_file(
+                settings.vision_ocr_textline_orientation_model_dir,
+                "VISION_OCR_TEXTLINE_ORIENTATION_MODEL_DIR",
+                directory=True,
+            )
 
 
 @dataclass(frozen=True)
@@ -255,6 +261,8 @@ class VisionRuntime:
                 language=s.vision_ocr_language,
                 det_model_dir=s.vision_ocr_det_model_dir,
                 rec_model_dir=s.vision_ocr_rec_model_dir,
+                textline_orientation_model_dir=s.vision_ocr_textline_orientation_model_dir or None,
+                enable_mkldnn=s.vision_ocr_enable_mkldnn,
             )
         except (ProviderUnavailable, ValueError) as exc:
             self._ocr_status = ComponentStatus(s.vision_ocr, "unavailable", reason=_reason(exc))

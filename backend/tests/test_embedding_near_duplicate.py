@@ -22,6 +22,7 @@ from app.services.vision.pipeline import VisionResult
     ],
 )
 def test_cosine_near_duplicate_threshold(a, b, near) -> None:
+    """Task 41: threshold is on cosine *distance* (1−similarity for unit vectors), not similarity."""
     assert is_near_duplicate(a, b, max_distance=0.06) is near
     if near:
         assert cosine_distance(a, b) <= 0.06
@@ -118,3 +119,89 @@ def test_near_duplicate_match_respects_lookback(
     result = VisionResult("complete", incoming, (), (), {})
     expected = frames[matching_position - 1] if is_duplicate else None
     assert ingestion._near_duplicate_match(session_id, result) == expected
+
+
+def test_near_duplicate_none_without_embedding(session_registry, memory_store, fake_clock) -> None:
+    from datetime import timedelta
+
+    from app.services.memory.visual_memory import InMemoryVisualMemory
+    from app.services.vision.decoder import PillowDecoder
+    from app.services.vision.pipeline import VisionPipeline
+
+    class _Rt:
+        def pipeline(self):
+            return VisionPipeline(decoder=PillowDecoder(), clock=fake_clock)
+
+        def status(self):
+            return {}
+
+    svc = FrameIngestionService(
+        registry=session_registry,
+        store=memory_store,
+        visual_memory=InMemoryVisualMemory(),
+        runtime=_Rt(),
+        min_interval_ms=0,
+        rate_limit_per_minute=10,
+        max_concurrent=1,
+        retention=timedelta(hours=1),
+        clock=fake_clock,
+        monotonic=lambda: 1000.0,
+    )
+    sid = uuid4()
+    no_emb = _frame(sid, [1.0, 0.0])
+    no_emb = no_emb.model_copy(update={"clip_embedding": None})
+    assert svc._near_duplicate_match(sid, VisionResult("complete", no_emb, (), (), {})) is None
+
+
+def test_historical_near_duplicate_via_visual_memory_search(session_registry, memory_store, fake_clock) -> None:
+    """Frame outside store's recent tail still matched via VisualMemory.search_similar."""
+    from datetime import timedelta
+
+    from app.services.memory.visual_memory import InMemoryVisualMemory
+    from app.services.vision.decoder import PillowDecoder
+    from app.services.vision.pipeline import VisionPipeline
+
+    class _Rt:
+        def pipeline(self):
+            return VisionPipeline(decoder=PillowDecoder(), clock=fake_clock)
+
+        def status(self):
+            return {}
+
+    memory = InMemoryVisualMemory(max_frames_per_session=50)
+    svc = FrameIngestionService(
+        registry=session_registry,
+        store=memory_store,
+        visual_memory=memory,
+        runtime=_Rt(),
+        min_interval_ms=0,
+        rate_limit_per_minute=60,
+        max_concurrent=1,
+        retention=timedelta(hours=2),
+        clock=fake_clock,
+        monotonic=lambda: 1000.0,
+        embedding_dedup_lookback=30,
+    )
+    sid = uuid4()
+    anchor = [1.0] + [0.0] * 511
+    near = [0.99, 0.01] + [0.0] * 510
+    from app.schemas.sessions import ConsentRecord
+
+    consent = ConsentRecord(policy_version="t", camera=True, recorded_at=_frame(sid, anchor).captured_at)
+    now = _frame(sid, anchor).captured_at
+    oldest = _frame(sid, anchor)
+    memory.record(oldest, consent=consent, session_active=True, retention=timedelta(hours=2), now=now)
+    for _ in range(12):
+        filler = _frame(sid, [0.0, 1.0] + [0.0] * 510)
+        memory.record(filler, consent=consent, session_active=True, retention=timedelta(hours=2), now=now)
+    memory_store.add_frame(oldest)
+    match = svc._near_duplicate_match(sid, VisionResult("complete", _frame(sid, near), (), (), {}))
+    assert match is not None
+    assert match.frame_id == oldest.frame_id
+
+
+def test_distance_threshold_boundary() -> None:
+    a = [1.0, 0.0]
+    b = [0.94, 0.34]  # distance ~0.06 for unit vectors after normalisation — use explicit calc
+    da = cosine_distance(a, b)
+    assert is_near_duplicate(a, b, max_distance=0.06) == (da <= 0.06)

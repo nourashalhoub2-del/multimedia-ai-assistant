@@ -125,6 +125,12 @@ export interface Capabilities {
   media_streaming_enabled: boolean;
   answer_provider: string;
   answer_languages: string[];
+  answer_language_certification?: Record<string, string>;
+  text_to_speech_arabic?: {
+    demo_status?: string;
+    english_configured?: boolean;
+    arabic_configured?: boolean;
+  } | null;
   decoder: ComponentState;
   object_detection: ComponentState;
   ocr: ComponentState;
@@ -288,11 +294,13 @@ export function createViewerClient(options: {
     async listFrames(limit = 20, signal, cursor) {
       const page = await get<FramesPage>("frames", pageParams(limit, cursor), signal);
       if (!Array.isArray(page?.frames)) throw new ApiError("invalid_response", 200);
+      if (page.session_id !== sessionId) throw new ApiError("invalid_response", 200);
       return page;
     },
     async listHistory(limit = 20, signal, cursor) {
       const page = await get<HistoryPage>("history", pageParams(limit, cursor), signal);
       if (!Array.isArray(page?.items)) throw new ApiError("invalid_response", 200);
+      if (page.session_id !== sessionId) throw new ApiError("invalid_response", 200);
       return page;
     },
     async getHealth(signal) {

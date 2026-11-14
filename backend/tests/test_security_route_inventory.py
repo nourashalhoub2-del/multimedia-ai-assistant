@@ -13,12 +13,16 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from app.config import get_settings
+from app.api.internal_auth import INTERNAL_API_KEY_HEADER
 from app.main import create_app
 
 PUBLIC = {
     ("GET", "/api/v1/health"),
     ("GET", "/api/v1/capabilities"),
     ("POST", "/api/v1/sessions"),  # unauthenticated by design; rate limited + capped
+}
+INTERNAL_API_KEY_ROUTES = {
+    ("POST", "/api/v1/frames/process"),
 }
 BAD_HEADERS = [
     {},
@@ -34,6 +38,8 @@ def everything(monkeypatch):
         "APP_ENV": "development",
         "SESSION_AUTH_MODE": "enforced",
         "FRAME_INGESTION_ENABLED": "true",
+        "INTERNAL_FRAME_PROCESS_ENABLED": "true",
+        "INTERNAL_API_KEY": "security-inventory-test-internal-key",
         "VOICE_QUESTIONS_ENABLED": "true",
     }.items():
         monkeypatch.setenv(key, value)
@@ -54,7 +60,7 @@ def _routes(app):
 def test_inventory_is_known(everything) -> None:
     app, _ = everything
     paths = {p for _, p in _routes(app)}
-    assert "/api/v1/frames/process" not in paths
+    assert "/api/v1/frames/process" in paths
     assert "/api/v1/sessions/{session_id}/frames" in paths
     assert "/api/v1/sessions/{session_id}/voice-questions" in paths
     assert "/api/v1/sessions/{session_id}/observations" in paths
@@ -71,6 +77,16 @@ def test_every_non_public_route_requires_a_valid_credential(everything) -> None:
         params = {"session_id": sid} if "{session_id}" not in path else None
         body = {"session_id": sid, "role": "viewer", "question_text": "x", "language": "en",
                 "policy_version": "v1"} if method in ("POST", "PUT") else None
+        if (method, path) in INTERNAL_API_KEY_ROUTES:
+            payload = {
+                "session_id": sid,
+                "captured_at": "2026-11-05T19:30:12+00:00",
+                "image_base64": "iVBORw0KGgo=",
+            }
+            for headers in ({}, {INTERNAL_API_KEY_HEADER: "wrong-internal-credential"}):
+                r = client.request(method, path, json=payload, headers=headers)
+                assert r.status_code == 401, (method, path, headers, r.status_code)
+            continue
         for headers in BAD_HEADERS:
             r = client.request(method, url, params=params, json=body, headers=headers)
             assert r.status_code == 401, (method, path, headers, r.status_code)

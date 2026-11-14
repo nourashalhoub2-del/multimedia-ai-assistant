@@ -9,6 +9,8 @@ from uuid import UUID
 
 import pytest
 
+from tests.integration.postgresql.pg_safety import assert_pg_integration_allowed
+
 from app.db.migrate import apply_migrations
 from app.db.migration_verifier import DEFAULT_MIGRATIONS_DIR
 from app.db.psycopg_adapter import PsycopgSqlConnection, connect_migration
@@ -26,6 +28,12 @@ def pg_available() -> str:
     url = _test_database_url()
     if not url:
         pytest.skip("TEST_DATABASE_URL not set: PostgreSQL integration NOT VERIFIED")
+    if not os.environ.get("VIEWSENSE_PG_INTEGRATION", "").strip():
+        pytest.skip("VIEWSENSE_PG_INTEGRATION=1 required for destructive PG tests")
+    try:
+        assert_pg_integration_allowed(url)
+    except RuntimeError as exc:
+        raise RuntimeError(str(exc)) from exc
     pytest.importorskip("psycopg", reason="psycopg not installed")
     return url
 
@@ -78,6 +86,8 @@ def _truncate_app_tables(conn) -> None:
                 observation_ocr_lines,
                 observation_detections,
                 visual_observations,
+                session_store_frames,
+                session_qa_records,
                 session_credentials,
                 session_consent_records,
                 assistant_sessions,

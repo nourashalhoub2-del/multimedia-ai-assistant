@@ -38,11 +38,34 @@ For a real-scene check, also set `VIEWSENSE_REAL_SCENE_IMAGE` to a **non-private
 
 ## 2. OCR — PaddleOCR (English; Arabic needs evaluation)
 
+### Isolated OCR Python environment (outside the repo)
+
+Keep Paddle wheels **out of** `backend/.venv`. Use a dedicated venv next to the model directories:
+
+```text
+C:\viewsense-models\ocr\
+├── venv\          # Python 3.11 venv (PaddlePaddle + PaddleOCR only)
+├── det\           # detection model directory (you provide files)
+└── rec\           # recognition model directory (you provide files)
+```
+
+| Item | Value |
+|---|---|
+| Interpreter used to create venv | `C:\Users\Lenovo\anaconda3\python.exe` (**3.11.5**, 64-bit) — not the Windows Store alias, not Conda base for day-to-day backend work |
+| OCR venv Python | `C:\viewsense-models\ocr\venv\Scripts\python.exe` |
+| Pinned wheels (2026-11-13, CPU, verified imports) | `paddlepaddle==3.3.1`, `paddleocr==3.4.0` (pulls `paddlex==3.4.3`) |
+| Install index (CPU) | `https://www.paddlepaddle.org.cn/packages/stable/cpu/` for `paddlepaddle` only; `paddleocr` from PyPI |
+| Install check script | `C:\viewsense-models\ocr\verify_install.py` (prints versions, `CUDA available: False`, and `run_mode=paddle` when `enable_mkldnn=False`) |
+| FastAPI backend | Still uses `backend\.venv`; leave `VISION_OCR=none` until **det/** and **rec/** contain approved local models |
+
+Recreate or upgrade this venv only with explicit team approval. Do not commit the venv or model weights.
+
 | Item | Value |
 |---|---|
 | Provider | `VISION_OCR=paddleocr` (`app/services/vision/adapters.py`, 2.x and 3.x result formats) |
 | Runtime | `paddleocr` + `paddlepaddle` (CPU). The paddlepaddle wheel is **large (≈ 100–200 MB)**: needs explicit approval |
-| Models | Detection + recognition model directories (mobile variants ≈ 5–20 MB each), set as absolute paths. The adapter never lets PaddleOCR download by name |
+| CPU MKL-DNN | `VISION_OCR_ENABLE_MKLDNN` (default `false`). PaddleOCR **3.x** forwards this to PaddleX as `enable_mkldnn`; on CPU, `false` uses `run_mode=paddle` instead of oneDNN. **Required workaround** on PaddlePaddle **3.3.x**, which can crash at `predict()` with `ConvertPirAttribute2RuntimeAttribute` when oneDNN is on. PaddleOCR **2.x** ignores this setting (2.x API has no `enable_mkldnn`). Real inference is still **NOT VERIFIED** until models and wheels are installed in an approved environment |
+| Models | **PP-OCRv5_mobile_det**, **en_PP-OCRv5_mobile_rec**, and (with `use_textline_orientation`) **PP-LCNet_x1_0_textline_ori** — official Paddle/PaddleX inference dirs with `inference.yml` + `inference.pdiparams` (2026-11-13 on dev laptop). Adapter reads `Global.model_name` from each `inference.yml` and passes explicit model names (required on PaddleOCR 3.4). Set `VISION_OCR_TEXTLINE_ORIENTATION_MODEL_DIR` to avoid PaddleX auto-download. |
 | Arabic | `VISION_OCR_LANGUAGE=ar` maps to PaddleOCR's `arabic` recognition models. **Arabic accuracy is unverified.** It needs an evaluation on real signs and a native-speaker review before the app claims Arabic reading |
 | RTL | Handled after OCR: lines are grouped into rows, and Arabic rows are ordered right to left (`providers.reading_order`) |
 | Licence | Apache-2.0 |
@@ -51,14 +74,30 @@ For a real-scene check, also set `VIEWSENSE_REAL_SCENE_IMAGE` to a **non-private
 Steps (after approval):
 
 ```powershell
-backend\.venv\Scripts\python.exe -m pip install paddlepaddle paddleocr
-# Place the det/rec model directories under C:\viewsense-models\ocr\
+# Runtime: use the isolated OCR venv, NOT backend\.venv (see table above).
+# Populate det\ and rec\ with approved PP-OCR weights before enabling VISION_OCR in the API.
 VISION_OCR=paddleocr
 VISION_OCR_LANGUAGE=en
 VISION_OCR_DET_MODEL_DIR=C:\viewsense-models\ocr\det
 VISION_OCR_REC_MODEL_DIR=C:\viewsense-models\ocr\rec
+VISION_OCR_ENABLE_MKLDNN=false
+VISION_OCR_TEXTLINE_ORIENTATION_MODEL_DIR=C:\viewsense-models\ocr\textline_ori
 $env:VIEWSENSE_REAL_OCR_DET_DIR="C:\viewsense-models\ocr\det"; $env:VIEWSENSE_REAL_OCR_REC_DIR="C:\viewsense-models\ocr\rec"
-backend\.venv\Scripts\python.exe -m pytest -q -s backend\tests\integration\test_vision_models_real.py
+$env:VIEWSENSE_REAL_OCR_TEXTLINE_DIR="C:\viewsense-models\ocr\textline_ori"
+$env:PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK="True"
+# Opt-in real OCR tests (isolated OCR venv; backend\.venv has no Paddle):
+$env:PYTHONPATH="C:\Users\Lenovo\Desktop\multimedia-ai-assistant\backend"
+$env:VIEWSENSE_REAL_OCR_DET_DIR="C:\viewsense-models\ocr\det"
+$env:VIEWSENSE_REAL_OCR_REC_DIR="C:\viewsense-models\ocr\rec"
+$env:VIEWSENSE_REAL_OCR_TEXTLINE_DIR="C:\viewsense-models\ocr\textline_ori"
+$env:PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK="True"
+# Minimal pytest deps in the OCR venv (fastapi, httpx, pydantic-settings) if not already present.
+C:\viewsense-models\ocr\venv\Scripts\python.exe -m pytest -q -s -m real_ocr `
+  --confcutdir=C:\Users\Lenovo\Desktop\multimedia-ai-assistant\backend\tests\integration `
+  C:\Users\Lenovo\Desktop\multimedia-ai-assistant\backend\tests\integration\test_vision_models_real.py
+
+# Normal CI / backend venv: same file is skipped unless VIEWSENSE_REAL_OCR_* are set (no model download).
+backend\.venv\Scripts\python.exe -m pytest -q backend\tests\test_ocr_cer.py
 ```
 
 ## 3. Image embeddings — OpenCLIP ViT-B-32 (512-d)

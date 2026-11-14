@@ -14,7 +14,11 @@ from pydantic import BaseModel
 
 from app.api.deps import get_frame_ingestion_optional, get_room_controller, get_speech_runtime_optional
 from app.config import Settings, get_settings
-from app.services.questions.question_service import supported_answer_languages
+from app.services.questions.answer_language_policy import (
+    answer_language_certification,
+    supported_answer_languages,
+)
+from app.services.speech.piper_readiness import assess_piper
 from app.services.vision.embeddings import validate_embedding_config
 
 router = APIRouter(tags=["health"])
@@ -32,6 +36,7 @@ class CapabilitiesResponse(BaseModel):
     media_streaming_enabled: bool
     answer_provider: str
     answer_languages: list[str]
+    answer_language_certification: dict[str, str]
     decoder: ComponentState
     object_detection: ComponentState
     ocr: ComponentState
@@ -42,6 +47,8 @@ class CapabilitiesResponse(BaseModel):
     livekit: dict | None = None
     # Aggregates only (counts, ms); present when frame ingestion is enabled.
     vision_metrics: dict | None = None
+    # Piper Arabic demo gating (Task 34); null when TTS is not Piper.
+    text_to_speech_arabic: dict | None = None
     note: str = (
         "States describe configuration and model loading only. 'ready' does not "
         "mean recognition quality has been evaluated."
@@ -86,11 +93,23 @@ def get_capabilities(
             emb = status.get("embedding")
             if emb is not None:
                 embeddings = ComponentState(provider=emb.configured, state=emb.state, reason=emb.reason)
+    piper = assess_piper(settings)
+    tts_ar = (
+        {
+            "demo_status": piper.arabic_demo_status,
+            "english_configured": piper.english_configured,
+            "arabic_configured": piper.arabic_configured,
+            "checklist": list(piper.checklist),
+        }
+        if piper is not None
+        else None
+    )
     return CapabilitiesResponse(
         frame_ingestion_enabled=settings.frame_ingestion_enabled,
         media_streaming_enabled=settings.media_streaming_enabled,
         answer_provider=settings.vlm_provider.strip().lower(),
         answer_languages=sorted(supported_answer_languages(settings)),
+        answer_language_certification=answer_language_certification(settings),
         decoder=decoder,
         object_detection=detector,
         ocr=ocr,
@@ -98,6 +117,7 @@ def get_capabilities(
         voice_questions_enabled=settings.voice_questions_enabled,
         speech_to_text=stt,
         text_to_speech=tts,
+        text_to_speech_arabic=tts_ar,
         vision_metrics=ingestion.metrics() if ingestion is not None and hasattr(ingestion, "metrics") else None,
         livekit=_livekit_status(settings),
     )

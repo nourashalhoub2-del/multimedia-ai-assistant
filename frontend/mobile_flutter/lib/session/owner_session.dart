@@ -43,6 +43,9 @@ class OwnerSession {
   final DateTime expiresAt;
   final SessionConsent consent;
 
+  /// In-memory bearer secret for authenticated API calls (never log).
+  String get bearerCredential => accessToken;
+
   OwnerSession withConsent(SessionConsent value) => OwnerSession(
     sessionId: sessionId,
     accessToken: accessToken,
@@ -220,7 +223,8 @@ abstract interface class JsonHttpTransport {
     required String method,
     required Uri uri,
     required Map<String, String> headers,
-    required Map<String, Object> body,
+    Map<String, Object>? body,
+    Map<String, String>? queryParameters,
   });
 }
 
@@ -230,14 +234,22 @@ class DartIoJsonHttpTransport implements JsonHttpTransport {
     required String method,
     required Uri uri,
     required Map<String, String> headers,
-    required Map<String, Object> body,
+    Map<String, Object>? body,
+    Map<String, String>? queryParameters,
   }) async {
+    final target = queryParameters == null || queryParameters.isEmpty
+        ? uri
+        : uri.replace(queryParameters: {...uri.queryParameters, ...queryParameters});
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
-      final request = await client.openUrl(method, uri);
-      request.headers.contentType = ContentType.json;
+      final request = await client.openUrl(method, target);
       headers.forEach(request.headers.set);
-      request.write(jsonEncode(body));
+      if (body != null && body.isNotEmpty) {
+        request.headers.contentType = ContentType.json;
+        request.write(jsonEncode(body));
+      } else if (method.toUpperCase() != 'GET' && method.toUpperCase() != 'HEAD') {
+        request.headers.contentType = ContentType.json;
+      }
       final response = await request.close().timeout(
         const Duration(seconds: 12),
       );

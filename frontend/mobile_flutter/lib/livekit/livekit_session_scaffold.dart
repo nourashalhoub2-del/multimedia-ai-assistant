@@ -36,9 +36,10 @@ class LiveKitTokenResponse {
   final String roomName;
 
   factory LiveKitTokenResponse.fromJson(Map<String, dynamic> json) {
+    final url = json['livekit_url'] ?? json['url'];
     return LiveKitTokenResponse(
       token: json['token'] as String,
-      url: json['url'] as String,
+      url: url! as String,
       roomName: json['room_name'] as String,
     );
   }

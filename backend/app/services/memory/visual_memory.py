@@ -37,7 +37,11 @@ from app.schemas.evidence import (
 )
 from app.schemas.sessions import ConsentRecord
 from app.services.vision.embeddings.similarity import cosine_distance
-from app.services.vision.embeddings.validation import format_pgvector, validate_embedding_vector
+from app.services.vision.embeddings.validation import (
+    InvalidEmbeddingVector,
+    format_pgvector,
+    validate_embedding_vector,
+)
 from app.services.memory.query import (
     ObservationPage,
     ObservationQuery,
@@ -99,6 +103,11 @@ def _hits(evidence: FrameEvidence) -> list[MemoryHit]:
 def _matches(hit: MemoryHit, query: str) -> bool:
     q = query.casefold().strip()
     return hit.value.casefold() == q if hit.kind == "object" else q in hit.value.casefold()
+
+
+# Wide sentinel bounds for optional time filters (same as PostgreSQL queries).
+_MIN_TIME = datetime(1970, 1, 1, tzinfo=timezone.utc)
+_MAX_TIME = datetime(9999, 1, 1, tzinfo=timezone.utc)
 
 
 class VisualMemory(Protocol):
@@ -190,8 +199,13 @@ class InMemoryVisualMemory:
         return [f for f in self._frames(session_id) if f.frame_id in want and f.session_id == session_id]
 
     def search_similar(
-        self, session_id, query_vector, *, limit=20,
-        since: datetime | None = None, until: datetime | None = None,
+        self,
+        session_id,
+        query_vector,
+        *,
+        limit=20,
+        since: datetime | None = None,
+        until: datetime | None = None,
     ) -> list[SimilarityHit]:
         if limit < 1:
             return []
@@ -204,13 +218,18 @@ class InMemoryVisualMemory:
                 continue
             if (since is not None and ev.captured_at < since) or (until is not None and ev.captured_at >= until):
                 continue
+            try:
+                validate_embedding_vector(ev.clip_embedding, dimensions=len(query))
+                dist = cosine_distance(query, ev.clip_embedding)
+            except (InvalidEmbeddingVector, ValueError):
+                continue
             prov = ev.provenance
             emb = prov.embedding if prov is not None else None
             ranked.append(
                 SimilarityHit(
                     ev.frame_id,
                     ev.captured_at,
-                    cosine_distance(query, ev.clip_embedding),
+                    dist,
                     emb.provider if emb is not None else None,
                     emb.model_version if emb is not None else None,
                 )
@@ -330,9 +349,6 @@ QUERY_DESC = _QUERY_TEMPLATE.format(cmp="<", dir="DESC")
 QUERY_ASC = _QUERY_TEMPLATE.format(cmp=">", dir="ASC")
 _MIN_UUID = UUID(int=0)
 _MAX_UUID = UUID(int=(1 << 128) - 1)
-# Wide sentinel bounds keep the query plan fixed (no dynamic SQL).
-_MIN_TIME = datetime(1970, 1, 1, tzinfo=timezone.utc)
-_MAX_TIME = datetime(9999, 1, 1, tzinfo=timezone.utc)
 DELETE_SESSION = "DELETE FROM visual_observations WHERE session_id = %s"
 PURGE_EXPIRED = "DELETE FROM visual_observations WHERE purge_after <= %s"
 
@@ -414,8 +430,13 @@ class PostgresVisualMemory:
         return self._rebuild(session_id, observations)
 
     def search_similar(
-        self, session_id, query_vector, *, limit=20,
-        since: datetime | None = None, until: datetime | None = None,
+        self,
+        session_id,
+        query_vector,
+        *,
+        limit=20,
+        since: datetime | None = None,
+        until: datetime | None = None,
     ) -> list[SimilarityHit]:
         if limit < 1:
             return []

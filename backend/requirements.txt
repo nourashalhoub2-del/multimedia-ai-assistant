@@ -19,3 +19,5 @@ psycopg[binary]>=3.2.0,<3.3.0
 open-clip-torch>=2.24.0,<2.27.0
 # Optional VLM (VLM_PROVIDER=local_smol; docs/smolvlm-model-setup.md — install after approval):
 #   transformers>=4.45,<5
+# Optional STT (Task 33; install after approval — CPU int8, local_weights only):
+#   faster-whisper>=1.0.0,<2.0.0

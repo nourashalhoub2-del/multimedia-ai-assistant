@@ -158,8 +158,12 @@ def test_count_and_time_window(world) -> None:
     frame(world, [("chair", LEFT), ("chair", LEFT), ("chair", RIGHT)])
     count = ask(world, "How many chairs are there?")
     assert count["answer_text"].startswith("I can see 3 chairs: 2 on the left and 1 on the right")
-    ar = ask(world, "كم عدد الكراسي؟", language="ar")
-    assert ar["answer_text"].startswith("أرى كرسي (3)") and "chair" not in ar["answer_text"]
+    ar_reject = world["client"].post(
+        "/api/v1/questions",
+        json={"session_id": world["sid"], "question_text": "كم عدد الكراسي؟", "language": "ar"},
+        headers=world["auth"],
+    )
+    assert ar_reject.status_code == 422 and ar_reject.json()["error"] == "unsupported_language"
     world["clock"].advance(120)
     frame(world, [("door", LEFT)], seconds_later=1)
     recent = ask(world, "What did you see in the last 30 seconds?")

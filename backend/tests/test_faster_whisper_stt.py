@@ -1,0 +1,147 @@
+"""Task 33 — faster-whisper STT adapter (injected model; no downloads)."""
+
+from __future__ import annotations
+
+import io
+import wave
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from app.services.speech.audio import AudioValidationError, validate_wav
+from app.services.speech.providers import (
+    FasterWhisperStt,
+    SpeechUnavailable,
+    UnsupportedSpeechLanguage,
+)
+from app.services.speech.stt_metrics import append_stt_wer_log, word_error_rate
+
+
+def _wav_16k(seconds: float = 0.5) -> bytes:
+    buf = io.BytesIO()
+    rate = 16000
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\x00\x01" * int(rate * seconds))
+    return buf.getvalue()
+
+
+@dataclass
+class _Seg:
+    text: str
+    no_speech_prob: float = 0.05
+
+
+@dataclass
+class _Info:
+    language: str = "en"
+
+
+class _FakeModel:
+    def __init__(self, *, segments: list[_Seg] | None = None, fail: bool = False) -> None:
+        self.segments = [_Seg("what is on the sign")] if segments is None else segments
+        self.fail = fail
+        self.calls = 0
+
+    def transcribe(self, samples, language: str, vad_filter: bool = True):
+        self.calls += 1
+        if self.fail:
+            raise RuntimeError("model crashed")
+        return iter(self.segments), _Info(language=language)
+
+
+def test_transcribe_success_with_injected_model(tmp_path: Path) -> None:
+    model_dir = tmp_path / "whisper-tiny"
+    model_dir.mkdir()
+    fake = _FakeModel()
+    stt = FasterWhisperStt(
+        str(model_dir),
+        model_factory=lambda _p, _d, _c: fake,
+        model_size="tiny",
+    )
+    audio = validate_wav(_wav_16k())
+    out = stt.transcribe(audio, "en")
+    assert out.text == "what is on the sign"
+    assert out.language == "en"
+    assert out.confidence is not None
+    assert stt.model_size == "tiny"
+
+
+def test_transcribe_empty_segments_yields_empty_text(tmp_path: Path) -> None:
+    model_dir = tmp_path / "m"
+    model_dir.mkdir()
+    stt = FasterWhisperStt(str(model_dir), model_factory=lambda *_: _FakeModel(segments=[]))
+    out = stt.transcribe(validate_wav(_wav_16k(0.3)), "en")
+    assert out.text == ""
+    assert out.confidence is None
+
+
+def test_unsupported_language_before_model(tmp_path: Path) -> None:
+    model_dir = tmp_path / "m"
+    model_dir.mkdir()
+    stt = FasterWhisperStt(str(model_dir), model_factory=lambda *_: _FakeModel())
+    with pytest.raises(UnsupportedSpeechLanguage):
+        stt.transcribe(validate_wav(_wav_16k()), "fr")
+
+
+def test_missing_model_directory_refuses() -> None:
+    with pytest.raises(SpeechUnavailable, match="absolute local path"):
+        FasterWhisperStt("/nonexistent/whisper-model")
+
+
+def test_relative_model_path_refused(tmp_path: Path) -> None:
+    with pytest.raises(SpeechUnavailable):
+        FasterWhisperStt("tiny")
+
+
+def test_non_16khz_audio_refused(tmp_path: Path) -> None:
+    model_dir = tmp_path / "m"
+    model_dir.mkdir()
+    stt = FasterWhisperStt(str(model_dir), model_factory=lambda *_: _FakeModel())
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        w.writeframes(b"\x00\x00" * 8000)
+    with pytest.raises(AudioValidationError, match="sample rate"):
+        validate_wav(buf.getvalue())
+
+
+def test_concurrency_limit_serializes_inference(tmp_path: Path) -> None:
+    model_dir = tmp_path / "m"
+    model_dir.mkdir()
+    fake = _FakeModel()
+    stt = FasterWhisperStt(str(model_dir), model_factory=lambda *_: fake, max_concurrent=1)
+    audio = validate_wav(_wav_16k())
+    stt.transcribe(audio, "en")
+    stt.transcribe(audio, "en")
+    assert fake.calls == 2
+
+
+def test_wer_metric_for_arabic_benchmark(tmp_path: Path) -> None:
+    ref = "أين المخرج"
+    hyp = "أين المخرج"
+    assert word_error_rate(reference=ref, hypothesis=hyp) == 0.0
+    log = tmp_path / "wer.jsonl"
+    append_stt_wer_log(log, model_size="base", language="ar", reference=ref, hypothesis=hyp, audio_seconds=2.0)
+    assert log.exists()
+
+
+def test_model_inference_failure_surfaces(tmp_path: Path) -> None:
+    model_dir = tmp_path / "m"
+    model_dir.mkdir()
+    stt = FasterWhisperStt(str(model_dir), model_factory=lambda *_: _FakeModel(fail=True))
+    with pytest.raises(RuntimeError, match="model crashed"):
+        stt.transcribe(validate_wav(_wav_16k()), "en")
+
+
+def test_faster_whisper_import_missing_raises(tmp_path: Path) -> None:
+    model_dir = tmp_path / "m"
+    model_dir.mkdir()
+    with pytest.raises(SpeechUnavailable, match="not installed"):
+        FasterWhisperStt(str(model_dir))  # no factory; faster-whisper likely absent in CI

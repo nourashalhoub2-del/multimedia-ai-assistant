@@ -303,7 +303,7 @@ def test_factory_selects_providers_and_rejects_bad_config() -> None:
         create_vlm_provider(Settings(VLM_PROVIDER="local_llm", LOCAL_LLM_URL="http://127.0.0.1:1"))
 
 
-def test_api_arabic_question_with_grounded_provider(
+def test_api_arabic_question_with_grounded_provider_rejected_until_certified(
     secure_client: TestClient, memory_store: MemoryStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("VLM_PROVIDER", "grounded")
@@ -317,9 +317,9 @@ def test_api_arabic_question_with_grounded_provider(
         json={"session_id": sid, "question_text": "اقرأ اللافتة", "language": "ar"},
         headers=headers,
     )
-    assert response.status_code == 200, response.json()
-    answer = response.json()
-    assert answer["language"] == "ar" and '"EXIT"' in answer["answer_text"]
+    assert response.status_code == 422
+    assert response.json()["error"] == "unsupported_language"
+    assert "not certified" in response.json()["message"].lower()
     french = secure_client.post(
         "/api/v1/questions",
         json={"session_id": sid, "question_text": "Lis le panneau", "language": "fr"},

@@ -136,6 +136,16 @@ class AppLocalizationsAr extends AppLocalizations {
       'تظهر الكاميرا على هذه الشاشة فقط. مغادرة الشاشة توقفها.';
 
   @override
+  String get cameraLiveStreamActive => 'بث مباشر';
+
+  @override
+  String get cameraLiveStreamActiveTitle => 'البث المباشر نشط';
+
+  @override
+  String get cameraLiveStreamActiveBody =>
+      'يُنشر الفيديو إلى غرفة الجلسة المحمية فقط ما دامت هذه الشاشة مفتوحة والموافقة سارية.';
+
+  @override
   String get cameraCouldNotStart => 'تعذر تشغيل الكاميرا';
 
   @override
@@ -195,6 +205,121 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get historyPlaceholderBody =>
       'لا توجد جلسات أو أسئلة أو إجابات متاحة في هذه الشاشة.';
+
+  @override
+  String get historyNoActiveSessionBody =>
+      'ابدأ جلسة محمية من تبويب الكاميرا أولًا. يتم تحميل السجل من الخادم باستخدام بيانات اعتماد المالك.';
+
+  @override
+  String historyActiveSessionLabel(String sessionId) =>
+      'الجلسة النشطة $sessionId';
+
+  @override
+  String get historyRefresh => 'تحديث من الخادم';
+
+  @override
+  String get historyAskTitle => 'اطرح سؤالًا نصيًا';
+
+  @override
+  String get historyAskFieldLabel => 'السؤال';
+
+  @override
+  String get historyAskSubmit => 'إرسال السؤال';
+
+  @override
+  String get historyLatestAnswer => 'أحدث إجابة';
+
+  @override
+  String historyUncertaintyLabel(String level) => 'عدم اليقين: $level';
+
+  @override
+  String historyFramesSection(int count) => 'أدلة الإطارات ($count)';
+
+  @override
+  String get historyFramesEmpty => 'لا توجد بيانات إطارات بعد.';
+
+  @override
+  String get historyObjectsNone => 'لا أشياء مدرجة';
+
+  @override
+  String get historyTextNone => 'لا نص مدرج';
+
+  @override
+  String historyAnswersSection(int count) => 'إجابات سابقة ($count)';
+
+  @override
+  String get historyAnswersEmpty => 'لم تُجب أي أسئلة بعد.';
+
+  @override
+  String get historyErrorUnauthorized =>
+      'رُفضت بيانات اعتماد الجلسة. أوقف جلسة الكاميرا وابدأ من جديد.';
+
+  @override
+  String get historyErrorForbidden =>
+      'لا يمكن لهذه البيانات الوصول إلى بيانات تلك الجلسة.';
+
+  @override
+  String get historyErrorMismatch =>
+      'أعاد الخادم بيانات لجلسة مختلفة.';
+
+  @override
+  String get historyErrorNotFound =>
+      'لم يتم العثور على تلك الجلسة أو المورد.';
+
+  @override
+  String get historyErrorValidation =>
+      'رُفض السؤال أو الطلب. تحقق من النص واللغة.';
+
+  @override
+  String get voiceAskTitle => 'اسأل بصوتك';
+
+  @override
+  String get voicePlaybackConsent =>
+      'تشغيل الصوت للإجابة عند إرجاعه من الخادم';
+
+  @override
+  String get voiceRecordStart => 'بدء التسجيل';
+
+  @override
+  String get voiceRecordStop => 'إيقاف وإرسال';
+
+  @override
+  String get voiceRecordCancel => 'إلغاء التسجيل';
+
+  @override
+  String get voiceStatusIdle =>
+      'جاهز للتسجيل عند تفعيل موافقة الميكروفون.';
+
+  @override
+  String get voiceStatusRecording => 'جارٍ التسجيل…';
+
+  @override
+  String get voiceStatusUploading => 'جارٍ إرسال الصوت للمعالجة…';
+
+  @override
+  String get voiceStatusSuccess => 'اكتمل السؤال الصوتي.';
+
+  @override
+  String get voiceStatusConsentRequired =>
+      'فعّل موافقة الميكروفون من تبويب الكاميرا قبل التسجيل.';
+
+  @override
+  String get voiceStatusPermissionDenied =>
+      'رُفض إذن الميكروفون على هذا الجهاز.';
+
+  @override
+  String get voiceStatusUnavailable =>
+      'الأسئلة الصوتية غير متاحة. تحقق من إعداد الخادم والشبكة.';
+
+  @override
+  String voiceStatusError(String detail) => 'فشل السؤال الصوتي ($detail).';
+
+  @override
+  String get voiceTranscriptLabel => 'السؤال المُعرَف';
+
+  @override
+  String voiceSpeechUnavailable(String reason) =>
+      'الصوت غير متاح ($reason). يظل نص الإجابة ظاهرًا.';
 
   @override
   String get settingsTitle => 'الإعدادات';
@@ -283,7 +408,50 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get capabilityNote =>
-      '«جاهز» يعني أن الميزة مثبتة، ولا يعني أنه تم التحقق من دقتها.';
+      '«جاهز» يعني أن الميزة مثبّة، ولا يعني أنه تم التحقق من دقتها.';
+
+  @override
+  String get capabilityAnswerLanguagesTitle => 'لغات الإجابة';
+
+  @override
+  String get capabilityAnswerLanguagesBody =>
+      'لغات إجابة الخادم وما إذا كان مسار كل لغة معتمدًا.';
+
+  @override
+  String capabilityAnswerLanguageRow(String language, String status) =>
+      '$language: $status';
+
+  @override
+  String get capabilityAnswerCertified => 'معتمد للإجابات المبنية على الأدلة';
+
+  @override
+  String get capabilityAnswerNotCertified => 'غير معتمد للإجابات';
+
+  @override
+  String get capabilityAnswerDraftNotBenchmarked =>
+      'مسار تجريبي فقط — دون معايير قياس';
+
+  @override
+  String get capabilityAnswerCertificationUnknown => 'حالة الاعتماد غير معروفة';
+
+  @override
+  String get capabilityUiLanguageNote =>
+      'لغة واجهة التطبيق منفصلة عن اعتماد لغة الإجابة.';
+
+  @override
+  String get capabilityPiperArabicTitle => 'الإخراج الصوتي بالعربية (Piper)';
+
+  @override
+  String get capabilityPiperArabicBody =>
+      'منفصل عن اعتماد الإجابات بالعربية.';
+
+  @override
+  String get historyAnswerLanguageNotCertified =>
+      'الإجابات بالعربية غير معتمدة على هذا الخادم. غيّر لغة التطبيق إلى الإنجليزية للأسئلة، أو راجع ميزات الخادم في الإعدادات.';
+
+  @override
+  String get historyErrorUnsupportedLanguage =>
+      'لغة الإجابة هذه غير معتمدة أو غير مدعومة من الخادم.';
 
   @override
   String get settingsAboutTitle => 'عن هذه النسخة';
@@ -296,4 +464,23 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsAppIdLabel => 'معرّف التطبيق';
+
+  @override
+  String get connectionLiveStreamActive =>
+      'البث المباشر متصل. الوسائط نشطة فقط أثناء البقاء في الكاميرا مع موافقة البث.';
+
+  @override
+  String get connectionLiveStreamReconnecting => 'إعادة اتصال البث المباشر…';
+
+  @override
+  String get connectionLiveStreamError =>
+      'البث المباشر غير متصل. لا يتم إرسال وسائط.';
+
+  @override
+  String connectionApiDegraded(int count) =>
+      'مشكلة في الشبكة. $count سؤال(اً) بانتظار الإرسال.';
+
+  @override
+  String get historyQuestionQueued =>
+      'تم حفظ السؤال. سيُرسل عند استعادة الاتصال (لم يُسلَّم بعد).';
 }

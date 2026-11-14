@@ -21,9 +21,10 @@ class _FakeTransport implements JsonHttpTransport {
     required String method,
     required Uri uri,
     required Map<String, String> headers,
-    required Map<String, Object> body,
+    Map<String, Object>? body,
+    Map<String, String>? queryParameters,
   }) async {
-    requests.add(_Request(method, uri, Map.of(headers), Map.of(body)));
+    requests.add(_Request(method, uri, Map.of(headers), Map.of(body ?? const {})));
     return responses.removeAt(0);
   }
 }

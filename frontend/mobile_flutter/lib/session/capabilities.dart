@@ -18,6 +18,28 @@ ComponentAvailability _availability(Object? value) => switch (value) {
 
 /// Typed view of the backend's public capability report. Contains no
 /// credentials, paths or session data.
+/// Piper Arabic TTS demo gating (Task 34) — separate from VLM answer certification.
+class TextToSpeechArabicInfo {
+  const TextToSpeechArabicInfo({
+    required this.demoStatus,
+    required this.englishConfigured,
+    required this.arabicConfigured,
+  });
+
+  final String? demoStatus;
+  final bool englishConfigured;
+  final bool arabicConfigured;
+
+  static TextToSpeechArabicInfo? fromJson(Object? value) {
+    if (value is! Map<String, Object?>) return null;
+    return TextToSpeechArabicInfo(
+      demoStatus: value['demo_status'] as String?,
+      englishConfigured: value['english_configured'] == true,
+      arabicConfigured: value['arabic_configured'] == true,
+    );
+  }
+}
+
 class BackendCapabilities {
   const BackendCapabilities({
     required this.objectDetection,
@@ -28,6 +50,8 @@ class BackendCapabilities {
     required this.voiceQuestionsEnabled,
     required this.liveStreamingEnabled,
     required this.answerLanguages,
+    required this.answerLanguageCertification,
+    this.textToSpeechArabic,
   });
 
   final ComponentAvailability objectDetection;
@@ -37,12 +61,28 @@ class BackendCapabilities {
   final bool frameAnalysisEnabled;
   final bool voiceQuestionsEnabled;
   final bool liveStreamingEnabled;
+  /// Languages the configured VLM may accept (not the same as certification).
   final List<String> answerLanguages;
+  /// Backend-authoritative certification map (empty when absent — fail closed).
+  final Map<String, String> answerLanguageCertification;
+  final TextToSpeechArabicInfo? textToSpeechArabic;
 
   /// Features the UI may offer. Anything not explicitly enabled stays off.
   bool get canAnalyseFrames => frameAnalysisEnabled;
   bool get canAskByVoice =>
       voiceQuestionsEnabled && speechToText == ComponentAvailability.ready;
+
+  bool get hasAnswerCertificationReport => answerLanguageCertification.isNotEmpty;
+
+  /// True only when the backend explicitly labels the language `certified`.
+  bool isAnswerGenerationCertified(String languageCode) {
+    if (!hasAnswerCertificationReport) return false;
+    return answerLanguageCertification[languageCode] == 'certified';
+  }
+
+  /// Raw certification token from the backend (empty when unknown).
+  String certificationStatus(String languageCode) =>
+      answerLanguageCertification[languageCode] ?? '';
 
   static BackendCapabilities fromJson(Map<String, Object?> json) {
     ComponentAvailability state(String key) {
@@ -55,6 +95,17 @@ class BackendCapabilities {
 
     bool flag(String key) => json[key] == true; // absent/invalid -> false
     final languages = json['answer_languages'];
+    final certRaw = json['answer_language_certification'];
+    final certification = <String, String>{};
+    if (certRaw is Map) {
+      for (final entry in certRaw.entries) {
+        final key = entry.key;
+        final value = entry.value;
+        if (key is String && value is String && key.isNotEmpty) {
+          certification[key] = value;
+        }
+      }
+    }
     if (json['frame_ingestion_enabled'] is! bool) {
       throw const FormatException('frame_ingestion_enabled missing');
     }
@@ -69,6 +120,8 @@ class BackendCapabilities {
       answerLanguages: languages is List
           ? languages.whereType<String>().toList(growable: false)
           : const [],
+      answerLanguageCertification: certification,
+      textToSpeechArabic: TextToSpeechArabicInfo.fromJson(json['text_to_speech_arabic']),
     );
   }
 }

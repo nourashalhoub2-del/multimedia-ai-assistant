@@ -277,12 +277,24 @@ def test_capabilities_report_speech(voice) -> None:
     assert caps["voice_questions_enabled"] is True and caps["speech_to_text"]["state"] == "ready"
 
 
-def test_arabic_voice_question(voice) -> None:
+def test_arabic_transcription_english_answer_allowed_without_certified_arabic_answers(voice) -> None:
     client, stt, tts, _, _ = voice
     sid, auth = start(client)
     stt.text = "ماذا أمامي؟"
-    body = post(client, sid, auth, language="ar").json()
-    assert body["answer"]["language"] == "ar" and tts.spoken[-1].startswith("لا توجد")
+    r = post(client, sid, auth, language="ar", answer_language="en")
+    assert r.status_code == 200, r.text
+    assert r.json()["answer"]["language"] == "en"
+    assert tts.spoken
+
+
+def test_arabic_answer_language_rejected_until_certified(voice) -> None:
+    client, stt, tts, _, _ = voice
+    sid, auth = start(client)
+    stt.text = "What is ahead?"
+    r = post(client, sid, auth, language="en", answer_language="ar")
+    assert r.status_code == 422
+    assert r.json()["error"] == "unsupported_language"
+    assert tts.spoken == []
 
 
 def test_concurrent_voice_requests_hit_backpressure(voice) -> None:

@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../camera/local_camera.dart';
 import '../l10n/app_localizations.dart';
+import '../livekit/livekit_publisher.dart';
+import '../livekit/livekit_token_client.dart';
+import '../livekit/publisher_consent.dart';
 import '../session/owner_session.dart';
 import '../theme/app_colors.dart';
 import '../widgets/screen_layout.dart';
@@ -28,11 +31,15 @@ class CameraScreen extends StatefulWidget {
     super.key,
     this.gateway,
     this.sessionGateway,
+    this.liveKitPublisher,
+    this.onOwnerSessionChanged,
     this.isActive = true,
   });
 
   final LocalCameraGateway? gateway;
   final OwnerSessionGateway? sessionGateway;
+  final LiveKitPublisherController? liveKitPublisher;
+  final ValueChanged<OwnerSession?>? onOwnerSessionChanged;
   final bool isActive;
 
   @override
@@ -45,6 +52,8 @@ class _CameraScreenState extends State<CameraScreen>
       widget.gateway ?? const PluginLocalCameraGateway();
   late final OwnerSessionGateway _sessionGateway =
       widget.sessionGateway ?? ConfiguredOwnerSessionGateway();
+  late final LiveKitPublisherController _liveKitPublisher =
+      widget.liveKitPublisher ?? LiveKitPublisherController();
   LocalCameraSession? _session;
   OwnerSession? _ownerSession;
   Timer? _expiryTimer;
@@ -56,6 +65,11 @@ class _CameraScreenState extends State<CameraScreen>
   bool _streamingConsent = false;
   int _operation = 0;
   final GlobalKey _viewfinderKey = GlobalKey();
+
+  void _setOwnerSession(OwnerSession? next) {
+    _ownerSession = next;
+    widget.onOwnerSessionChanged?.call(next);
+  }
 
   @override
   void initState() {
@@ -117,30 +131,55 @@ class _CameraScreenState extends State<CameraScreen>
         await _closeOwnerSession(owner);
         return;
       }
-      _ownerSession = owner;
+      _setOwnerSession(owner);
       _scheduleExpiry(owner);
-      candidate = await _gateway.createRearSession();
-      if (!_isCurrent(operation)) {
-        await candidate.dispose();
-        return;
+      if (LiveKitPublishPlan.shouldStream(consent)) {
+        await _liveKitPublisher.start(
+          sessionId: owner.sessionId,
+          sessionBearer: owner.bearerCredential,
+          consent: consent,
+        );
+      } else {
+        candidate = await _gateway.createRearSession();
       }
-      _session = candidate;
-      await candidate.initialize();
-      if (!_isCurrent(operation)) {
-        if (identical(_session, candidate)) {
-          _session = null;
+      if (candidate != null) {
+        if (!_isCurrent(operation)) {
           await candidate.dispose();
+          return;
         }
+        _session = candidate;
+        await candidate.initialize();
+        if (!_isCurrent(operation)) {
+          if (identical(_session, candidate)) {
+            _session = null;
+            await candidate.dispose();
+          }
+          return;
+        }
+      } else if (!_isCurrent(operation)) {
+        await _liveKitPublisher.stop();
         return;
       }
       setState(() => _phase = _CameraPhase.active);
       _revealViewfinder();
+    } on LiveKitTokenException catch (error) {
+      await _disposeCandidateIfOwned(candidate);
+      await _liveKitPublisher.stop();
+      if (owner != null) await _closeOwnerSession(owner);
+      if (_isCurrent(operation)) {
+        setState(() {
+          _setOwnerSession(null);
+          _sessionFailure = _mapLiveKitTokenFailure(error.failure);
+          _retryAfter = error.retryAfter;
+          _phase = _CameraPhase.sessionError;
+        });
+      }
     } on SessionException catch (error) {
       await _disposeCandidateIfOwned(candidate);
       if (owner != null) await _closeOwnerSession(owner);
       if (_isCurrent(operation)) {
         setState(() {
-          _ownerSession = null;
+          _setOwnerSession(null);
           _sessionFailure = error.failure;
           _retryAfter = error.retryAfter;
           _phase = _CameraPhase.sessionError;
@@ -151,7 +190,7 @@ class _CameraScreenState extends State<CameraScreen>
       if (owner != null) await _closeOwnerSession(owner);
       if (_isCurrent(operation)) {
         setState(() {
-          _ownerSession = null;
+          _setOwnerSession(null);
           _phase = switch (error.failure) {
             LocalCameraFailure.denied => _CameraPhase.denied,
             LocalCameraFailure.restricted => _CameraPhase.restricted,
@@ -162,10 +201,11 @@ class _CameraScreenState extends State<CameraScreen>
       }
     } on Object {
       await _disposeCandidateIfOwned(candidate);
+      await _liveKitPublisher.stop();
       if (owner != null) await _closeOwnerSession(owner);
       if (_isCurrent(operation)) {
         setState(() {
-          _ownerSession = null;
+          _setOwnerSession(null);
           _phase = _CameraPhase.error;
         });
       }
@@ -204,6 +244,7 @@ class _CameraScreenState extends State<CameraScreen>
       setState(() {});
     }
     await session?.dispose();
+    await _liveKitPublisher.stop();
     if (owner != null) await _closeOwnerSession(owner);
   }
 
@@ -214,7 +255,7 @@ class _CameraScreenState extends State<CameraScreen>
     final session = _session;
     final owner = _ownerSession;
     _session = null;
-    _ownerSession = null;
+    _setOwnerSession(null);
     _cameraConsent = false;
     _microphoneConsent = false;
     _streamingConsent = false;
@@ -270,6 +311,7 @@ class _CameraScreenState extends State<CameraScreen>
     WidgetsBinding.instance.removeObserver(this);
     final (session, owner) = _detachSessions();
     if (session != null) unawaited(session.dispose());
+    unawaited(_liveKitPublisher.stop());
     if (owner != null) unawaited(_closeOwnerSession(owner));
     super.dispose();
   }
@@ -281,16 +323,19 @@ class _CameraScreenState extends State<CameraScreen>
       children: [
         ScreenHeading(l10n.cameraTitle, description: l10n.cameraDescription),
         const SizedBox(height: 20),
-        if (_phase == _CameraPhase.active && _session != null)
-          _buildActivePreview(context, _session!)
+        if (_phase == _CameraPhase.active &&
+            (_session != null || _liveKitPublisher.isConnected))
+          _buildActivePreview(context)
         else
           _buildConsentPanel(context),
       ],
     );
   }
 
-  Widget _buildActivePreview(BuildContext context, LocalCameraSession session) {
+  Widget _buildActivePreview(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final session = _session;
+    final streaming = _liveKitPublisher.isConnected;
     final size = MediaQuery.sizeOf(context);
     // A tall viewfinder in portrait; most of the short side in landscape.
     final viewfinderHeight = size.height >= size.width
@@ -313,19 +358,42 @@ class _CameraScreenState extends State<CameraScreen>
                   image: true,
                   child: ColoredBox(
                     color: Colors.black,
-                    // The plugin preview sizes itself to the correctly rotated
-                    // aspect ratio from a fixed width; BoxFit.cover then
-                    // center-crops it to the viewfinder without distortion.
-                    child: FittedBox(
-                      fit: BoxFit.cover,
-                      clipBehavior: Clip.hardEdge,
-                      child: SizedBox(
-                        width: _kPreviewLayoutWidth,
-                        child: ExcludeSemantics(child: session.buildPreview()),
+                    child: _buildViewfinderChild(session, streaming),
+                  ),
+                ),
+                if (streaming)
+                  PositionedDirectional(
+                    top: 12,
+                    start: 12,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.sensors,
+                              color: AppColors.accentText,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              l10n.cameraLiveStreamActive,
+                              style: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(color: Colors.white),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
                 // Inside the viewfinder so it stays on screen in both
                 // orientations without scrolling.
                 PositionedDirectional(
@@ -344,12 +412,60 @@ class _CameraScreenState extends State<CameraScreen>
         ),
         const SizedBox(height: 16),
         _StatusMessage(
-          icon: Icons.visibility_outlined,
-          title: l10n.cameraPreviewActiveTitle,
-          body: l10n.cameraPreviewActiveBody,
+          icon: streaming
+              ? Icons.wifi_tethering
+              : Icons.visibility_outlined,
+          title: streaming
+              ? l10n.cameraLiveStreamActiveTitle
+              : l10n.cameraPreviewActiveTitle,
+          body: streaming
+              ? l10n.cameraLiveStreamActiveBody
+              : l10n.cameraPreviewActiveBody,
         ),
       ],
     );
+  }
+
+  Widget _buildViewfinderChild(LocalCameraSession? session, bool streaming) {
+    if (streaming) {
+      final livePreview = _liveKitPublisher.buildPreview();
+      if (livePreview != null) {
+        return FittedBox(
+          fit: BoxFit.cover,
+          clipBehavior: Clip.hardEdge,
+          child: SizedBox(
+            width: _kPreviewLayoutWidth,
+            child: ExcludeSemantics(child: livePreview),
+          ),
+        );
+      }
+      return const Center(
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+    }
+    if (session == null) {
+      return const SizedBox.shrink();
+    }
+    return FittedBox(
+      fit: BoxFit.cover,
+      clipBehavior: Clip.hardEdge,
+      child: SizedBox(
+        width: _kPreviewLayoutWidth,
+        child: ExcludeSemantics(child: session.buildPreview()),
+      ),
+    );
+  }
+
+  SessionFailure? _mapLiveKitTokenFailure(LiveKitTokenFailure failure) {
+    return switch (failure) {
+      LiveKitTokenFailure.unauthorized => SessionFailure.unauthorized,
+      LiveKitTokenFailure.forbidden => SessionFailure.forbidden,
+      LiveKitTokenFailure.rateLimited => SessionFailure.rateLimited,
+      LiveKitTokenFailure.notConfigured => SessionFailure.notConfigured,
+      LiveKitTokenFailure.streamingDisabled => SessionFailure.unavailable,
+      LiveKitTokenFailure.unavailable => SessionFailure.unavailable,
+      LiveKitTokenFailure.invalidResponse => SessionFailure.invalidResponse,
+    };
   }
 
   Widget _buildConsentPanel(BuildContext context) {

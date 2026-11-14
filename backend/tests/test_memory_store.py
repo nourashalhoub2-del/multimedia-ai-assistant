@@ -69,11 +69,12 @@ def test_frames_newest_first_and_pagination() -> None:
     assert page2.next_cursor is None
 
 
-def test_duplicate_frame_id_rejected() -> None:
+def test_duplicate_frame_id_is_idempotent() -> None:
     store = MemoryStore()
     store.add_frame(sample_evidence(frame_id=FRAME_1))
-    with pytest.raises(ValueError, match="frame_id already exists"):
-        store.add_frame(sample_evidence(frame_id=FRAME_1, captured_at=T2))
+    store.add_frame(sample_evidence(frame_id=FRAME_1, captured_at=T2))
+    listed = store.list_frames(SESSION_A)
+    assert len(listed.frames) == 1 and listed.frames[0].frame_id == FRAME_1
 
 
 def test_list_recent_frame_evidence_respects_session_and_limit() -> None:

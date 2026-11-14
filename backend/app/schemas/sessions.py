@@ -85,6 +85,21 @@ class SessionCredential(BaseModel):
         return require_utc_aware(value)
 
 
+EvidenceLayer = Literal["ingestion", "frames", "visual_memory"]
+
+
+class EvidencePurgeReport(BaseModel):
+    """Outcome of deleting derived visual evidence for one session (never Q&A history)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    complete: bool
+    ingestion_removed: int = 0
+    frames_removed: int = 0
+    visual_memory_removed: int = 0
+    failed_layers: list[EvidenceLayer] = Field(default_factory=list)
+
+
 class SessionResponse(BaseModel):
     session_id: UuidV4
     status: SessionStatus
@@ -93,6 +108,10 @@ class SessionResponse(BaseModel):
     expires_at: datetime
     ended_at: datetime | None = None
     consent: ConsentRecord
+    evidence_purge: EvidencePurgeReport | None = Field(
+        default=None,
+        description="Present when derived evidence was deleted in this request.",
+    )
 
     @field_validator("session_id", mode="after")
     @classmethod

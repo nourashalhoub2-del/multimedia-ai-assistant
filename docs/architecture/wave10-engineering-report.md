@@ -3,7 +3,7 @@
 | Field | Value |
 |-------|--------|
 | **Date** | 2026-11-14 |
-| **Branch** | `develop` (uncommitted preserved) |
+| **Branch** | `develop` — merged `origin/develop` (PR #4) + restored Waves 7–9 stash |
 | **Primary goal** | First **real** phone ↔ backend ↔ dashboard demo |
 
 ## Environment evidence (this machine)
@@ -38,7 +38,7 @@ Task **62** mobile retry/queue code from Wave 9 — **unchanged**.
 | `python scripts/integration_readiness_probe.py` | See console (flutter fail, livekit fail) | CONFIG probe |
 | `pytest -q` (full backend) | Recorded in integration report | LOCAL |
 | `pytest tests/test_device_dashboard_integration_readiness.py tests/test_operator_real_delivery_offline.py -q` | **4 passed** | MOCK-INT |
-| `pytest -q` (full) | **961 passed**, **48 skipped** | LOCAL |
+| `pytest -q` (full) after stash merge + conflict fix | **982 passed**, **50 skipped** | LOCAL |
 | `npm test -- --run` (dashboard) | **40 passed** | LOCAL |
 | `flutter test` | **NOT RUN** | — |
 

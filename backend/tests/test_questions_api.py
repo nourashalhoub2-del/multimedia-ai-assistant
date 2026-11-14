@@ -70,9 +70,15 @@ def test_post_question_empty_evidence_high_uncertainty(
     assert body["language"] == "en"
 
 
-@pytest.mark.parametrize("language", ["fr", "ar"])
+@pytest.mark.parametrize(
+    ("language", "fragment"),
+    [
+        ("fr", "en"),
+        ("ar", "not certified"),
+    ],
+)
 def test_post_question_unsupported_language_mock_returns_422(
-    client: TestClient, language: str
+    client: TestClient, language: str, fragment: str
 ) -> None:
     response = client.post(
         "/api/v1/questions",
@@ -85,7 +91,7 @@ def test_post_question_unsupported_language_mock_returns_422(
     assert response.status_code == 422
     body = response.json()
     assert body["error"] == "unsupported_language"
-    assert "English" in body["message"] or "en" in body["message"]
+    assert fragment.lower() in body["message"].lower()
 
 
 def test_post_question_validation_errors(client: TestClient) -> None:

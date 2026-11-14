@@ -15,6 +15,17 @@ import {
   type Health,
 } from "../api/client";
 import EvidenceTimeline from "./EvidenceTimeline";
+import { FramesTimeline } from "./FramesTimeline";
+import { LiveStreamPanel, type LiveStreamPhase } from "./LiveStreamPanel";
+import { OperatorMessagingPanel } from "./OperatorMessagingPanel";
+import { QaHistoryPanel } from "./QaHistoryPanel";
+import {
+  assertPollIntervalMs,
+  DEFAULT_SESSION_POLL_MS,
+  filterFrames,
+  filterHistory,
+} from "../panels/sessionData";
+import type { SessionDataNotification } from "../livekit/sessionEvents";
 
 const ERROR_TEXT: Record<ApiErrorKind, string> = {
   unauthorized: "The viewer credential is invalid, expired or revoked. Ask the session owner for a new one.",
@@ -41,7 +52,7 @@ type Loaded = {
 };
 
 const PAGE_SIZE = 20;
-const AUTO_REFRESH_MS = 15_000;
+const AUTO_REFRESH_MS = assertPollIntervalMs(DEFAULT_SESSION_POLL_MS);
 
 const STATE_TEXT: Record<ComponentState["state"], string> = {
   not_configured: "Not configured",
@@ -56,11 +67,6 @@ function describeComponent(component: ComponentState): string {
   return `${STATE_TEXT[component.state]}: ${component.provider}${reason}`;
 }
 
-function matches(filter: string, ...values: string[]): boolean {
-  const needle = filter.trim().toLocaleLowerCase();
-  return !needle || values.some((v) => v.toLocaleLowerCase().includes(needle));
-}
-
 function formatTime(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
@@ -71,31 +77,49 @@ export default function SessionViewer() {
   const [sessionId, setSessionId] = useState("");
   const [credential, setCredential] = useState("");
   const [client, setClient] = useState<ViewerClient | null>(null);
+  const [viewerBearer, setViewerBearer] = useState<string | null>(null);
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<ApiErrorKind | null>(null);
   const [loading, setLoading] = useState(false);
+  const [softRefreshing, setSoftRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState<"frames" | "history" | null>(null);
   const [filter, setFilter] = useState("");
   const [autoRefresh, setAutoRefresh] = useState(false);
+  const [liveDataHint, setLiveDataHint] = useState<string | null>(null);
+  const [streamPhase, setStreamPhase] = useState<LiveStreamPhase | "disabled">("disabled");
+  const [operatorSend, setOperatorSend] = useState<
+    ((text: string) => Promise<{ ok: boolean; error?: string }>) | null
+  >(null);
   const inFlight = useRef<AbortController | null>(null);
+  const loadGeneration = useRef(0);
+  const hasDisplayedData = useRef(false);
+  useEffect(() => {
+    hasDisplayedData.current = data !== null;
+  }, [data]);
 
   const formValid = normalizeBaseUrl(baseUrl) !== null && isSessionId(sessionId) && isViewerCredential(credential);
 
-  const load = useCallback(async (target: ViewerClient) => {
+  const load = useCallback(async (target: ViewerClient, options?: { soft?: boolean }) => {
+    const generation = ++loadGeneration.current;
     inFlight.current?.abort();
     const controller = new AbortController();
     inFlight.current = controller;
-    setLoading(true);
+    const soft = Boolean(options?.soft && hasDisplayedData.current);
+    if (soft) {
+      setSoftRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const [session, frames, history, capabilities] = await Promise.all([
         target.getSession(controller.signal),
         target.listFrames(PAGE_SIZE, controller.signal),
         target.listHistory(PAGE_SIZE, controller.signal),
-        // Capabilities are informative only: their failure never blocks session data.
         target.getCapabilities(controller.signal).catch(() => null),
       ]);
       const health = await target.getHealth(controller.signal).catch(() => null);
+      if (generation !== loadGeneration.current) return;
       setData({
         session,
         frames: frames.frames,
@@ -108,17 +132,35 @@ export default function SessionViewer() {
       });
     } catch (caught) {
       const kind = caught instanceof ApiError ? caught.kind : "invalid_response";
-      if (kind !== "aborted") {
+      if (kind !== "aborted" && generation === loadGeneration.current) {
         setError(kind);
-        setData(null); // never keep showing data the credential may no longer cover
+        if (!soft) {
+          setData(null);
+        }
       }
     } finally {
       if (inFlight.current === controller) {
         inFlight.current = null;
+      }
+      if (generation === loadGeneration.current) {
         setLoading(false);
+        setSoftRefreshing(false);
       }
     }
   }, []);
+
+  const onLiveKitSessionEvent = useCallback(
+    (event: SessionDataNotification) => {
+      if (!client) return;
+      setLiveDataHint(
+        event.voice
+          ? "Mobile voice question detected — refreshing Q&A and frames from the API (notification only)."
+          : "Mobile question detected — refreshing Q&A and frames from the API (notification only).",
+      );
+      void load(client, { soft: true });
+    },
+    [client, load],
+  );
 
   useEffect(() => () => inFlight.current?.abort(), []);
 
@@ -127,7 +169,9 @@ export default function SessionViewer() {
   useEffect(() => {
     if (!client || !autoRefresh || !sessionActive) return;
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible" && !inFlight.current) void load(client);
+      if (document.visibilityState === "visible" && !inFlight.current) {
+        void load(client, { soft: true });
+      }
     }, AUTO_REFRESH_MS);
     return () => clearInterval(timer);
   }, [client, autoRefresh, sessionActive, load]);
@@ -157,9 +201,12 @@ export default function SessionViewer() {
   function connect(event: FormEvent) {
     event.preventDefault();
     try {
-      const next = createViewerClient({ baseUrl, sessionId, credential });
+      const trimmedCredential = credential.trim();
+      loadGeneration.current += 1;
+      const next = createViewerClient({ baseUrl, sessionId, credential: trimmedCredential });
+      setViewerBearer(trimmedCredential);
       setClient(next);
-      setCredential(""); // the client holds it in a closure; clear the visible field
+      setCredential("");
       void load(next);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.kind : "bad_request");
@@ -167,8 +214,10 @@ export default function SessionViewer() {
   }
 
   function disconnect() {
+    loadGeneration.current += 1;
     inFlight.current?.abort();
     setClient(null);
+    setViewerBearer(null);
     setData(null);
     setError(null);
     setCredential("");
@@ -181,10 +230,8 @@ export default function SessionViewer() {
     setData(null); // credential expired/revoked: stop showing session data
   }, []);
 
-  const frames = data ? data.frames.filter((f) => matches(filter, ...f.detection_preview, ...f.ocr_preview)) : [];
-  const history = data
-    ? data.history.filter((h) => matches(filter, h.question_text, h.answer_text))
-    : [];
+  const frames = data ? filterFrames(data.frames, filter) : [];
+  const history = data ? filterHistory(data.history, filter) : [];
 
   if (!client) {
     return (
@@ -211,11 +258,13 @@ export default function SessionViewer() {
   }
 
   return (
-    <section className="panel" aria-labelledby="session-title" aria-busy={loading}>
+    <section className="panel" aria-labelledby="session-title" aria-busy={loading || softRefreshing}>
       <div className="panel-header">
         <h1 id="session-title">Session</h1>
         <div className="actions">
-          <button type="button" onClick={() => void load(client)} disabled={loading}>Refresh</button>
+          <button type="button" onClick={() => void load(client, { soft: Boolean(data) })} disabled={loading}>
+            {softRefreshing ? "Refreshing…" : "Refresh"}
+          </button>
           <label className="toggle">
             <input
               type="checkbox"
@@ -223,15 +272,28 @@ export default function SessionViewer() {
               onChange={(e) => setAutoRefresh(e.target.checked)}
               disabled={!sessionActive}
             />
-            Auto-refresh every 15 s
+            Auto-refresh every {AUTO_REFRESH_MS / 1000} s (min 5 s)
           </label>
           <button type="button" className="secondary" onClick={disconnect}>Disconnect</button>
         </div>
       </div>
-      <p role="status" aria-live="polite" className="muted">
-        {loading ? "Loading session data…" : data ? `Live backend data, loaded ${data.loadedAt.toLocaleTimeString()}.` : ""}
+      <p role="status" aria-live="polite" className="muted connection-status">
+        {loading
+          ? "Loading session data…"
+          : softRefreshing
+            ? "Refreshing frames and answers…"
+            : data
+              ? `Connected — viewer session ${data.session.session_id}. Data loaded ${data.loadedAt.toLocaleTimeString()}.`
+              : ""}
       </p>
-      {error && <p role="alert" className="error">{ERROR_TEXT[error]}</p>}
+      {error && (
+        <p role="alert" className="error">
+          {ERROR_TEXT[error]}{" "}
+          <button type="button" className="secondary retry-inline" onClick={() => void load(client, { soft: Boolean(data) })}>
+            Retry
+          </button>
+        </p>
+      )}
       {data && (
         <>
           <dl className="facts">
@@ -244,7 +306,40 @@ export default function SessionViewer() {
             <div><dt>Live stream consent</dt><dd>{data.session.consent.live_stream ? "Given" : "Not given"}</dd></div>
             <div><dt>Media stored</dt><dd>No (not supported)</dd></div>
           </dl>
-          <p className="muted">Live video is not shown: streaming is disabled until LiveKit is verified.</p>
+          {viewerBearer && normalizeBaseUrl(baseUrl) && (
+            <LiveStreamPanel
+              apiBase={normalizeBaseUrl(baseUrl)!}
+              sessionId={sessionId.trim().toLowerCase()}
+              viewerBearer={viewerBearer}
+              enabled={
+                data.session.status === "active" &&
+                data.session.consent.live_stream &&
+                Boolean(data.capabilities?.media_streaming_enabled)
+              }
+              liveKitRole="operator"
+              onSessionEvent={onLiveKitSessionEvent}
+              onPhaseChange={(p) => setStreamPhase(p)}
+              onOperatorSendReady={(send) => setOperatorSend(() => send)}
+            />
+          )}
+          {data.capabilities?.media_streaming_enabled && (
+            <OperatorMessagingPanel
+              sessionId={sessionId.trim().toLowerCase()}
+              streamPhase={streamPhase}
+              operatorGrantsAvailable={data.capabilities.media_streaming_enabled}
+              onSend={operatorSend ?? undefined}
+            />
+          )}
+          {liveDataHint && (
+            <p role="status" className="muted">
+              {liveDataHint}
+            </p>
+          )}
+          {data.session.consent.live_stream && data.capabilities && !data.capabilities.media_streaming_enabled && (
+            <p className="muted">
+              Live stream consent is on, but the backend has not enabled media streaming (LiveKit env / MEDIA_STREAMING_ENABLED).
+            </p>
+          )}
 
           <h2>Assistant capabilities</h2>
           {data.capabilities ? (
@@ -253,7 +348,23 @@ export default function SessionViewer() {
                 <div><dt>Object detection</dt><dd>{describeComponent(data.capabilities.object_detection)}</dd></div>
                 <div><dt>Text reading (OCR)</dt><dd>{describeComponent(data.capabilities.ocr)}</dd></div>
                 <div><dt>Frame analysis</dt><dd>{data.capabilities.frame_ingestion_enabled ? "Enabled (development)" : "Disabled"}</dd></div>
-                <div><dt>Answers</dt><dd>{data.capabilities.answer_provider} ({data.capabilities.answer_languages.join(", ")})</dd></div>
+                <div>
+                  <dt>Answers</dt>
+                  <dd>
+                    {data.capabilities.answer_provider} (
+                    {data.capabilities.answer_languages.join(", ")})
+                  </dd>
+                </div>
+                {data.capabilities.answer_language_certification && (
+                  <div>
+                    <dt>Answer certification</dt>
+                    <dd>
+                      {Object.entries(data.capabilities.answer_language_certification)
+                        .map(([lang, status]) => `${lang}: ${status}`)
+                        .join("; ")}
+                    </dd>
+                  </div>
+                )}
                 <div><dt>Speech</dt><dd>{describeComponent(data.capabilities.speech_to_text)}</dd></div>
               </dl>
               <p className="hint">{data.capabilities.note}</p>
@@ -281,59 +392,21 @@ export default function SessionViewer() {
             autoComplete="off"
           />
 
-          <details className="frame-summary">
-          <summary>Frame summary ({data.frames.length} loaded)</summary>
-          {data.frames.length === 0 ? (
-            <p className="empty">No evidence has been recorded for this session.</p>
-          ) : frames.length === 0 ? (
-            <p className="empty">No loaded evidence matches the filter.</p>
-          ) : (
-            <ul className="evidence-list">
-              {frames.map((frame) => (
-                <li key={frame.frame_id}>
-                  <time dateTime={frame.captured_at}>{formatTime(frame.captured_at)}</time>
-                  <p><strong>Objects:</strong> {frame.detection_preview.length ? frame.detection_preview.join(", ") : "none detected"}</p>
-                  <p dir="auto"><strong>Text:</strong> {frame.ocr_preview.length ? frame.ocr_preview.map((t) => `"${t}"`).join(", ") : "none read"}</p>
-                  {frame.quality_score !== null && (
-                    <p className="muted">Image quality estimate: {Math.round(frame.quality_score * 100)}%</p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {data.framesCursor && (
-            <button type="button" className="secondary" onClick={() => void loadMore("frames")} disabled={loadingMore !== null}>
-              {loadingMore === "frames" ? "Loading…" : "Load older evidence"}
-            </button>
-          )}
-          </details>
+          <FramesTimeline
+            frames={data.frames}
+            filtered={frames}
+            hasMore={Boolean(data.framesCursor)}
+            loadingMore={loadingMore === "frames"}
+            onLoadMore={() => void loadMore("frames")}
+          />
 
-          <h2>Questions and answers</h2>
-          {data.history.length === 0 ? (
-            <p className="empty">No questions have been asked in this session.</p>
-          ) : history.length === 0 ? (
-            <p className="empty">No loaded answers match the filter.</p>
-          ) : (
-            <ul className="history-list">
-              {history.map((item) => (
-                <li key={item.answer_id} lang={item.language} dir={item.language === "ar" ? "rtl" : "ltr"}>
-                  <time dateTime={item.created_at}>{formatTime(item.created_at)}</time>
-                  <p><strong>Q:</strong> {item.question_text}</p>
-                  <p><strong>A:</strong> {item.answer_text}</p>
-                  <p className={`uncertainty uncertainty-${item.uncertainty.level}`}>
-                    Uncertainty: {item.uncertainty.level}
-                    {item.uncertainty.reason_code ? ` — ${item.uncertainty.reason_code.replaceAll("_", " ")}` : ""}
-                    {" "}({item.evidence_refs.length} evidence frame{item.evidence_refs.length === 1 ? "" : "s"})
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-          {data.historyCursor && (
-            <button type="button" className="secondary" onClick={() => void loadMore("history")} disabled={loadingMore !== null}>
-              {loadingMore === "history" ? "Loading…" : "Load older answers"}
-            </button>
-          )}
+          <QaHistoryPanel
+            items={data.history}
+            filtered={history}
+            hasMore={Boolean(data.historyCursor)}
+            loadingMore={loadingMore === "history"}
+            onLoadMore={() => void loadMore("history")}
+          />
         </>
       )}
     </section>

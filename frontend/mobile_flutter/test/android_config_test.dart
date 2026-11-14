@@ -15,11 +15,11 @@ void main() {
     expect(kAndroidApplicationId, 'com.viewsense.flutterdev');
   });
 
-  test('declares camera without microphone or storage permissions', () {
+  test('declares camera and optional microphone without storage permissions', () {
     expect(manifest, contains('android.permission.CAMERA'));
+    expect(manifest, contains('android.permission.RECORD_AUDIO'));
     expect(manifest, isNot(contains('android.permission.INTERNET')));
     for (final permission in [
-      'RECORD_AUDIO',
       'READ_EXTERNAL_STORAGE',
       'WRITE_EXTERNAL_STORAGE',
     ]) {

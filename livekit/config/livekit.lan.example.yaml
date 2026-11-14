@@ -1,0 +1,24 @@
+# ViewSense — self-hosted LiveKit on LAN (copy and edit NODE IP before use).
+# Mount this file in docker-compose (see livekit/docker-compose.example.yml).
+# Credentials: LIVEKIT_KEYS="<key>: <secret>" — never commit secrets.
+
+port: 7880
+bind_addresses:
+  - "0.0.0.0"
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+  # REQUIRED for phone on Wi‑Fi: set to the LAN IPv4 of the Docker host (not 127.0.0.1).
+  # Example: 192.168.1.119
+  node_ip: "REPLACE_WITH_LAN_IPV4"
+  use_external_ip: false
+
+room:
+  auto_create: false
+
+logging:
+  level: info
+
+# No egress/recording — aligns with project privacy rules.

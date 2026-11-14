@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
+import threading
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Callable, Protocol
 
 from app.services.speech.audio import ValidatedAudio
 
@@ -109,19 +110,43 @@ def _require_path(path: str | Path, what: str) -> Path:
     return resolved
 
 
+WhisperModelFactory = Callable[[str, str, str], object]
+
+
 class FasterWhisperStt:
-    """faster-whisper adapter. NOT VERIFIED (package and weights not installed)."""
+    """faster-whisper adapter (Task 33). Lazy load via SpeechRuntime; ``local_files_only`` — no downloads."""
 
     name = "faster-whisper"
     languages = SPEECH_LANGUAGES
 
-    def __init__(self, model_dir: str, *, device: str = "cpu", compute_type: str = "int8") -> None:
+    def __init__(
+        self,
+        model_dir: str,
+        *,
+        device: str = "cpu",
+        compute_type: str = "int8",
+        model_size: str = "tiny",
+        model_factory: WhisperModelFactory | None = None,
+        max_concurrent: int = 1,
+    ) -> None:
+        self.model_size = model_size
+        self.device = device
+        self.compute_type = compute_type
         path = _require_path(model_dir, "Whisper model directory")
+        self._infer_lock = threading.BoundedSemaphore(max(1, max_concurrent))
+        if model_factory is not None:
+            self._model = model_factory(str(path), device, compute_type)
+            return
         try:
             from faster_whisper import WhisperModel
         except ImportError as exc:
             raise SpeechUnavailable("faster-whisper is not installed") from exc
-        self._model = WhisperModel(str(path), device=device, compute_type=compute_type, local_files_only=True)
+        self._model = WhisperModel(
+            str(path),
+            device=device,
+            compute_type=compute_type,
+            local_files_only=True,
+        )
 
     def transcribe(self, audio: ValidatedAudio, language: str) -> Transcript:
         if language not in self.languages:
@@ -135,10 +160,12 @@ class FasterWhisperStt:
             samples = samples.reshape(-1, 2).mean(axis=1)
         if audio.sample_rate != 16000:
             raise SpeechUnavailable("resampling to 16 kHz is not implemented; send 16 kHz audio")
-        segments, info = self._model.transcribe(samples, language=language, vad_filter=True)
-        segments = list(segments)
+        with self._infer_lock:
+            segments, info = self._model.transcribe(samples, language=language, vad_filter=True)
+            segments = list(segments)
         text = " ".join(s.text.strip() for s in segments)
         confidence = None
         if segments:
             confidence = float(sum(min(1.0, max(0.0, 1 - s.no_speech_prob)) for s in segments) / len(segments))
-        return Transcript(text=text, language=info.language, confidence=confidence)
+        detected = getattr(info, "language", language) or language
+        return Transcript(text=text, language=detected, confidence=confidence)

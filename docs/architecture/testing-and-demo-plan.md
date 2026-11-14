@@ -43,7 +43,14 @@
 
 ---
 
-## 3. Manual demo script (≈5 minutes)
+## 3. Mock API demo script (no LiveKit)
+
+| Artifact | Purpose |
+|----------|---------|
+| `scripts/viewsense_mock_e2e_demo.py` | Task **68** in-process mock walkthrough |
+| `docs/viewsense-mock-e2e-demo.md` | Setup, run, troubleshooting |
+
+## 4. Manual LAN demo script (≈5 minutes)
 
 1. Start PostgreSQL, LiveKit OSS, FastAPI on LAN laptop.  
 2. Open Flutter app — consent — join session.  
@@ -57,7 +64,7 @@
 
 ---
 
-## 4. Safety/privacy tests
+## 5. Safety/privacy tests
 
 | Test | Expect |
 |------|--------|
@@ -70,7 +77,7 @@
 
 ---
 
-## 5. Regression
+## 6. Regression
 
 - Keep **MockVlmProvider** tests always green.  
 - Contract JSON schema tests against `docs/api-contract.md`.  
@@ -78,7 +85,7 @@
 
 ---
 
-## 6. Changelog
+## 7. Changelog
 
 | Version | Date |
 |---------|------|

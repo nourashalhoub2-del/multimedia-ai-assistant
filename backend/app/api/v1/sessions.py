@@ -21,11 +21,13 @@ from app.core.exceptions import TooManyRequestsError
 from app.schemas.errors import ErrorResponse
 from app.schemas.sessions import (
     ConsentInput,
+    EvidencePurgeReport,
     SessionCreate,
     SessionCreateResponse,
     SessionResponse,
     ViewerGrantResponse,
 )
+from app.services.storage.evidence_purge import EvidencePurgeResult, purge_derived_evidence
 from app.config import Settings, get_settings
 from app.services.livekit.room_control import RoomController, close_room_safely
 from app.services.memory.visual_memory import VisualMemory
@@ -43,21 +45,29 @@ Memory = Annotated[VisualMemory | None, Depends(get_visual_memory_optional)]
 Ingestion = Annotated[object | None, Depends(get_frame_ingestion_optional)]
 
 
-def purge_derived_evidence(session_id: UUID, store: SessionStore, memory, ingestion) -> None:
-    """Delete derived visual evidence of one session (never Q&A history, D9).
+def _attach_purge_report(
+    session: SessionResponse, result: EvidencePurgeResult | None
+) -> SessionResponse:
+    if result is None:
+        return session
+    return session.model_copy(
+        update={"evidence_purge": EvidencePurgeReport(**result.to_report())}
+    )
 
-    Idempotent. Failures are isolated per store so one failing store never
-    leaves the others undeleted; counts only are logged.
-    """
-    for action in (
-        lambda: ingestion.forget_session(session_id) if ingestion is not None else 0,
-        lambda: store.delete_frames(session_id),
-        lambda: memory.delete_session(session_id) if memory is not None else 0,
-    ):
-        try:
-            action()
-        except Exception as exc:  # noqa: BLE001
-            logger.error("evidence purge step failed (%s)", type(exc).__name__)
+
+def _end_and_purge(
+    session_id: UUID,
+    registry: SessionRegistry,
+    rooms: RoomController,
+    store: SessionStore,
+    memory,
+    ingestion,
+) -> SessionResponse:
+    ended = registry.end_session(session_id)
+    close_room_safely(rooms, ended.room_name, reason="session_ended")
+    purge = purge_derived_evidence(session_id, store, memory, ingestion)
+    return _attach_purge_report(ended, purge)
+
 
 _AUTH_ERRORS: dict[int | str, dict[str, object]] = {
     401: {"model": ErrorResponse, "description": "Missing, invalid, expired or revoked credential"},
@@ -140,7 +150,8 @@ def put_consent(
         and previous.consent.camera
         and not updated.consent.camera
     ):
-        purge_derived_evidence(session_id, store, memory, ingestion)
+        purge = purge_derived_evidence(session_id, store, memory, ingestion)
+        updated = _attach_purge_report(updated, purge)
     if updated.room_name != previous_room:
         # A media-consent withdrawal retired the previous room generation: close it.
         # Tokens issued for it stay bound to it and can never join the new room.
@@ -179,9 +190,24 @@ def end_session(
     ingestion: Ingestion = None,
 ) -> SessionResponse:
     authorize_session(principal, session_id, ("owner",))
-    ended = registry.end_session(session_id)
-    close_room_safely(rooms, ended.room_name, reason="session_ended")
-    # Derived visual evidence of an ended session is deleted (idempotent).
-    # Q&A history is unaffected (retention decision D9).
-    purge_derived_evidence(session_id, store, memory, ingestion)
-    return ended
+    return _end_and_purge(session_id, registry, rooms, store, memory, ingestion)
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    response_model=SessionResponse,
+    responses=_AUTH_ERRORS,
+    summary="End the session and delete its derived visual evidence",
+)
+def delete_session(
+    session_id: UUID,
+    principal: PrincipalDep,
+    registry: Registry,
+    rooms: Rooms,
+    store: Store,
+    memory: Memory = None,
+    ingestion: Ingestion = None,
+) -> SessionResponse:
+    """REST alias for ``POST /sessions/{id}/end`` (task 66 retention/deletion)."""
+    authorize_session(principal, session_id, ("owner",))
+    return _end_and_purge(session_id, registry, rooms, store, memory, ingestion)

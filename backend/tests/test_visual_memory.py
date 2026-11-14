@@ -31,6 +31,7 @@ from app.services.memory.visual_memory import (
     INSERT_OBSERVATION,
     INSERT_OCR,
     SEARCH,
+    SEARCH_SIMILAR,
     InMemoryVisualMemory,
     PostgresVisualMemory,
     VisualMemoryRefused,
@@ -202,7 +203,7 @@ class FakeConnection:
                 return []
             self.observations.add(params[0])
             return [(params[0],)]
-        if sql == SEARCH:
+        if sql == SEARCH or sql == SEARCH_SIMILAR:
             return self.search_rows
         if sql.startswith("DELETE"):
             return [(uuid4(),)]
@@ -267,7 +268,7 @@ def test_escape_like() -> None:
     assert escape_like("a\\b%c_d") == "a\\\\b\\%c\\_d"
 
 
-@pytest.mark.parametrize("sql", [INSERT_OBSERVATION, INSERT_DETECTION, INSERT_OCR, SEARCH, DELETE_SESSION])
+@pytest.mark.parametrize("sql", [INSERT_OBSERVATION, INSERT_DETECTION, INSERT_OCR, SEARCH, SEARCH_SIMILAR, DELETE_SESSION])
 def test_sql_is_parameterised_and_session_scoped(sql: str) -> None:
     assert "{" not in sql and "%s" in sql
     assert "session_id" in sql

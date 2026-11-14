@@ -85,7 +85,13 @@ class SpeechRuntime:
             try:
                 from app.services.speech.providers import FasterWhisperStt
 
-                self._stt = FasterWhisperStt(s.stt_model_dir, device=s.stt_device)
+                self._stt = FasterWhisperStt(
+                    s.stt_model_dir,
+                    device=s.stt_device,
+                    compute_type=s.stt_compute_type,
+                    model_size=s.stt_model_size,
+                    max_concurrent=s.voice_max_concurrent,
+                )
                 self._stt_status = SpeechComponent(s.stt_provider, "ready")
             except SpeechUnavailable as exc:
                 reason = getattr(exc, "reason", None) or (

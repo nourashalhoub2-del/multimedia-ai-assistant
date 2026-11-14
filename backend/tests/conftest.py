@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_memory_store, get_session_registry
+from app.api.deps import get_memory_store, get_session_registry, reset_dependency_caches_for_tests
 from app.config import LEGACY_AUTH_ACK_VALUE, get_settings
 from app.main import create_app
 from app.services.sessions.registry import InMemorySessionRegistry
@@ -47,17 +47,25 @@ def session_registry(fake_clock: FakeClock) -> InMemorySessionRegistry:
     )
 
 
+@pytest.fixture(autouse=True)
+def _reset_dependency_singletons() -> Generator[None, None, None]:
+    """Prevent VLM/settings singleton leakage between tests (Wave 7 regression)."""
+    reset_dependency_caches_for_tests()
+    yield
+    reset_dependency_caches_for_tests()
+
+
 def _make_client(
     memory_store: MemoryStore, session_registry: InMemorySessionRegistry
 ) -> Generator[TestClient, None, None]:
-    get_settings.cache_clear()
+    reset_dependency_caches_for_tests()
     app = create_app()
     app.dependency_overrides[get_memory_store] = lambda: memory_store
     app.dependency_overrides[get_session_registry] = lambda: session_registry
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
-    get_settings.cache_clear()
+    reset_dependency_caches_for_tests()
 
 
 @pytest.fixture
@@ -87,6 +95,7 @@ def secure_client(
 ) -> Generator[TestClient, None, None]:
     """Default production-equivalent mode: session credentials enforced."""
     monkeypatch.setenv("SESSION_AUTH_MODE", "enforced")
+    monkeypatch.setenv("VLM_PROVIDER", "mock")
     yield from _make_client(memory_store, session_registry)
 
 

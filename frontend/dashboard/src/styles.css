@@ -331,3 +331,58 @@ h1 {
 .frame-summary { margin-top: var(--space-6); }
 .frame-summary summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 .connectivity { margin-top: var(--space-3); }
+.connection-status { font-weight: 600; }
+.retry-inline { margin-inline-start: var(--space-2); vertical-align: baseline; }
+.timeline-ol { list-style: decimal; padding-inline-start: 1.25rem; }
+.frames-timeline, .qa-history { margin-top: var(--space-6); }
+.evidence-ref-line { margin-top: var(--space-2); }
+
+.live-panel {
+  margin-top: var(--space-6);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-large);
+  background: var(--color-surface);
+}
+
+.live-video-shell {
+  position: relative;
+  margin-top: var(--space-3);
+  aspect-ratio: 16 / 9;
+  max-width: 48rem;
+  border-radius: var(--radius-small);
+  overflow: hidden;
+  background: #0a1630;
+}
+
+.live-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.live-video-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  margin: 0;
+  color: #e8f0ff;
+  text-align: center;
+  pointer-events: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

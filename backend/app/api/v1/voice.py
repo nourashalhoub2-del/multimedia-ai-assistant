@@ -4,7 +4,8 @@ MOUNTED ONLY when VOICE_QUESTIONS_ENABLED=true (development/test, enforced auth)
 No mobile client sends audio: the Android app has no microphone permission.
 
 Request: owner bearer credential; body = 16-bit PCM WAV (``audio/wav``),
-<= 2 MiB / 30 s; query ``language`` (en|ar), ``speak`` (default true), ``rate``.
+<= 2 MiB / 30 s; query ``language`` (en|ar STT), ``answer_language`` (en|ar,
+default en), ``speak`` (default true), ``rate``.
 Microphone consent is checked BEFORE the body is read and again between stages.
 Audio in and out lives in memory only: never stored or logged. Synthesized
 speech is returned inline (base64 WAV, bounded); the text answer is always
@@ -32,6 +33,7 @@ from app.core.exceptions import (
     ServiceUnavailableError,
     TooManyRequestsError,
 )
+from app.services.questions.answer_language_policy import ensure_answer_language_allowed
 from app.schemas.questions import QuestionResponse
 from app.services.questions.question_service import QuestionService
 from app.services.sessions.rate_limit import SlidingWindowRateLimiter
@@ -118,10 +120,12 @@ async def voice_question(
     runtime: Annotated[SpeechRuntime, Depends(get_speech_runtime)],
     settings: Annotated[Settings, Depends(get_settings)],
     language: Literal["en", "ar"] = "en",
+    answer_language: Literal["en", "ar"] = "en",
     speak: bool = True,
     rate: Annotated[float, Query(ge=0.5, le=2.0)] = 1.0,
 ) -> VoiceAnswerResponse:
     authorize_session(principal, session_id, ("owner",))
+    ensure_answer_language_allowed(settings, answer_language)
     session = registry.get_session(session_id)
     if session.status != "active" or not session.consent.microphone:
         raise ForbiddenError("Microphone consent is required for voice questions.", error="consent_required")
@@ -155,7 +159,12 @@ async def voice_question(
     try:
         result = await run_in_threadpool(
             orchestrator.ask, session_id=session_id, consent=session.consent, session_active=True,
-            audio_wav=audio, language=language, speech_rate=rate, still_consented=still_consented, speak=speak,
+            audio_wav=audio,
+            language=language,
+            answer_language=answer_language,
+            speech_rate=rate,
+            still_consented=still_consented,
+            speak=speak,
         )
     except AudioValidationError as exc:
         raise FrameRejectedError(str(exc), status_code=422, error=f"audio_{exc.reason}") from exc

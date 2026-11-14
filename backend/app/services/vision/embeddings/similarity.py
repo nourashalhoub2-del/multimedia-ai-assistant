@@ -11,6 +11,9 @@ from __future__ import annotations
 # Documented default; ingestion passes Settings.frame_embedding_duplicate_max_distance.
 DEFAULT_NEAR_DUPLICATE_MAX_DISTANCE = 0.06
 
+# Documented with synthetic vectors in docs/vision-embedding-similarity-threshold.md
+# and backend/tests/test_embedding_near_duplicate.py (not real OpenCLIP).
+
 
 def cosine_distance(a: list[float], b: list[float]) -> float:
     dot = sum(x * y for x, y in zip(a, b, strict=True))

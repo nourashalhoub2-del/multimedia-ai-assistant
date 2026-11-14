@@ -16,7 +16,7 @@ POSTGRES_UNAVAILABLE_MESSAGE = (
 
 
 def validate_persistence_backends(settings: Settings) -> None:
-    """Visual memory FK requires matching session rows in assistant_sessions."""
+    """PostgreSQL adapters require matching session rows in assistant_sessions."""
     if (
         settings.visual_memory_backend.strip().lower() == "postgres"
         and settings.session_registry_backend != "postgres"
@@ -24,6 +24,14 @@ def validate_persistence_backends(settings: Settings) -> None:
         raise RuntimeError(
             "VISUAL_MEMORY_BACKEND=postgres requires SESSION_REGISTRY_BACKEND=postgres "
             "so assistant_sessions rows exist for visual_observations foreign keys."
+        )
+    if (
+        settings.session_store_backend.strip().lower() == "postgres"
+        and settings.session_registry_backend != "postgres"
+    ):
+        raise RuntimeError(
+            "SESSION_STORE_BACKEND=postgres requires SESSION_REGISTRY_BACKEND=postgres "
+            "so assistant_sessions rows exist for session_store_frames foreign keys."
         )
 
 

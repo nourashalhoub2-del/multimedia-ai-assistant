@@ -238,10 +238,12 @@ def test_cancellation_stops_before_answering() -> None:
     assert questions.asked == []
 
 
-def test_arabic_voice_round_trip() -> None:
+def test_arabic_transcription_can_use_english_answer_language() -> None:
     orch, questions = orchestrator(stt=FakeStt(Transcript("ماذا أمامي", "ar", 0.8)))
-    result = ask(orch, language="ar")
-    assert questions.asked[0].language == "ar" and result.speech.voice == "ar-test"
+    result = ask(orch, language="ar", answer_language="en")
+    assert questions.asked[0].language == "en"
+    assert result.answer.language == "en"
+    assert result.speech is not None and result.speech.voice == "en-test"
 
 
 def test_real_stt_adapter_refuses_missing_model(tmp_path) -> None:

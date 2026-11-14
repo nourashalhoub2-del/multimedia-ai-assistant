@@ -12,7 +12,7 @@ from app.services.memory.visual_memory import VisualMemory
 from app.services.questions.question_service import QuestionService
 from app.services.sessions.rate_limit import SlidingWindowRateLimiter
 from app.services.sessions.registry import SessionRegistry
-from app.services.storage.memory_store import MemoryStore, SessionStore
+from app.services.storage.memory_store import SessionStore
 from app.services.vlm.factory import create_vlm_provider
 from app.services.vlm.protocol import VlmProvider
 
@@ -79,7 +79,7 @@ def get_frame_ingestion():
     return _FRAME_INGESTION
 
 
-def init_app_store(store: MemoryStore) -> None:
+def init_app_store(store: SessionStore) -> None:
     """Bind the application-scoped MemoryStore (called from lifespan)."""
     global _STORE
     _STORE = store
@@ -179,6 +179,6 @@ def get_question_service(
 
 
 def reset_dependency_caches_for_tests() -> None:
-    """Hook for tests that swap settings-dependent singletons (no-op for now)."""
+    """Clear settings cache and VLM singleton between tests."""
     get_settings.cache_clear()
     init_vlm_provider(None)

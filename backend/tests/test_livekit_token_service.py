@@ -43,6 +43,16 @@ def test_viewer_grants_are_receive_only() -> None:
     assert grants.can_publish_data is False
 
 
+def test_publisher_grants_av_and_data_unchanged() -> None:
+    grants = _video_grants_for_role(
+        "publisher", "assist-test-room", publish_sources=["camera"]
+    )
+    assert grants.can_publish is True
+    assert grants.can_publish_data is True
+    assert grants.can_subscribe is True
+    assert grants.can_publish_sources == ["camera"]
+
+
 def test_livekit_is_configured_requires_all_fields() -> None:
     assert not livekit_is_configured(Settings(_env_file=None))
     assert livekit_is_configured(

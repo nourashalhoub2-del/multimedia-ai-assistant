@@ -35,7 +35,8 @@ def test_schema_tables_exist(pg_conn) -> None:
             WHERE table_schema = 'public'
               AND table_name IN (
                 'schema_migrations', 'assistant_sessions', 'visual_observations',
-                'observation_detections', 'observation_ocr_lines'
+                'observation_detections', 'observation_ocr_lines',
+                'session_store_frames', 'session_qa_records'
               )
             ORDER BY table_name
             """
@@ -47,6 +48,8 @@ def test_schema_tables_exist(pg_conn) -> None:
         "visual_observations",
         "observation_detections",
         "observation_ocr_lines",
+        "session_store_frames",
+        "session_qa_records",
     }
 
 

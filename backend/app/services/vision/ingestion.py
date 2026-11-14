@@ -47,11 +47,12 @@ from app.services.vision.image_validation import ImageValidationError
 from app.services.vision.pipeline import ConsentRequired, ProcessingCancelled, VisionResult
 from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
 from app.services.vision.factory import VisionRuntime
+from app.services.vision.frame_persistence import persist_frame_metadata
+from app.services.vision.session_frame import process_session_frame
 
 logger = logging.getLogger(__name__)
 
 _DEDUP_WINDOW = 8
-_EMBEDDING_DEDUP_LOOKBACK = 8
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,7 @@ class FrameIngestionService:
         monotonic: Callable[[], float] = time.monotonic,
         max_tracked_sessions: int = 10_000,
         embedding_duplicate_max_distance: float = 0.06,
+        embedding_dedup_lookback: int = 8,
         vlm_frame_cache: EphemeralVlmFrameCache | None = None,
     ) -> None:
         self._registry = registry
@@ -107,6 +109,7 @@ class FrameIngestionService:
         self._sessions: OrderedDict[UUID, _SessionState] = OrderedDict()
         self._max_sessions = max_tracked_sessions
         self._embedding_dup_max_distance = embedding_duplicate_max_distance
+        self._embedding_dedup_lookback = max(1, min(embedding_dedup_lookback, 100))
         self.counters: dict[str, int] = {}
 
     # ----- public ---------------------------------------------------------------------
@@ -258,12 +261,29 @@ class FrameIngestionService:
         self.counters[key] = self.counters.get(key, 0) + 1
 
     def _near_duplicate_match(self, session_id: UUID, result: VisionResult) -> FrameEvidence | None:
-        """CLIP near-duplicate within the session (after pipeline, before store)."""
+        """CLIP near-duplicate within the session (after pipeline, before store).
+
+        Uses ``VisualMemory.search_similar`` for session-scoped historical frames,
+        then falls back to the session store recent list. No match without embeddings.
+        """
         ev = result.evidence
         if ev is None or ev.clip_embedding is None:
             return None
         query = ev.clip_embedding
-        for previous in self._store.list_recent_frame_evidence(session_id, limit=_EMBEDDING_DEDUP_LOOKBACK):
+        limit = self._embedding_dedup_lookback
+        try:
+            hits = self._memory.search_similar(session_id, query, limit=limit)
+        except Exception:
+            hits = []
+        for h in hits:
+            if h.frame_id == ev.frame_id:
+                continue
+            if h.distance > self._embedding_dup_max_distance:
+                break
+            prior = self._resolve_stored_frame(session_id, h.frame_id)
+            if prior is not None:
+                return prior
+        for previous in self._store.list_recent_frame_evidence(session_id, limit=limit):
             if previous.session_id != session_id or previous.clip_embedding is None:
                 continue
             if previous.frame_id == ev.frame_id:
@@ -274,6 +294,16 @@ class FrameIngestionService:
             except ValueError:
                 continue
         return None
+
+    def _resolve_stored_frame(self, session_id: UUID, frame_id: UUID) -> FrameEvidence | None:
+        for frame in self._store.list_recent_frame_evidence(session_id, limit=100):
+            if frame.frame_id == frame_id:
+                return frame
+        try:
+            batch = self._memory.fetch_observations(session_id, [frame_id])
+        except Exception:
+            return None
+        return batch[0] if batch else None
 
     def _state(self, session_id: UUID) -> _SessionState:
         state = self._sessions.get(session_id)
@@ -309,7 +339,8 @@ class FrameIngestionService:
     def _process(self, session_id, image_bytes, content_type, captured_at) -> VisionResult:
         session = self._registry.get_session(session_id)
         try:
-            return self._runtime.pipeline().process_frame(
+            return process_session_frame(
+                self._runtime.pipeline(),
                 session_id=session_id,
                 consent=session.consent,
                 session_active=session.status == "active",
@@ -335,10 +366,12 @@ class FrameIngestionService:
                 "Camera consent was withdrawn during processing; the result was discarded.",
                 error="consent_withdrawn",
             )
-        self._store.add_frame(result.evidence)
         try:
-            self._memory.record(
-                result.evidence,
+            persist_frame_metadata(
+                store=self._store,
+                memory=self._memory,
+                evidence=result.evidence,
+                expected_session_id=session_id,
                 consent=session.consent,
                 session_active=True,
                 retention=self._retention,
@@ -346,6 +379,7 @@ class FrameIngestionService:
             )
         except VisualMemoryRefused:
             self._count("memory_refused")
+            return False
         return True
 
     def runtime_status(self):

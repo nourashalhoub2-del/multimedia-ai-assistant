@@ -1,20 +1,15 @@
 """Opt-in REAL model smoke tests (object detection / OCR).
 
-SKIPPED BY DEFAULT. Nothing here has run yet in this repository: no model files
-are installed (docs/vision-model-setup.md). Until these pass, object detection
-and OCR must not be described as working.
+SKIPPED BY DEFAULT in normal CI/backend venv (no PaddleOCR wheels).
 
 Enable (absolute local paths; nothing is downloaded):
-    VIEWSENSE_REAL_YOLO_ONNX=C:\\models\\yolo11n.onnx         # needs onnxruntime
-    VIEWSENSE_REAL_OCR_DET_DIR=C:\\models\\PP-OCRv5_mobile_det # needs paddleocr
-    VIEWSENSE_REAL_OCR_REC_DIR=C:\\models\\en_PP-OCRv5_mobile_rec
-Optional real-scene fixture (non-private, consented image, NOT committed):
-    VIEWSENSE_REAL_SCENE_IMAGE=C:\\fixtures\\street_scene.jpg
-    VIEWSENSE_REAL_SCENE_EXPECT_LABEL=person
+    VIEWSENSE_REAL_YOLO_ONNX=C:\\models\\yolo11n.onnx
+    VIEWSENSE_REAL_OCR_DET_DIR=C:\\viewsense-models\\ocr\\det
+    VIEWSENSE_REAL_OCR_REC_DIR=C:\\viewsense-models\\ocr\\rec
+    VIEWSENSE_REAL_OCR_TEXTLINE_DIR=C:\\viewsense-models\\ocr\\textline_ori
+    PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
 
-The synthetic checks prove the adapter loads, runs on CPU and returns output that
-passes the evidence contract. Only the real-scene check says anything about
-recognition quality, and only for that one image.
+Run from the **isolated OCR venv** with backend on PYTHONPATH (see docs/vision-model-setup.md).
 """
 
 from __future__ import annotations
@@ -23,6 +18,8 @@ import io
 import os
 import time
 from pathlib import Path
+from datetime import datetime, timezone
+from uuid import uuid4
 
 import pytest
 
@@ -30,14 +27,18 @@ pytest.importorskip("PIL")
 pytest.importorskip("numpy")
 from PIL import Image, ImageDraw  # noqa: E402
 
+from app.schemas.evidence import FrameEvidence
 from app.services.vision.decoder import PillowDecoder  # noqa: E402
 from app.services.vision.image_validation import ImageLimits, validate_image  # noqa: E402
+from app.services.vision.ocr_metrics import character_error_rate, ocr_lines_to_text
 from app.services.vision.preprocessing import plan_preprocessing  # noqa: E402
 from app.services.vision.providers import OcrConfig, normalize_detections, normalize_ocr  # noqa: E402
+from tests.fixtures.ocr_render import load_ocr_en_fixtures, render_ocr_case
+from tests.ocr_real_support import build_paddle_engine, ocr_env_ready, require_real_ocr
+
+pytestmark = [pytest.mark.integration, pytest.mark.real_ocr]
 
 YOLO = os.environ.get("VIEWSENSE_REAL_YOLO_ONNX", "")
-OCR_DET = os.environ.get("VIEWSENSE_REAL_OCR_DET_DIR", "")
-OCR_REC = os.environ.get("VIEWSENSE_REAL_OCR_REC_DIR", "")
 SCENE = os.environ.get("VIEWSENSE_REAL_SCENE_IMAGE", "")
 
 
@@ -53,6 +54,12 @@ def _sign(text: str = "EXIT") -> bytes:
     buf = io.BytesIO()
     img.save(buf, "PNG")
     return buf.getvalue()
+
+
+def _ocr_lines_from_png(engine, png: bytes):
+    image = _decode(png)
+    raw = engine.read(image, frozenset({"en"}))
+    return normalize_ocr(raw, width=image.width, height=image.height, config=OcrConfig()), image
 
 
 @pytest.mark.skipif(not YOLO, reason="VIEWSENSE_REAL_YOLO_ONNX not set (no local model)")
@@ -85,15 +92,63 @@ def test_real_yolo_onnx_on_scene_fixture() -> None:
         assert expected in {d.label for d in detections}
 
 
-@pytest.mark.skipif(not (OCR_DET and OCR_REC), reason="PaddleOCR model dirs not set")
+@pytest.mark.skipif(not ocr_env_ready(), reason="PaddleOCR model dirs not set")
 def test_real_paddleocr_reads_a_rendered_sign() -> None:
-    pytest.importorskip("paddleocr")
-    from app.services.vision.adapters import PaddleOcrEngine
-
-    engine = PaddleOcrEngine(language="en", det_model_dir=OCR_DET, rec_model_dir=OCR_REC)
-    image = _decode(_sign("EXIT"))
-    lines = normalize_ocr(engine.read(image, frozenset({"en"})), width=image.width, height=image.height,
-                          config=OcrConfig())
+    require_real_ocr()
+    engine = build_paddle_engine()
+    lines, _ = _ocr_lines_from_png(engine, _sign("EXIT"))
     assert any("EXIT" in line.text.upper() for line in lines)
-    blank = _decode(_sign(""))
-    assert normalize_ocr(engine.read(blank, frozenset({"en"})), width=blank.width, height=blank.height) == []
+    blank_lines, _ = _ocr_lines_from_png(engine, _sign(""))
+    assert blank_lines == []
+
+
+@pytest.mark.skipif(not ocr_env_ready(), reason="PaddleOCR model dirs not set")
+def test_real_paddleocr_t02_exit_confidence() -> None:
+    """Testing plan T02: EXIT visible with confidence at or above threshold."""
+    require_real_ocr()
+    meta = load_ocr_en_fixtures()
+    threshold = float(meta["t02_exit_min_confidence"])
+    engine = build_paddle_engine()
+    case = next(c for c in meta["cases"] if c["id"] == "exit_sign")
+    lines, _ = _ocr_lines_from_png(engine, render_ocr_case(case))
+    hits = [ln for ln in lines if "EXIT" in ln.text.upper()]
+    assert hits, lines
+    assert hits[0].confidence >= threshold
+    assert 0.0 <= hits[0].bbox.x_min <= 1.0 and 0.0 <= hits[0].bbox.y_max <= 1.0
+
+
+@pytest.mark.skipif(not ocr_env_ready(), reason="PaddleOCR model dirs not set")
+def test_real_paddleocr_fixture_cer_suite() -> None:
+    """Measure CER on the small synthetic fixture set; print results for the audit log."""
+    require_real_ocr()
+    engine = build_paddle_engine()
+    results: list[tuple[str, float, str]] = []
+    for case in load_ocr_en_fixtures()["cases"]:
+        png = render_ocr_case(case)
+        lines, _ = _ocr_lines_from_png(engine, png)
+        if case.get("expect_empty"):
+            assert lines == [], case["id"]
+            results.append((case["id"], 0.0, ""))
+            continue
+        hyp = ocr_lines_to_text(lines)
+        cer = character_error_rate(reference=case["reference"], hypothesis=hyp)
+        results.append((case["id"], cer, hyp))
+        assert cer <= float(case["max_cer"]), (case["id"], cer, hyp, case["reference"])
+    for row in results:
+        print(f"ocr-cer {row[0]}: cer={row[1]:.4f} recognized={row[2]!r}")
+
+
+@pytest.mark.skipif(not ocr_env_ready(), reason="PaddleOCR model dirs not set")
+def test_real_paddleocr_ocr_line_contract_for_frame_evidence() -> None:
+    require_real_ocr()
+    engine = build_paddle_engine()
+    case = next(c for c in load_ocr_en_fixtures()["cases"] if c["id"] == "exit_sign")
+    lines, image = _ocr_lines_from_png(engine, render_ocr_case(case))
+    evidence = FrameEvidence(
+        frame_id=uuid4(),
+        session_id=uuid4(),
+        captured_at=datetime.now(timezone.utc),
+        ocr_lines=lines,
+    )
+    assert evidence.ocr_lines and evidence.ocr_lines[0].text
+    assert evidence.ocr_lines[0].confidence >= 0.0

@@ -97,6 +97,7 @@ class VoiceQuestionOrchestrator:
         session_active: bool,
         audio_wav: bytes,
         language: str,
+        answer_language: str | None = None,
         speech_rate: float = 1.0,
         cancel: threading.Event | None = None,
         still_consented: Callable[[], bool] | None = None,
@@ -106,6 +107,9 @@ class VoiceQuestionOrchestrator:
             raise MicrophoneConsentRequired("Microphone consent is required for voice questions.")
         if language not in SPEECH_LANGUAGES or language not in self._stt.languages:
             raise UnsupportedSpeechLanguage(language)
+        answer_lang = answer_language or "en"
+        if answer_lang not in SPEECH_LANGUAGES:
+            raise UnsupportedSpeechLanguage(answer_lang)
         rate = min(self._config.max_rate, max(self._config.min_rate, speech_rate))
         cancel = cancel or threading.Event()
 
@@ -120,7 +124,9 @@ class VoiceQuestionOrchestrator:
         text = check_transcript(transcript, expected_language=language, config=self._config)
         check()
 
-        answer = self._answer(QuestionCreate(session_id=session_id, question_text=text, language=language))
+        answer = self._answer(
+            QuestionCreate(session_id=session_id, question_text=text, language=answer_lang)
+        )
         spoken = spoken_answer(answer, max_chars=self._config.max_tts_chars)
         base = dict(transcript_confidence=transcript.confidence, spoken_text=spoken)
         if not speak:
@@ -134,7 +140,11 @@ class VoiceQuestionOrchestrator:
             # audio is withheld once consent is gone.
             return VoiceAnswer(text, answer, None, "consent_withdrawn", **base)
         try:
-            speech = self._timed(lambda: self._tts.synthesize(spoken, language, rate=rate), self._tts_timeout, "synthesis")
+            speech = self._timed(
+                lambda: self._tts.synthesize(spoken, answer_lang, rate=rate),
+                self._tts_timeout,
+                "synthesis",
+            )
         except SpeechTimeout:
             return VoiceAnswer(text, answer, None, "tts_timeout", **base)
         except SpeechUnavailable:

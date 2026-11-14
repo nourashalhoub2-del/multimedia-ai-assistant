@@ -143,6 +143,12 @@ class PostgresSessionRegistry:
 
         return PostgresVisualMemory(self._db)
 
+    def build_session_store(self, *, max_frames_per_session: int):
+        """Reuse this registry's SQL connection for durable frame/Q&A history."""
+        from app.services.storage.postgres_session_store import PostgresSessionStore
+
+        return PostgresSessionStore(self._db, max_frames_per_session=max_frames_per_session)
+
     def now(self) -> datetime:
         return self._clock()
 
@@ -435,12 +441,14 @@ class PostgresSessionRegistry:
                 due = eligible[:batch_limit]
                 remaining = max(0, len(eligible) - len(due))
                 purged_credentials = 0
+                purged_ids: list[UUID] = []
                 for sid, _room_gen, _due_at in due:
                     creds = self._db.execute(
                         "SELECT COUNT(*) FROM session_credentials WHERE session_id = %s",
                         (str(sid),),
                     )[0][0]
                     purged_credentials += int(creds)
+                    purged_ids.append(sid)
                     self._db.execute(_DELETE_SESSION, (str(sid),))
                     self._audit(
                         sid,
@@ -454,6 +462,7 @@ class PostgresSessionRegistry:
             newly_expired=newly_expired,
             remaining_due=remaining,
             expired_rooms=tuple(expired_rooms),
+            purged_session_ids=tuple(purged_ids),
         )
 
     def audit_events(self, session_id: UUID | None = None) -> list[RetentionAuditEvent]:

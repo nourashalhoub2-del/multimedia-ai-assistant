@@ -534,7 +534,7 @@ def test_consent_withdrawal_blocks_new_tokens(
     assert withdraw.status_code == 200
     assert withdraw.json()["consent"]["live_stream"] is False
 
-    for token, role in ((owner, "publisher"), (viewer, "viewer")):
+    for token, role in ((owner, "publisher"), (viewer, "viewer"), (viewer, "operator")):
         response = secure_client.post(
             "/api/v1/livekit/token",
             json={"session_id": session_id, "role": role},

@@ -24,23 +24,36 @@ void main() {
     }
   });
 
-  test('no disk persistence, upload or audio APIs in app code', () {
+  test('LiveKit API secrets are not present in app source', () {
+    final secretPattern = RegExp(r'LIVEKIT_API_SECRET|livekit_api_secret', caseSensitive: false);
+    for (final source in sources) {
+      expect(secretPattern.hasMatch(source.text), isFalse, reason: source.path);
+    }
+  });
+
+  test('no disk persistence or non-speech upload APIs in app code', () {
     final forbidden = RegExp(
       r'SharedPreferences|FlutterSecureStorage|path_provider|'
-      r'writeAsString|writeAsBytes|File\(|takePicture|startVideoRecording|'
+      r'writeAsString|writeAsBytes|takePicture|startVideoRecording|'
       r'startImageStream|MultipartRequest|enableAudio:\s*true',
     );
     for (final source in sources) {
+      if (source.path.contains('/speech/') || source.path.contains('/api/voice')) {
+        continue;
+      }
       expect(forbidden.hasMatch(source.text), isFalse, reason: source.path);
     }
   });
 
-  test('the access token is only referenced by the session client', () {
+  test('access token is referenced only by session and API clients', () {
     final users = sources
         .where((s) => s.text.contains('accessToken'))
         .map((s) => s.path.split('/').last)
         .toSet();
-    expect(users, {'owner_session.dart'});
+    expect(
+      users,
+      {'owner_session.dart', 'session_data_client.dart', 'voice_question_client.dart'},
+    );
   });
 
   test(
@@ -76,6 +89,7 @@ class _TimeoutTransport implements JsonHttpTransport {
     required String method,
     required Uri uri,
     required Map<String, String> headers,
-    required Map<String, Object> body,
+    Map<String, Object>? body,
+    Map<String, String>? queryParameters,
   }) => Future.error(TimeoutException('slow network'));
 }

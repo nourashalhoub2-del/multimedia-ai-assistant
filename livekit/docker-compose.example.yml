@@ -1,5 +1,11 @@
 # Example only — copy to docker-compose.yml and set secrets before use.
 # Do NOT run `docker compose pull` without team approval.
+#
+# LAN checklist (Task 14): see docs/livekit-lan-deployment.md
+# 1. Set LIVEKIT_NODE_IP to the host Wi‑Fi IPv4 (ipconfig) — NOT 127.0.0.1
+# 2. Set LIVEKIT_URL=ws://<same-ip>:7880 in backend .env (returned to Flutter/dashboard)
+# 3. Open Windows Firewall for TCP 7880,7881 and UDP 50000-50100 (team approval)
+# 4. docker compose up -d  (after Docker Desktop is running + image approved)
 
 services:
   livekit:
@@ -8,9 +14,14 @@ services:
     restart: unless-stopped
     ports:
       - "7880:7880"
+      - "7881:7881"
       - "7881:7881/udp"
       - "7882:7882/udp"
+      - "50000-50100:50000-50100/udp"
     environment:
       LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
-    command: --dev --bind 0.0.0.0
-    # Production: replace --dev with a config file mounted from ./config/livekit.yaml
+    volumes:
+      - ./config/livekit.lan.yaml:/livekit.yaml:ro
+    command: --config /livekit.yaml
+    # Quick dev-only fallback (no node_ip — phone on LAN will likely fail ICE):
+    # command: --dev --bind 0.0.0.0 --node-ip ${LIVEKIT_NODE_IP}

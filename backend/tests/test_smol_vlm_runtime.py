@@ -17,6 +17,17 @@ from app.services.vlm.smol_vlm_runtime import (
 )
 
 
+def _require_transformers_auto() -> tuple[type, type]:
+    """Skip when optional `transformers` stack is missing or ABI-broken (numpy/sklearn)."""
+    pytest.importorskip("transformers")
+    try:
+        from transformers import AutoModelForVision2Seq, AutoProcessor
+
+        return AutoProcessor, AutoModelForVision2Seq
+    except ValueError as exc:
+        pytest.skip(f"transformers unusable in this environment: {exc}")
+
+
 def _checkpoint(tmp_path: Path) -> Path:
     directory = tmp_path / "smol"
     directory.mkdir()
@@ -36,7 +47,7 @@ def test_validate_checkpoint_requires_config_and_weights(tmp_path: Path) -> None
 
 
 def test_load_uses_local_files_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    pytest.importorskip("transformers")
+    auto_processor, auto_model = _require_transformers_auto()
     directory = _checkpoint(tmp_path)
     captured: dict = {}
 
@@ -59,14 +70,14 @@ def test_load_uses_local_files_only(monkeypatch: pytest.MonkeyPatch, tmp_path: P
         assert kwargs.get("local_files_only") is True
         return _Model()
 
-    monkeypatch.setattr("transformers.AutoProcessor.from_pretrained", fake_processor)
-    monkeypatch.setattr("transformers.AutoModelForVision2Seq.from_pretrained", fake_model)
+    monkeypatch.setattr(auto_processor, "from_pretrained", fake_processor)
+    monkeypatch.setattr(auto_model, "from_pretrained", fake_model)
     loaded = load_smol_vlm(directory)
     assert isinstance(loaded, LoadedSmolVlm)
 
 
 def test_hub_download_not_called(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    pytest.importorskip("transformers")
+    auto_processor, auto_model = _require_transformers_auto()
     directory = _checkpoint(tmp_path)
 
     def forbidden(*_a, **_k):
@@ -74,9 +85,10 @@ def test_hub_download_not_called(monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 
     hub = pytest.importorskip("huggingface_hub")
     monkeypatch.setattr(hub, "hf_hub_download", forbidden)
-    monkeypatch.setattr("transformers.AutoProcessor.from_pretrained", lambda *a, **k: MagicMock())
+    monkeypatch.setattr(auto_processor, "from_pretrained", lambda *a, **k: MagicMock())
     monkeypatch.setattr(
-        "transformers.AutoModelForVision2Seq.from_pretrained",
+        auto_model,
+        "from_pretrained",
         lambda *a, **k: type("M", (), {"eval": lambda s: s, "to": lambda s, d: s})(),
     )
     load_smol_vlm(directory)

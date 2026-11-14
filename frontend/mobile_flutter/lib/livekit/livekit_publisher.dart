@@ -1,0 +1,282 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:livekit_client/livekit_client.dart';
+
+import '../session/owner_session.dart';
+import 'livekit_room_port.dart';
+import 'livekit_token_client.dart';
+import 'operator_message_receiver.dart';
+import 'operator_messages.dart';
+import 'publisher_consent.dart';
+
+enum LiveKitPublisherPhase {
+  idle,
+  fetchingToken,
+  connecting,
+  connected,
+  reconnecting,
+  disconnecting,
+  error,
+}
+
+/// Mobile publisher: token from backend, tracks per consent only.
+class LiveKitPublisherController {
+  LiveKitPublisherController({
+    LiveKitTokenClient? tokenClient,
+    LiveKitRoomPort? roomPort,
+    Room Function()? roomFactory,
+  }) : _tokenClient = tokenClient ?? LiveKitTokenClient(),
+       _roomPort = roomPort,
+       _roomFactory = roomFactory ?? Room.new;
+
+  final LiveKitTokenClient _tokenClient;
+  final LiveKitRoomPort? _roomPort;
+  final Room Function() _roomFactory;
+
+  LiveKitPublisherPhase _phase = LiveKitPublisherPhase.idle;
+  String? _lastError;
+  String? _boundSessionId;
+  String? _boundBearer;
+  LiveKitRoomPort? _activePort;
+  SessionConsent? _activeConsent;
+  OperatorMessageReceiver? _operatorInbox;
+  final ValueNotifier<OperatorMessage?> operatorInboxMessage =
+      ValueNotifier<OperatorMessage?>(null);
+
+  LiveKitPublisherPhase get phase => _phase;
+  String? get lastError => _lastError;
+  bool get isConnected => _phase == LiveKitPublisherPhase.connected;
+
+  bool get isRecovering =>
+      _phase == LiveKitPublisherPhase.reconnecting ||
+      _phase == LiveKitPublisherPhase.fetchingToken ||
+      _phase == LiveKitPublisherPhase.connecting;
+
+  SessionConsent? get activeConsent => _activeConsent;
+
+  Future<void> start({
+    required String sessionId,
+    required String sessionBearer,
+    required SessionConsent consent,
+  }) async {
+    if (!LiveKitPublishPlan.shouldStream(consent)) {
+      return;
+    }
+    _boundSessionId = sessionId;
+    _boundBearer = sessionBearer;
+    _phase = LiveKitPublisherPhase.fetchingToken;
+    _lastError = null;
+    final token = await _tokenClient.fetchPublisherToken(
+      sessionId: sessionId,
+      sessionBearer: sessionBearer,
+    );
+    _phase = LiveKitPublisherPhase.connecting;
+    final publishVideo = LiveKitPublishPlan.publishVideo(consent);
+    final publishAudio = LiveKitPublishPlan.publishAudio(consent);
+    final port = _roomPort ?? _NativeRoomAdapter(_roomFactory());
+    _activePort = port;
+  try {
+      await port.connect(url: token.livekitUrl, token: token.jwt);
+      if (publishVideo) {
+        await port.setCameraEnabled(true);
+      }
+      if (publishAudio) {
+        await port.setMicrophoneEnabled(true);
+      }
+      _activeConsent = consent;
+      _phase = LiveKitPublisherPhase.connected;
+      _bindOperatorInbox(sessionId, port);
+    } on Object catch (error) {
+      _phase = LiveKitPublisherPhase.error;
+      _lastError = error.toString();
+      await port.disconnect();
+      _activePort = null;
+      rethrow;
+    }
+  }
+
+  /// Disable tracks immediately (consent withdrawn) without waiting for full disconnect.
+  Future<void> applyConsent(SessionConsent consent) async {
+    final port = _activePort;
+    if (port == null) return;
+    final video = LiveKitPublishPlan.publishVideo(consent);
+    final audio = LiveKitPublishPlan.publishAudio(consent);
+    if (!video) await port.setCameraEnabled(false);
+    if (!audio) await port.setMicrophoneEnabled(false);
+    if (!LiveKitPublishPlan.shouldStream(consent)) {
+      await stop();
+    } else {
+      _activeConsent = consent;
+    }
+  }
+
+  /// Task 37 — notify dashboard listeners when a room is connected.
+  Future<void> publishSessionEvent(List<int> payload) async {
+    final port = _activePort;
+    if (port == null || _phase != LiveKitPublisherPhase.connected) return;
+    await port.publishData(payload);
+  }
+
+  void _bindOperatorInbox(String sessionId, LiveKitRoomPort port) {
+    _clearOperatorInbox(port);
+    _operatorInbox = OperatorMessageReceiver(
+      sessionId: sessionId,
+      onAccepted: (msg) => operatorInboxMessage.value = msg,
+    );
+    port.setDataHandler(_operatorInbox!.handlePayload);
+  }
+
+  void _clearOperatorInbox([LiveKitRoomPort? port]) {
+    _operatorInbox?.dispose();
+    _operatorInbox = null;
+    operatorInboxMessage.value = null;
+    (port ?? _activePort)?.setDataHandler(null);
+  }
+
+  /// Bounded LiveKit reconnect (Task 62). Returns true only when connected.
+  Future<bool> attemptReconnect({int maxAttempts = 3}) async {
+    final consent = _activeConsent;
+    final sid = _boundSessionId;
+    final bearer = _boundBearer;
+    if (consent == null || sid == null || bearer == null) return false;
+    if (!LiveKitPublishPlan.shouldStream(consent)) return false;
+    if (_phase == LiveKitPublisherPhase.connected) return true;
+
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
+      _phase = LiveKitPublisherPhase.reconnecting;
+      _lastError = null;
+      await stop(preserveBinding: true);
+      try {
+        await start(sessionId: sid, sessionBearer: bearer, consent: consent);
+        if (_phase == LiveKitPublisherPhase.connected) return true;
+      } on LiveKitTokenException catch (error) {
+        _lastError = error.failure.name;
+        if (error.failure == LiveKitTokenFailure.unauthorized ||
+            error.failure == LiveKitTokenFailure.forbidden) {
+          _phase = LiveKitPublisherPhase.error;
+          return false;
+        }
+      } on Object catch (error) {
+        _lastError = error.toString();
+      }
+      final backoffMs = 400 * (1 << attempt);
+      await Future<void>.delayed(Duration(milliseconds: backoffMs > 8000 ? 8000 : backoffMs));
+    }
+    _phase = LiveKitPublisherPhase.error;
+    return false;
+  }
+
+  Future<void> stop({bool preserveBinding = false}) async {
+    if (_phase == LiveKitPublisherPhase.idle) return;
+    _phase = LiveKitPublisherPhase.disconnecting;
+    final port = _activePort;
+    _clearOperatorInbox(port);
+    _activePort = null;
+    if (!preserveBinding) {
+      _activeConsent = null;
+      _boundSessionId = null;
+      _boundBearer = null;
+    }
+    if (port != null) {
+      await port.setCameraEnabled(false);
+      await port.setMicrophoneEnabled(false);
+      await port.disconnect();
+    }
+    _phase = LiveKitPublisherPhase.idle;
+    _lastError = null;
+  }
+
+  void dispose() {
+    unawaited(stop());
+    operatorInboxMessage.dispose();
+  }
+
+  Widget? buildPreview() {
+    final port = _activePort;
+    final track = port?.previewVideoTrack;
+    if (track is VideoTrack) {
+      return VideoTrackRenderer(track);
+    }
+    return null;
+  }
+}
+
+class _NativeRoomAdapter implements LiveKitRoomPort {
+  _NativeRoomAdapter(this._room);
+
+  final Room _room;
+  LocalVideoTrack? _cameraTrack;
+  EventsListener<RoomEvent>? _listener;
+  void Function(List<int> payload)? _dataHandler;
+
+  @override
+  Future<void> connect({required String url, required String token}) async {
+    await _room.connect(
+      url,
+      token,
+      roomOptions: const RoomOptions(
+        defaultCameraCaptureOptions: CameraCaptureOptions(
+          params: VideoParametersPresets.h720_169,
+          maxFrameRate: 24,
+        ),
+      ),
+    );
+    _listener?.dispose();
+    _listener = _room.createListener()
+      ..on<DataReceivedEvent>((event) {
+        _dataHandler?.call(event.data);
+      });
+  }
+
+  @override
+  void setDataHandler(void Function(List<int> payload)? handler) {
+    _dataHandler = handler;
+  }
+
+  @override
+  Future<void> setCameraEnabled(bool enabled) async {
+    final participant = _room.localParticipant;
+    if (participant == null) return;
+    await participant.setCameraEnabled(enabled);
+    if (enabled) {
+      for (final pub in participant.videoTrackPublications) {
+        if (pub.source == TrackSource.camera) {
+          _cameraTrack = pub.track;
+        }
+      }
+    } else {
+      _cameraTrack = null;
+    }
+  }
+
+  @override
+  Future<void> setMicrophoneEnabled(bool enabled) async {
+    await _room.localParticipant?.setMicrophoneEnabled(enabled);
+  }
+
+  @override
+  Future<void> publishData(List<int> payload, {bool reliable = true}) async {
+    final participant = _room.localParticipant;
+    if (participant == null) return;
+    await participant.publishData(
+      payload,
+      reliable: reliable,
+    );
+  }
+
+  @override
+  Future<void> disconnect() async {
+    _dataHandler = null;
+    _listener?.dispose();
+    _listener = null;
+    await _room.localParticipant?.setCameraEnabled(false);
+    await _room.localParticipant?.setMicrophoneEnabled(false);
+    await _room.disconnect();
+    await _room.dispose();
+    _cameraTrack = null;
+  }
+
+  @override
+  Object? get previewVideoTrack => _cameraTrack;
+}

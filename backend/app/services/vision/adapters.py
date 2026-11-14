@@ -12,9 +12,12 @@ For CPU-only laptops prefer ``onnx_yolo.OnnxYoloDetector`` (no PyTorch).
 
 PaddleOCR changed its API between 2.x (``ocr()`` -> nested lists) and 3.x
 (``predict()`` -> result dicts with ``rec_texts`` / ``rec_scores`` /
-``rec_polys``). ``parse_paddle_output`` accepts both shapes and is unit-tested
-on representative structures; the real engine is verified only by the opt-in
-integration test.
+``rec_polys``). For 3.x, unknown kwargs such as ``enable_mkldnn`` are forwarded
+to PaddleX ``parse_common_args``; on CPU, ``enable_mkldnn=False`` sets
+``PaddlePredictorOption.run_mode`` to ``paddle`` instead of MKL-DNN (needed on
+PaddlePaddle 3.3.x). ``parse_paddle_output`` accepts both shapes and is
+unit-tested on representative structures; the real engine is verified only by
+the opt-in integration test.
 """
 
 from __future__ import annotations
@@ -27,6 +30,25 @@ from app.services.vision.preprocessing import DecodedImage
 from app.services.vision.providers import ProviderUnavailable, RawDetection, RawOcrLine
 
 _PADDLE_LANG = {"en": "en", "ar": "arabic"}
+
+
+def _inference_model_name(model_dir: Path) -> str | None:
+    """Read ``Global.model_name`` from a PaddleX inference directory (``inference.yml``)."""
+    yml = model_dir / "inference.yml"
+    if not yml.is_file():
+        return None
+    try:
+        import yaml
+    except ImportError as exc:
+        raise ProviderUnavailable("PyYAML is not installed", reason="runtime_not_installed") from exc
+    data = yaml.safe_load(yml.read_text(encoding="utf-8"))
+    if not isinstance(data, Mapping):
+        return None
+    global_cfg = data.get("Global")
+    if not isinstance(global_cfg, Mapping):
+        return None
+    name = global_cfg.get("model_name")
+    return str(name) if isinstance(name, str) and name.strip() else None
 
 
 def _require_file(path: str | Path, what: str) -> Path:
@@ -150,11 +172,25 @@ def _paddle_model_name(model_dir: Path) -> str:
 class PaddleOcrEngine:
     name = "paddleocr"
 
-    def __init__(self, *, language: str, det_model_dir: str, rec_model_dir: str) -> None:
+    def __init__(
+        self,
+        *,
+        language: str,
+        det_model_dir: str,
+        rec_model_dir: str,
+        textline_orientation_model_dir: str | None = None,
+        enable_mkldnn: bool = False,
+    ) -> None:
         if language not in _PADDLE_LANG:
             raise ProviderUnavailable(f"PaddleOCR language '{language}' is not configured", reason="language_unavailable")
         det = _require_file(det_model_dir, "PaddleOCR detection model dir")
         rec = _require_file(rec_model_dir, "PaddleOCR recognition model dir")
+        ori: Path | None = None
+        if textline_orientation_model_dir:
+            ori = _require_file(textline_orientation_model_dir, "PaddleOCR text-line orientation model dir")
+        det_name = _inference_model_name(det)
+        rec_name = _inference_model_name(rec)
+        ori_name = _inference_model_name(ori) if ori is not None else None
         try:
             import paddleocr
             from paddleocr import PaddleOCR
@@ -163,15 +199,25 @@ class PaddleOcrEngine:
         major = str(getattr(paddleocr, "__version__", "2")).split(".", 1)[0]
         self._v3 = major.isdigit() and int(major) >= 3
         if self._v3:
-            self._engine = PaddleOCR(
-                text_detection_model_name=_paddle_model_name(det),
-                text_detection_model_dir=str(det),
-                text_recognition_model_name=_paddle_model_name(rec),
-                text_recognition_model_dir=str(rec),
-                use_textline_orientation=True,
-                use_doc_orientation_classify=False,
-                use_doc_unwarping=False,
-            )
+            v3_kwargs: dict[str, Any] = {
+                "text_detection_model_dir": str(det),
+                "text_recognition_model_dir": str(rec),
+                "use_textline_orientation": True,
+                "use_doc_orientation_classify": False,
+                "use_doc_unwarping": False,
+                "enable_mkldnn": enable_mkldnn,
+            }
+            if det_name:
+                v3_kwargs["text_detection_model_name"] = det_name
+            if rec_name:
+                v3_kwargs["text_recognition_model_name"] = rec_name
+            if not (det_name and rec_name):
+                v3_kwargs["lang"] = _PADDLE_LANG[language]
+            if ori is not None:
+                v3_kwargs["textline_orientation_model_dir"] = str(ori)
+                if ori_name:
+                    v3_kwargs["textline_orientation_model_name"] = ori_name
+            self._engine = PaddleOCR(**v3_kwargs)
         else:
             self._engine = PaddleOCR(
                 lang=_PADDLE_LANG[language],

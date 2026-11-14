@@ -3,8 +3,8 @@
 Enforced (session-bound) mode:
   * room is always ``assist-{session_id}`` (server-derived, never caller-selected);
   * identity is server-derived from the credential;
-  * owner credentials may only obtain ``publisher`` grants, viewer credentials
-    only ``viewer`` grants;
+  * owner credentials may only obtain ``publisher`` grants; viewer credentials
+    may obtain ``viewer`` (subscribe-only) or ``operator`` (data/RPC publish, no A/V);
   * publisher grants require camera + live_stream consent, and the microphone
     source is granted only with microphone consent;
   * token TTL never exceeds the remaining credential lifetime;

@@ -126,6 +126,8 @@ class PurgeResult:
     # Current-generation LiveKit rooms of sessions that expired in this call, so
     # the caller can disconnect participants (expiry, unlike /end, has no request).
     expired_rooms: tuple[str, ...] = ()
+    # IDs whose metadata was deleted in this call (for derived-evidence purge hooks).
+    purged_session_ids: tuple[UUID, ...] = ()
 
 
 def purge_after(expires_at: datetime, ended_at: datetime | None, retention: timedelta) -> datetime:
@@ -504,10 +506,12 @@ class InMemorySessionRegistry:
             )
             batch, remaining = due[:batch_limit], due[batch_limit:]
             purged_credentials = 0
+            purged_ids: list[UUID] = []
             for session in batch:
                 for digest in session.credential_hashes:
                     if self._credentials.pop(digest, None) is not None:
                         purged_credentials += 1
+                purged_ids.append(session.session_id)
                 del self._sessions[session.session_id]
                 self._record(
                     session.session_id,
@@ -524,6 +528,7 @@ class InMemorySessionRegistry:
                 newly_expired=newly_expired,
                 remaining_due=len(remaining),
                 expired_rooms=tuple(expired_rooms),
+                purged_session_ids=tuple(purged_ids),
             )
 
     def audit_events(self, session_id: UUID | None = None) -> list[RetentionAuditEvent]:

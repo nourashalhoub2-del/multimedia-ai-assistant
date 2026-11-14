@@ -1,0 +1,176 @@
+"""Task 41 — near-duplicate detection over HTTP ingest (synthetic embedder only).
+
+Uses a test-only ``_ColorAxisEmbedder``: **not** OpenCLIP and **not** proof of real CLIP.
+"""
+
+from __future__ import annotations
+
+import io
+from collections.abc import Generator
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+pytest.importorskip("PIL")
+from PIL import Image  # noqa: E402
+
+from app.api.deps import (
+    get_frame_ingestion,
+    get_frame_ingestion_optional,
+    get_memory_store,
+    get_session_registry,
+)
+from app.config import get_settings
+from app.main import create_app
+from app.services.memory.visual_memory import InMemoryVisualMemory
+from app.services.vision.decoder import PillowDecoder, frame_quality
+from app.services.vision.image_validation import ImageLimits
+from app.services.vision.ingestion import FrameIngestionService
+from app.services.vision.pipeline import VisionPipeline
+from app.services.vision.providers import RawDetection, RawOcrLine
+
+
+class _ColorAxisEmbedder:
+    """Maps mean RGB → 512-d unit vector on one axis (deterministic, test-only)."""
+
+    name = "color-axis-test"
+    model_version = "synthetic/v1"
+
+    def embed_rgb(self, rgb: bytes, width: int, height: int) -> list[float]:
+        if len(rgb) < 3:
+            axis = 0
+        else:
+            r, g, b = rgb[0], rgb[1], rgb[2]
+            axis = (r // 32 + g // 32 + b // 32) % 512
+        vec = [0.0] * 512
+        vec[axis] = 1.0
+        return vec
+
+
+class FakeDetector:
+    name, model_version, labels = "fake-detector", "test", frozenset({"door"})
+
+    def detect(self, image):
+        return [RawDetection("door", 0.9, (0, 0, image.width / 2, image.height))]
+
+
+class FakeOcr:
+    name, model_version, languages = "fake-ocr", "test", frozenset({"en"})
+
+    def read(self, image, languages):
+        return [RawOcrLine("EXIT", 0.95, (0, 0, 20, 10), language="en")]
+
+
+class FakeRuntime:
+    def __init__(self, pipeline: VisionPipeline) -> None:
+        self._pipeline = pipeline
+
+    def pipeline(self) -> VisionPipeline:
+        return self._pipeline
+
+    def status(self):
+        return {}
+
+
+class Monotonic:
+    def __init__(self) -> None:
+        self.t = 2000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def _png(color: tuple[int, int, int], size=(64, 48)) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", size, color).save(buf, "PNG")
+    return buf.getvalue()
+
+
+@pytest.fixture
+def similarity_client(
+    monkeypatch, session_registry, memory_store, fake_clock
+) -> Generator[TestClient, None, None]:
+    mono = Monotonic()
+    embedder = _ColorAxisEmbedder()
+    pipeline = VisionPipeline(
+        detector=FakeDetector(),
+        ocr=FakeOcr(),
+        decoder=PillowDecoder(),
+        clock=fake_clock,
+        quality_fn=frame_quality,
+        limits=ImageLimits(max_age=timedelta(seconds=30)),
+        embedder=embedder,
+    )
+    visual_memory = InMemoryVisualMemory()
+    ingestion = FrameIngestionService(
+        registry=session_registry,
+        store=memory_store,
+        visual_memory=visual_memory,
+        runtime=FakeRuntime(pipeline),
+        min_interval_ms=100,
+        rate_limit_per_minute=60,
+        max_concurrent=2,
+        retention=timedelta(hours=1),
+        clock=fake_clock,
+        monotonic=mono,
+        embedding_duplicate_max_distance=0.06,
+        embedding_dedup_lookback=20,
+    )
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("SESSION_AUTH_MODE", "enforced")
+    monkeypatch.setenv("FRAME_INGESTION_ENABLED", "true")
+    get_settings.cache_clear()
+    app = create_app()
+    app.dependency_overrides[get_memory_store] = lambda: memory_store
+    app.dependency_overrides[get_session_registry] = lambda: session_registry
+    app.dependency_overrides[get_frame_ingestion] = lambda: ingestion
+    app.dependency_overrides[get_frame_ingestion_optional] = lambda: ingestion
+    with TestClient(app) as client:
+        yield {"client": client, "mono": mono}
+    get_settings.cache_clear()
+
+
+def _start(client: TestClient) -> tuple[str, str]:
+    r = client.post("/api/v1/sessions", json={"consent": {"policy_version": "v1", "camera": True}})
+    assert r.status_code == 201
+    body = r.json()
+    return body["session"]["session_id"], body["credential"]["access_token"]
+
+
+def _send(client, sid, token, data, clock, mono: Monotonic) -> dict:
+    mono.t += 2.0
+    r = client.post(
+        f"/api/v1/sessions/{sid}/frames",
+        content=data,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "image/png",
+            "X-Captured-At": clock.now.isoformat(),
+        },
+    )
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_near_duplicate_png_same_color_axis_suppressed(similarity_client, fake_clock) -> None:
+    client, mono = similarity_client["client"], similarity_client["mono"]
+    sid, token = _start(client)
+    base = _png((40, 90, 120))
+    first = _send(client, sid, token, base, fake_clock, mono)
+    assert first["status"] == "complete" and first["stored"] is True
+    near = _png((41, 91, 121))
+    dup = _send(client, sid, token, near, fake_clock, mono)
+    assert dup["status"] == "duplicate"
+    assert dup["stored"] is False
+    assert "near_duplicate" in dup["issues"]
+    assert dup["frame_id"] == first["frame_id"]
+
+
+def test_distant_color_stored_as_separate_frame(similarity_client, fake_clock) -> None:
+    client, mono = similarity_client["client"], similarity_client["mono"]
+    sid, token = _start(client)
+    assert _send(client, sid, token, _png((10, 10, 10)), fake_clock, mono)["stored"] is True
+    other = _send(client, sid, token, _png((200, 5, 5)), fake_clock, mono)
+    assert other["status"] == "complete"
+    assert other["stored"] is True
