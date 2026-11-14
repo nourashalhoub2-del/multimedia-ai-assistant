@@ -1043,7 +1043,7 @@ Queue worker for ingest jobs; worker runs without blocking the API.
 
 | Item | Status |
 |------|--------|
-| Real ONNX YOLO on a positive scene | **NOT RUN** |
+| Real ONNX YOLO on a positive scene | **VERIFIED** in the backend run below |
 | Postgres-backed store E2E for questions | **NOT RUN** (requires `TEST_DATABASE_URL`) |
 | Device voice capture and playback (Task **35**) | **NOT VERIFIED** |
 
@@ -1054,9 +1054,20 @@ Queue worker for ingest jobs; worker runs without blocking the API.
 - **Reported Windows run:** 1 passed, 1 existing Starlette/AnyIO deprecation warning in 4.85 s. Faster Whisper transcribed “What does the sign say?” exactly in about 1,885 ms. The answer cited `a1b2c3d4-e5f6-4780-8bcd-ef1234567890`. Piper took about 1,472 ms and returned a 4.078 s WAV at 22,050 Hz with `speech_error=None`.
 - **Local rerun:** 1 passed, 1 existing Starlette/AnyIO deprecation warning in 4.48 s. The transcript and frame citation matched. STT took about 1,695 ms and TTS about 1,514 ms. The 22,050 Hz WAV was 4.043 s with `speech_error=None`.
 
-### Task **36** status: **PARTIAL**
+### Task **36** status: **BACKEND VERIFIED**
 
-The combined scenario still needs one session with an uploaded frame that produces real YOLO detections and OCR, followed by a spoken question whose answer cites that uploaded frame and returns playable audio. ONNX Runtime 1.32.0 exposes `CPUExecutionProvider` locally. The approved detector export and license decision, plus a fixed positive fixture with a reference box, are still missing.
+The combined backend scenario passed on 2026-11-14 using one authenticated in-memory session with camera and microphone consent. FastAPI TestClient exercised the existing upload and voice routes. The local speech/backend Python loaded PaddleOCR from the existing isolated OCR environment for this run.
+
+| Check | Observed result |
+|---|---|
+| Detector and fixture | CPU ONNX Runtime 1.32.0, `yolov8n.onnx@8.4.212`, and the supplied `wheelchair-exit.png` (379 × 312). The two existing real YOLO pytest nodes reported **2 passed, 1 warning in 0.92 s**. The rendered-sign smoke produced zero detections. The positive scene returned the expected `chair` label. |
+| Uploaded frame | HTTP 200, stored, detection and OCR both `ok`. Frame `3f65f7c2-aab0-408a-a465-bdf8f7f3a0bc` held both observations. |
+| Chair localization | Confidence **0.913985**. Predicted normalized xyxy **(0.118179, 0.070381, 0.561063, 0.968567)**, or **(44.79, 21.96, 212.64, 302.19)** in original pixels. Visual reference annotated before inference **(44, 22, 212, 305)** in original pixels. **IoU 0.981564**. Detector stage **114.69 ms**. |
+| English OCR | PaddleOCR 3.4.0 with PP-OCRv5 mobile detector and English recognizer returned `EXIT` at **0.988772** confidence in **1,231.85 ms**. |
+| Spoken question and answer | HTTP 200. CPU Faster Whisper transcribed “What does the sign say?” exactly. The mock answer said EXIT and cited the exact uploaded frame, including the EXIT snippet and chair label. |
+| Spoken audio | Piper Lessac returned non-silent mono 16-bit PCM WAV, **3.973 s at 22,050 Hz**, with `speech_error=None`. Base64 decoding, WAV parsing, and PCM checks passed. Voice request took **12.54 s** including lazy loading. |
+
+**Task 36 backend scenario verified.** LAN video, the intended LiveKit sampler route, and device capture/playback remain part of the Week 2 gate. The supplied fixture and export stayed outside Git.
 
 **Next official task:** **39** — Week 2 gate deliverable (partial).
 
