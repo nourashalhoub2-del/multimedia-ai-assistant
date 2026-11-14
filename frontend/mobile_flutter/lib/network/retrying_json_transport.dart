@@ -15,7 +15,7 @@ class RetryingJsonHttpTransport implements JsonHttpTransport {
   Future<JsonHttpResponse> send({
     required String method,
     required Uri uri,
-    Map<String, String>? headers,
+    required Map<String, String> headers,
     Map<String, String>? queryParameters,
     Map<String, Object>? body,
   }) async {

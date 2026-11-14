@@ -212,8 +212,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Start a protected session from the Camera tab first. History loads from the backend using your owner credential.';
 
   @override
-  String historyActiveSessionLabel(String sessionId) =>
-      'Active session $sessionId';
+  String historyActiveSessionLabel(String sessionId) {
+    return 'Active session $sessionId';
+  }
 
   @override
   String get historyRefresh => 'Refresh from backend';
@@ -231,10 +232,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get historyLatestAnswer => 'Latest answer';
 
   @override
-  String historyUncertaintyLabel(String level) => 'Uncertainty: $level';
+  String historyUncertaintyLabel(String level) {
+    return 'Uncertainty: $level';
+  }
 
   @override
-  String historyFramesSection(int count) => 'Frame evidence ($count)';
+  String historyFramesSection(int count) {
+    return 'Frame evidence ($count)';
+  }
 
   @override
   String get historyFramesEmpty => 'No frame metadata yet.';
@@ -246,7 +251,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get historyTextNone => 'No text listed';
 
   @override
-  String historyAnswersSection(int count) => 'Past answers ($count)';
+  String historyAnswersSection(int count) {
+    return 'Past answers ($count)';
+  }
 
   @override
   String get historyAnswersEmpty => 'No questions have been answered yet.';
@@ -264,8 +271,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'The backend returned data for a different session.';
 
   @override
-  String get historyErrorNotFound =>
-      'That session or resource was not found.';
+  String get historyErrorNotFound => 'That session or resource was not found.';
 
   @override
   String get historyErrorValidation =>
@@ -313,15 +319,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'Voice questions are unavailable. Check backend configuration and network.';
 
   @override
-  String voiceStatusError(String detail) =>
-      'Voice question failed ($detail).';
+  String voiceStatusError(String detail) {
+    return 'Voice question failed ($detail).';
+  }
 
   @override
   String get voiceTranscriptLabel => 'Recognized question';
 
   @override
-  String voiceSpeechUnavailable(String reason) =>
-      'Spoken answer audio unavailable ($reason). Text answer is still shown.';
+  String voiceSpeechUnavailable(String reason) {
+    return 'Spoken answer audio unavailable ($reason). Text answer is still shown.';
+  }
 
   @override
   String get settingsTitle => 'Settings';
@@ -423,8 +431,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Which languages the backend can generate answers in, and whether each path is certified.';
 
   @override
-  String capabilityAnswerLanguageRow(String language, String status) =>
-      '$language: $status';
+  String capabilityAnswerLanguageRow(String language, String status) {
+    return '$language: $status';
+  }
 
   @override
   String get capabilityAnswerCertified => 'Certified for grounded answers';
@@ -482,8 +491,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Live stream is not connected. No media is being sent.';
 
   @override
-  String connectionApiDegraded(int count) =>
-      'Network issue. $count question(s) waiting to send.';
+  String connectionApiDegraded(int count) {
+    return 'Network issue. $count question(s) waiting to send.';
+  }
 
   @override
   String get historyQuestionQueued =>

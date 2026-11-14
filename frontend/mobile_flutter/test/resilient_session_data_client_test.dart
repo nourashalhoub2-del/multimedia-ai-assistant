@@ -17,7 +17,7 @@ class _FailThenOkTransport implements JsonHttpTransport {
   }) async {
     if (method == 'POST' && uri.path.contains('questions')) {
       posts += 1;
-      if (posts <= 3) {
+      if (posts == 1) {
         return JsonHttpResponse(statusCode: 503, body: {}, headers: const {});
       }
       return JsonHttpResponse(
@@ -51,7 +51,11 @@ void main() {
       sessionId: '11111111-1111-4111-8111-111111111111',
       accessToken: 'tok',
       expiresAt: DateTime.utc(2099),
-      consent: const SessionConsent(camera: true),
+      consent: const SessionConsent(
+        camera: true,
+        microphone: false,
+        liveStream: false,
+      ),
     );
     final first = await client.askQuestionResilient(
       session,
@@ -60,7 +64,7 @@ void main() {
     );
     expect(first, isA<QueuedOutcome>());
     final results = await client.flushPending(session);
-    expect(results, isNotEmpty);
+    expect(results.single, isA<DeliveredOutcome>());
     expect(client.pending.isEmpty, isTrue);
   });
 }

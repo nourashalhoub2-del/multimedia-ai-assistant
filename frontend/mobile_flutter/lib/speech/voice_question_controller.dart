@@ -10,7 +10,8 @@ import 'pcm_wav.dart';
 import 'record_voice_recorder.dart';
 import 'voice_recorder_port.dart';
 
-export 'voice_recorder_port.dart' show VoiceRecorderFailure, VoiceRecorderException;
+export 'record_voice_recorder.dart' show VoiceRecorderException;
+export 'voice_recorder_port.dart' show VoiceRecorderFailure;
 
 enum VoiceQuestionPhase {
   idle,
@@ -201,7 +202,7 @@ class VoiceQuestionController {
   Future<void> dispose() async {
     await onSessionEnded();
     if (_ownPlayback && _playback is AnswerPlayback) {
-      await (_playback as AnswerPlayback).dispose();
+      await _playback.dispose();
     }
   }
 }

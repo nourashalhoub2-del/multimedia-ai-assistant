@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'owner_session.dart';
@@ -15,12 +14,12 @@ class ActiveOwnerSessionScope extends InheritedNotifier<ValueNotifier<OwnerSessi
     return context
         .dependOnInheritedWidgetOfExactType<ActiveOwnerSessionScope>()
         ?.notifier
-        .value;
+        ?.value;
   }
 
   static ValueNotifier<OwnerSession?> writeHandle(BuildContext context) {
     final scope = context.getInheritedWidgetOfExactType<ActiveOwnerSessionScope>();
     assert(scope != null, 'ActiveOwnerSessionScope missing above widget tree.');
-    return scope!.notifier;
+    return scope!.notifier!;
   }
 }

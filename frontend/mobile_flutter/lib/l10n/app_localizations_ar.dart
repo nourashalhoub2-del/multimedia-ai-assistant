@@ -211,8 +211,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'ابدأ جلسة محمية من تبويب الكاميرا أولًا. يتم تحميل السجل من الخادم باستخدام بيانات اعتماد المالك.';
 
   @override
-  String historyActiveSessionLabel(String sessionId) =>
-      'الجلسة النشطة $sessionId';
+  String historyActiveSessionLabel(String sessionId) {
+    return 'الجلسة النشطة $sessionId';
+  }
 
   @override
   String get historyRefresh => 'تحديث من الخادم';
@@ -230,10 +231,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get historyLatestAnswer => 'أحدث إجابة';
 
   @override
-  String historyUncertaintyLabel(String level) => 'عدم اليقين: $level';
+  String historyUncertaintyLabel(String level) {
+    return 'عدم اليقين: $level';
+  }
 
   @override
-  String historyFramesSection(int count) => 'أدلة الإطارات ($count)';
+  String historyFramesSection(int count) {
+    return 'أدلة الإطارات ($count)';
+  }
 
   @override
   String get historyFramesEmpty => 'لا توجد بيانات إطارات بعد.';
@@ -245,7 +250,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get historyTextNone => 'لا نص مدرج';
 
   @override
-  String historyAnswersSection(int count) => 'إجابات سابقة ($count)';
+  String historyAnswersSection(int count) {
+    return 'إجابات سابقة ($count)';
+  }
 
   @override
   String get historyAnswersEmpty => 'لم تُجب أي أسئلة بعد.';
@@ -259,12 +266,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا يمكن لهذه البيانات الوصول إلى بيانات تلك الجلسة.';
 
   @override
-  String get historyErrorMismatch =>
-      'أعاد الخادم بيانات لجلسة مختلفة.';
+  String get historyErrorMismatch => 'أعاد الخادم بيانات لجلسة مختلفة.';
 
   @override
-  String get historyErrorNotFound =>
-      'لم يتم العثور على تلك الجلسة أو المورد.';
+  String get historyErrorNotFound => 'لم يتم العثور على تلك الجلسة أو المورد.';
 
   @override
   String get historyErrorValidation =>
@@ -274,8 +279,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get voiceAskTitle => 'اسأل بصوتك';
 
   @override
-  String get voicePlaybackConsent =>
-      'تشغيل الصوت للإجابة عند إرجاعه من الخادم';
+  String get voicePlaybackConsent => 'تشغيل الصوت للإجابة عند إرجاعه من الخادم';
 
   @override
   String get voiceRecordStart => 'بدء التسجيل';
@@ -287,8 +291,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get voiceRecordCancel => 'إلغاء التسجيل';
 
   @override
-  String get voiceStatusIdle =>
-      'جاهز للتسجيل عند تفعيل موافقة الميكروفون.';
+  String get voiceStatusIdle => 'جاهز للتسجيل عند تفعيل موافقة الميكروفون.';
 
   @override
   String get voiceStatusRecording => 'جارٍ التسجيل…';
@@ -312,14 +315,17 @@ class AppLocalizationsAr extends AppLocalizations {
       'الأسئلة الصوتية غير متاحة. تحقق من إعداد الخادم والشبكة.';
 
   @override
-  String voiceStatusError(String detail) => 'فشل السؤال الصوتي ($detail).';
+  String voiceStatusError(String detail) {
+    return 'فشل السؤال الصوتي ($detail).';
+  }
 
   @override
   String get voiceTranscriptLabel => 'السؤال المُعرَف';
 
   @override
-  String voiceSpeechUnavailable(String reason) =>
-      'الصوت غير متاح ($reason). يظل نص الإجابة ظاهرًا.';
+  String voiceSpeechUnavailable(String reason) {
+    return 'الصوت غير متاح ($reason). يظل نص الإجابة ظاهرًا.';
+  }
 
   @override
   String get settingsTitle => 'الإعدادات';
@@ -408,7 +414,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get capabilityNote =>
-      '«جاهز» يعني أن الميزة مثبّة، ولا يعني أنه تم التحقق من دقتها.';
+      '«جاهز» يعني أن الميزة مثبتة، ولا يعني أنه تم التحقق من دقتها.';
 
   @override
   String get capabilityAnswerLanguagesTitle => 'لغات الإجابة';
@@ -418,8 +424,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'لغات إجابة الخادم وما إذا كان مسار كل لغة معتمدًا.';
 
   @override
-  String capabilityAnswerLanguageRow(String language, String status) =>
-      '$language: $status';
+  String capabilityAnswerLanguageRow(String language, String status) {
+    return '$language: $status';
+  }
 
   @override
   String get capabilityAnswerCertified => 'معتمد للإجابات المبنية على الأدلة';
@@ -442,8 +449,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get capabilityPiperArabicTitle => 'الإخراج الصوتي بالعربية (Piper)';
 
   @override
-  String get capabilityPiperArabicBody =>
-      'منفصل عن اعتماد الإجابات بالعربية.';
+  String get capabilityPiperArabicBody => 'منفصل عن اعتماد الإجابات بالعربية.';
 
   @override
   String get historyAnswerLanguageNotCertified =>
@@ -477,8 +483,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'البث المباشر غير متصل. لا يتم إرسال وسائط.';
 
   @override
-  String connectionApiDegraded(int count) =>
-      'مشكلة في الشبكة. $count سؤال(اً) بانتظار الإرسال.';
+  String connectionApiDegraded(int count) {
+    return 'مشكلة في الشبكة. $count سؤال(اً) بانتظار الإرسال.';
+  }
 
   @override
   String get historyQuestionQueued =>

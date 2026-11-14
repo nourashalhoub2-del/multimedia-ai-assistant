@@ -6,7 +6,9 @@ import 'package:viewsense_flutter/speech/speech_audio_limits.dart';
 
 void main() {
   test('pcmToWav encodes 16kHz mono PCM', () {
-    final pcm = Uint8List(SpeechAudioLimits.sampleRate ~/ 2); // 0.5s silence
+    final pcm = Uint8List(
+      SpeechAudioLimits.sampleRate * SpeechAudioLimits.sampleWidthBytes ~/ 2,
+    ); // 0.5s silence
     final wav = pcmToWav(pcm);
     expect(validateWavBytes(wav), isNull);
     expect(wavDurationSeconds(wav), closeTo(0.5, 0.01));

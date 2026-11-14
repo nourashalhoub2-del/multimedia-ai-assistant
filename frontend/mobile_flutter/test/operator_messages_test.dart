@@ -6,7 +6,7 @@ import 'package:viewsense_flutter/livekit/operator_message_receiver.dart';
 import 'package:viewsense_flutter/livekit/operator_messages.dart';
 
 final _fixtures = jsonDecode(
-  File('../../../tests/fixtures/livekit_data_contract.json').readAsStringSync(),
+  File('../../tests/fixtures/livekit_data_contract.json').readAsStringSync(),
 ) as Map<String, dynamic>;
 
 const session = '11111111-1111-4111-8111-111111111111';

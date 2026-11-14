@@ -3,9 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:viewsense_flutter/camera/local_camera.dart';
+import 'package:viewsense_flutter/l10n/app_localizations.dart';
+import 'package:viewsense_flutter/livekit/livekit_publisher.dart';
+import 'package:viewsense_flutter/livekit/livekit_room_port.dart';
+import 'package:viewsense_flutter/livekit/livekit_token_client.dart';
+import 'package:viewsense_flutter/screens/camera_screen.dart';
 import 'package:viewsense_flutter/session/owner_session.dart';
 
 import 'helpers.dart';
+import 'livekit_token_client_test.dart' show FakeJsonHttpTransport;
 
 class _FakeCameraSession implements LocalCameraSession {
   _FakeCameraSession({this.initializeFailure, this.initializeGate});
@@ -211,16 +217,28 @@ void main() {
         await _openCamera(tester, gateway, sessions);
         await _consentAndStart(tester);
 
-        tester.binding.handleAppLifecycleStateChanged(background);
+        final transition = tester.binding.handleAppLifecycleStateChanged;
+        transition(AppLifecycleState.inactive);
+        transition(AppLifecycleState.hidden);
+        if (background != AppLifecycleState.hidden) {
+          transition(AppLifecycleState.paused);
+        }
+        if (background == AppLifecycleState.detached) {
+          transition(AppLifecycleState.detached);
+        }
         await tester.pumpAndSettle();
 
         expect(session.disposeCalls, 1);
         expect(sessions.replacementConsents.single.camera, isFalse);
         expect(sessions.endCalls, 1);
         // No frames are drawn while hidden/paused; check the UI after resume.
-        tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.resumed,
-        );
+        if (background == AppLifecycleState.paused) {
+          transition(AppLifecycleState.hidden);
+        }
+        if (background != AppLifecycleState.detached) {
+          transition(AppLifecycleState.inactive);
+        }
+        transition(AppLifecycleState.resumed);
         await tester.pumpAndSettle();
         expect(find.text('Before using the camera'), findsOneWidget);
         expect(
@@ -286,6 +304,7 @@ void main() {
       expect(gateway.createCalls, 1, reason: 'one tap must be enough');
 
       // Real backgrounding still stops and releases everything.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       await tester.pumpAndSettle();
       expect(session.disposeCalls, 1);
@@ -388,13 +407,41 @@ void main() {
     expect(find.byKey(const Key('camera-start')), findsOneWidget);
   });
 
-  testWidgets('separate consent flags are sent without starting other media', (
+  testWidgets('separate consent flags are sent to the session and publisher', (
     tester,
   ) async {
     final camera = _FakeCameraSession();
     final gateway = _FakeCameraGateway(camera);
     final sessions = _FakeOwnerSessionGateway();
-    await _openCamera(tester, gateway, sessions);
+    final room = FakeLiveKitRoomPort();
+    final transport = FakeJsonHttpTransport()
+      ..enqueue(const JsonHttpResponse(
+        statusCode: 200,
+        body: {
+          'token': 'jwt',
+          'livekit_url': 'wss://lk.example',
+          'room_name': 'assist-1',
+        },
+      ));
+    final publisher = LiveKitPublisherController(
+      tokenClient: LiveKitTokenClient(
+        baseUrl: 'https://backend.example/api/v1/',
+        transport: transport,
+      ),
+      roomPort: room,
+    );
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: CameraScreen(
+          gateway: gateway,
+          sessionGateway: sessions,
+          liveKitPublisher: publisher,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
 
     await scrollAndTap(tester, find.byKey(const Key('camera-consent-camera')));
     await scrollAndTap(
@@ -405,14 +452,22 @@ void main() {
       tester,
       find.byKey(const Key('camera-consent-streaming')),
     );
-    await scrollAndTap(tester, find.byKey(const Key('camera-start')));
+    final start = find.byKey(const Key('camera-start'));
+    await tester.ensureVisible(start);
+    await tester.pumpAndSettle();
+    await tester.tap(start);
+    // The fake room has no native video track, so its preview keeps spinning.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     final consent = sessions.createdConsents.single;
     expect(consent.camera, isTrue);
     expect(consent.microphone, isTrue);
     expect(consent.liveStream, isTrue);
-    expect(camera.initializeCalls, 1);
-    expect(find.text('Local preview active'), findsOneWidget);
+    expect(camera.initializeCalls, 0);
+    expect(room.cameraEnabled, isTrue);
+    expect(room.microphoneEnabled, isTrue);
+    expect(find.text('Live stream active'), findsOneWidget);
   });
 
   testWidgets('401 drops the credential and returns to safe consent flow', (

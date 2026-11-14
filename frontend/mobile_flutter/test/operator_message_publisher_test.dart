@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:viewsense_flutter/livekit/livekit_publisher.dart';
 import 'package:viewsense_flutter/livekit/livekit_room_port.dart';
 import 'package:viewsense_flutter/livekit/livekit_token_client.dart';
-import 'package:viewsense_flutter/livekit/publisher_consent.dart';
+import 'package:viewsense_flutter/session/owner_session.dart';
 
 import 'livekit_token_client_test.dart';
 
@@ -43,7 +43,7 @@ void main() {
     final payload = utf8.encode(
       '{"schema_version":1,"event":"operator_message",'
       '"session_id":"11111111-1111-4111-8111-111111111111",'
-      '"text":"Step left","ts":"2026-11-13T20:00:00.000Z"}',
+      '"text":"Step left","ts":"${DateTime.now().toUtc().toIso8601String()}"}',
     );
     fake.simulateInboundData(payload);
     expect(publisher.operatorInboxMessage.value?.text, 'Step left');
