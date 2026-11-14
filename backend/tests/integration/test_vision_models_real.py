@@ -19,9 +19,10 @@ import os
 import time
 from pathlib import Path
 from datetime import datetime, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 
 pytest.importorskip("PIL")
 pytest.importorskip("numpy")
@@ -35,7 +36,7 @@ from app.services.vision.ocr_metrics import character_error_rate, normalize_for_
 from app.services.vision.pipeline import VisionPipeline
 from app.services.vision.preprocessing import plan_preprocessing  # noqa: E402
 from app.services.vision.providers import OcrConfig, normalize_detections, normalize_ocr  # noqa: E402
-from tests.fixtures.ocr_render import load_ocr_en_fixtures, render_ocr_case
+from tests.fixtures.ocr_render import load_ocr_en_fixtures, render_fixture_by_id, render_ocr_case
 from tests.ocr_real_support import build_paddle_engine, ocr_env_ready, require_real_ocr
 
 pytestmark = [pytest.mark.integration, pytest.mark.real_ocr]
@@ -182,3 +183,85 @@ def test_real_paddleocr_ocr_line_contract_for_frame_evidence() -> None:
     )
     assert evidence.ocr_lines and evidence.ocr_lines[0].text
     assert evidence.ocr_lines[0].confidence >= 0.0
+
+
+@pytest.mark.skipif(not ocr_env_ready(), reason="PaddleOCR model dirs not set")
+def test_real_paddleocr_upload_answers_english_sign(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Task 36: real OCR evidence reaches the default mock answer provider over HTTP."""
+    textline_dir = os.environ.get("VIEWSENSE_REAL_OCR_TEXTLINE_DIR")
+    if not textline_dir:
+        pytest.skip("VIEWSENSE_REAL_OCR_TEXTLINE_DIR is required for offline HTTP OCR")
+    require_real_ocr()
+
+    from app.api.deps import get_memory_store
+    from app.config import get_settings
+    from app.main import create_app
+    from app.services.storage.memory_store import MemoryStore
+    from tests.test_frame_ingestion_api import send, start
+
+    settings = {
+        "APP_ENV": "test",
+        "SESSION_AUTH_MODE": "enforced",
+        "SESSION_REGISTRY_BACKEND": "memory",
+        "SESSION_STORE_BACKEND": "memory",
+        "VISUAL_MEMORY_BACKEND": "memory",
+        "FRAME_INGESTION_ENABLED": "true",
+        "FRAME_INGEST_WORKER_ENABLED": "false",
+        "VLM_PROVIDER": "mock",
+        "MEDIA_STREAMING_ENABLED": "false",
+        "LIVEKIT_ROOM_CONTROL": "none",
+        "LIVEKIT_FRAME_SAMPLER_ENABLED": "false",
+        "INTERNAL_FRAME_PROCESS_ENABLED": "false",
+        "VOICE_QUESTIONS_ENABLED": "false",
+        "VISION_DETECTOR": "none",
+        "EMBEDDING_PROVIDER": "none",
+        "VISION_OCR": "paddleocr",
+        "VISION_OCR_LANGUAGE": "en",
+        "VISION_OCR_ENABLE_MKLDNN": "false",
+        "VISION_OCR_DET_MODEL_DIR": os.environ["VIEWSENSE_REAL_OCR_DET_DIR"],
+        "VISION_OCR_REC_MODEL_DIR": os.environ["VIEWSENSE_REAL_OCR_REC_DIR"],
+        "VISION_OCR_TEXTLINE_ORIENTATION_MODEL_DIR": textline_dir,
+    }
+    for key, value in settings.items():
+        monkeypatch.setenv(key, value)
+    get_settings.cache_clear()
+    try:
+        with TestClient(create_app()) as client:
+            session_id, token = start(client, camera=True)
+            upload = send(
+                client, session_id, token, data=render_fixture_by_id("exit_sign"),
+                captured=datetime.now(timezone.utc).isoformat(),
+            )
+            assert upload.status_code == 200, upload.text
+            body = upload.json()
+            assert body["stored"] and body["ocr_status"] == "ok", body
+            frame_id = UUID(body["frame_id"])
+
+            store = get_memory_store()
+            assert isinstance(store, MemoryStore)
+            evidence, = store.list_recent_frame_evidence(UUID(session_id))
+            assert evidence.frame_id == frame_id
+            assert evidence.provenance is not None and evidence.provenance.ocr.provider == "paddleocr"
+            line, = evidence.ocr_lines
+            assert line.text == "EXIT" and line.language == "en"
+            assert load_ocr_en_fixtures()["t02_exit_min_confidence"] <= line.confidence <= 1.0
+            box = line.bbox
+            assert box.coordinate_space == "normalized_image"
+            assert 0 <= box.x_min < box.x_max <= 1
+            assert 0 <= box.y_min < box.y_max <= 1
+            assert body["ocr_lines"] == [line.model_dump(mode="json")]
+
+            response = client.post(
+                "/api/v1/questions",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"session_id": session_id, "question_text": "What does the sign say?", "language": "en"},
+            )
+            assert response.status_code == 200, response.text
+            answer = response.json()
+            assert "EXIT" in answer["answer_text"], answer
+            citation, = answer["evidence_refs"]
+            assert UUID(citation["frame_id"]) == frame_id
+            assert citation["ocr_snippets"] == ["EXIT"]
+            print(f"Task 36 OCR upload frame_id={frame_id} cited_frame_id={citation['frame_id']}")
+    finally:
+        get_settings.cache_clear()
