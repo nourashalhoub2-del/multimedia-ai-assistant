@@ -47,7 +47,7 @@ class VoiceAnswer {
   final String? speechWavBase64;
   final String? speechError;
 
-  factory VoiceQuestionClient.parseResponse(Map<String, Object?> json) {
+  factory VoiceAnswer.fromJson(Map<String, Object?> json) {
     final answer = json['answer'] as Map<String, Object?>? ?? {};
     final speech = json['speech'] as Map<String, Object?>?;
     return VoiceAnswer(
@@ -74,6 +74,9 @@ class VoiceQuestionClient {
 
   bool get isConfigured => _apiBaseUrl.isNotEmpty;
 
+  static VoiceAnswer parseResponse(Map<String, Object?> json) =>
+      VoiceAnswer.fromJson(json);
+
   Uri _voiceUri(
     OwnerSession session, {
     required String sttLanguageCode,
@@ -83,7 +86,8 @@ class VoiceQuestionClient {
     final base = _apiBaseUrl.endsWith('/')
         ? _apiBaseUrl.substring(0, _apiBaseUrl.length - 1)
         : _apiBaseUrl;
-    return Uri.parse('$base/api/v1/sessions/${session.sessionId}/voice-questions')
+    final apiBase = base.endsWith('/api/v1') ? base : '$base/api/v1';
+    return Uri.parse('$apiBase/sessions/${session.sessionId}/voice-questions')
         .replace(queryParameters: {
       'language': sttLanguageCode,
       'answer_language': answerLanguageCode,

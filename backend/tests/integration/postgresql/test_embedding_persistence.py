@@ -6,11 +6,14 @@ import json
 import math
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 
-from app.config import Settings
+from app import main
+from app.api.deps import get_memory_store, get_question_service, get_session_registry
+from app.config import Settings, get_settings
 from app.db.psycopg_adapter import connect_sql
 from app.schemas.evidence import AnalysisRun, BoundingBox, EvidenceProvenance, FrameEvidence, ObjectDetection
 from app.schemas.questions import QuestionCreate
@@ -190,6 +193,94 @@ def real_openclip_postgres(request: pytest.FixtureRequest):
     return provider, make_conninfo(database_url, hostaddr="127.0.0.1")
 
 
+def _t06_images():
+    from PIL import Image, ImageDraw
+
+    size = (224, 224)
+    sign = Image.new("RGB", size, "#202830")
+    draw = ImageDraw.Draw(sign)
+    draw.rectangle((16, 56, 207, 167), fill="darkgreen", outline="white", width=4)
+    draw.text((112, 112), "EXIT", fill="white", font_size=60, anchor="mm")
+
+    checkerboard = Image.new("RGB", size, "black")
+    draw = ImageDraw.Draw(checkerboard)
+    for y in range(0, size[1], 28):
+        for x in range(0, size[0], 28):
+            if (x // 28 + y // 28) % 2 == 0:
+                draw.rectangle((x, y, x + 27, y + 27), fill="white")
+
+    geometry = Image.new("RGB", size, "gold")
+    draw = ImageDraw.Draw(geometry)
+    draw.ellipse((14, 18, 122, 126), fill="navy")
+    draw.polygon([(138, 64), (206, 193), (48, 193)], fill="crimson")
+    return sign, checkerboard, geometry
+
+
+@pytest.mark.postgresql
+def test_real_openclip_text_sign_retrieves_exit_frame(real_openclip_postgres) -> None:
+    """T06: the exact text query 'sign' ranks the session's EXIT image first."""
+    provider, database_url = real_openclip_postgres
+    sign, checkerboard, geometry = _t06_images()
+    try:
+        query = provider.embed_text("sign")
+        exit_vector, checker_vector, geometry_vector = (
+            provider.embed_rgb(image.tobytes(), *image.size)
+            for image in (sign, checkerboard, geometry)
+        )
+    finally:
+        provider.close()
+    for vector in (query, exit_vector, checker_vector, geometry_vector):
+        assert len(vector) == 512 and all(map(math.isfinite, vector))
+        assert math.hypot(*vector) == pytest.approx(1.0, abs=1e-5)
+
+    provenance = EvidenceProvenance(
+        pipeline_version="vision-pipeline/0.3",
+        processed_width=sign.width,
+        processed_height=sign.height,
+        detection=AnalysisRun(provider="none", status="unavailable"),
+        ocr=AnalysisRun(provider="none", status="unavailable"),
+        embedding=AnalysisRun(provider=provider.name, model_version=provider.model_version, status="ok"),
+    )
+    pg_sql, pg_conn = connect_sql(database_url)
+    with closing(pg_conn), pg_conn.transaction(force_rollback=True):
+        assert pg_sql.execute("SELECT current_database()") == [("viewsense_test",)]
+        registry = PostgresSessionRegistry(
+            pg_sql, pg_conn, session_ttl_seconds=3600, viewer_grant_ttl_seconds=600,
+            max_viewer_grants=2, metadata_retention_seconds=3600, clock=lambda: NOW,
+        )
+        consent = ConsentInput(policy_version="t", camera=True)
+        session, _ = registry.create_session(consent)
+        other_session, _ = registry.create_session(consent)
+        memory = PostgresVisualMemory(pg_sql)
+
+        def store_image(owner, vector, captured_at):
+            evidence = FrameEvidence(
+                frame_id=uuid4(), session_id=owner.session_id, captured_at=captured_at,
+                clip_embedding=vector, provenance=provenance,
+            )
+            assert memory.record(
+                evidence, consent=owner.consent, session_active=owner.status == "active",
+                retention=RETENTION, now=NOW,
+            )
+            return evidence.frame_id
+
+        # A recency sort would return a distractor. Store an identical match in another session.
+        exit_id = store_image(session, exit_vector, NOW - timedelta(seconds=2))
+        checker_id = store_image(session, checker_vector, NOW - timedelta(seconds=1))
+        geometry_id = store_image(session, geometry_vector, NOW)
+        foreign_id = store_image(other_session, exit_vector, NOW)
+
+        top = memory.search_similar(session.session_id, query, limit=1)
+        returned_ids = [hit.frame_id for hit in top]
+        print(f"T06 expected EXIT frame_id={exit_id}, returned frame_ids={returned_ids}")
+        assert returned_ids == [exit_id]
+
+        hits = memory.search_similar(session.session_id, query)
+        assert {hit.frame_id for hit in hits} == {exit_id, checker_id, geometry_id}
+        assert all(top[0].distance < hit.distance for hit in hits if hit.frame_id != exit_id)
+        assert [hit.frame_id for hit in memory.search_similar(other_session.session_id, query)] == [foreign_id]
+
+
 @pytest.mark.postgresql
 def test_real_openclip_ranks_multiple_images_within_session(real_openclip_postgres) -> None:
     from PIL import Image, ImageDraw
@@ -312,11 +403,9 @@ def test_real_openclip_ranks_multiple_images_within_session(real_openclip_postgr
         assert own_hit.distance == pytest.approx(0.0, abs=tolerance)
 
 
-@pytest.mark.postgresql
-def test_real_historical_question_uses_eligible_frame(real_openclip_postgres) -> None:
+def _historical_sign_images():
     from PIL import Image, ImageDraw
 
-    provider, database_url = real_openclip_postgres
     size = 128
     background = "#202830"
     current_image = Image.new("RGB", (size, size), background)
@@ -325,6 +414,16 @@ def test_real_historical_question_uses_eligible_frame(real_openclip_postgres) ->
     draw.text((42, 57), "EXIT", fill="white")
     earlier_image = Image.new("RGB", current_image.size, background)
     earlier_image.paste(current_image, (8, -6))
+    return current_image, earlier_image
+
+
+@pytest.mark.postgresql
+def test_real_historical_question_uses_eligible_frame(real_openclip_postgres) -> None:
+    from PIL import Image, ImageDraw
+
+    provider, database_url = real_openclip_postgres
+    current_image, earlier_image = _historical_sign_images()
+    size = current_image.width
     other_image = Image.new("RGB", current_image.size, "gold")
     ImageDraw.Draw(other_image).ellipse((20, 20, 108, 108), fill="navy")
 
@@ -403,3 +502,107 @@ def test_real_historical_question_uses_eligible_frame(real_openclip_postgres) ->
         hits = memory.search_similar(session.session_id, query, since=NOW - timedelta(minutes=5), until=NOW)
         assert [hit.frame_id for hit in hits] == [eligible.frame_id]
         assert {outside.frame_id, foreign_match.frame_id, foreign_other.frame_id}.isdisjoint(citations)
+
+
+@pytest.mark.postgresql
+def test_real_historical_question_http_cites_eligible_frame(real_openclip_postgres, fake_clock, monkeypatch) -> None:
+    """T12: an authenticated delayed POST cites the in-window real pgvector match."""
+    provider, database_url = real_openclip_postgres
+    current_image, earlier_image = _historical_sign_images()
+    try:
+        anchor_vector, eligible_vector = (
+            provider.embed_rgb(image.tobytes(), *image.size) for image in (current_image, earlier_image)
+        )
+    finally:
+        provider.close()
+    cosine = math.fsum(a * b for a, b in zip(anchor_vector, eligible_vector, strict=True)) / (
+        math.hypot(*anchor_vector) * math.hypot(*eligible_vector)
+    )
+    # The out-of-window frame uses the exact anchor image, so it would rank higher.
+    assert 0.0 < cosine < 1.0 - 1e-6
+    expected_score = (1.0 + cosine) / 2.0
+    provenance = EvidenceProvenance(
+        pipeline_version="vision-pipeline/0.3",
+        processed_width=current_image.width,
+        processed_height=current_image.height,
+        detection=AnalysisRun(provider="none", status="unavailable"),
+        ocr=AnalysisRun(provider="none", status="unavailable"),
+        embedding=AnalysisRun(provider=provider.name, model_version=provider.model_version, status="ok"),
+    )
+
+    # Keep lifespan on local memory backends. Only the injected registry and
+    # visual memory use SQL, and they share the caller-owned rollback transaction.
+    settings = Settings(
+        _env_file=None, APP_ENV="test", SESSION_AUTH_MODE="enforced", DATABASE_URL="",
+        SESSION_REGISTRY_BACKEND="memory", SESSION_STORE_BACKEND="memory", VISUAL_MEMORY_BACKEND="memory",
+        SESSION_CLEANUP_ENABLED=False, VLM_PROVIDER="grounded", MEDIA_STREAMING_ENABLED=False,
+        LIVEKIT_ROOM_CONTROL="none", LIVEKIT_FRAME_SAMPLER_ENABLED=False, FRAME_INGESTION_ENABLED=False,
+        INTERNAL_FRAME_PROCESS_ENABLED=False, VOICE_QUESTIONS_ENABLED=False,
+    )
+    monkeypatch.setattr(main, "get_settings", lambda: settings)
+    app = main.create_app()
+    fake_clock.now = NOW - timedelta(minutes=10)
+
+    pg_sql, pg_conn = connect_sql(database_url)
+    with closing(pg_conn), pg_conn.transaction(force_rollback=True):
+        assert pg_sql.execute("SELECT current_database()") == [("viewsense_test",)]
+        registry = PostgresSessionRegistry(
+            pg_sql, pg_conn, session_ttl_seconds=3600, viewer_grant_ttl_seconds=600,
+            max_viewer_grants=2, metadata_retention_seconds=3600, clock=fake_clock,
+        )
+        memory = PostgresVisualMemory(pg_sql)
+
+        def question_service() -> QuestionService:
+            return QuestionService(
+                store=get_memory_store(), vlm=GroundedTemplateProvider(clock=fake_clock),
+                settings=settings, visual_memory=memory, clock=fake_clock,
+            )
+
+        app.dependency_overrides[get_settings] = lambda: settings
+        app.dependency_overrides[get_session_registry] = lambda: registry
+        app.dependency_overrides[get_question_service] = question_service
+        with TestClient(app) as client:
+            created = client.post("/api/v1/sessions", json={"consent": {"policy_version": "t", "camera": True}})
+            assert created.status_code == 201, created.text
+            body = created.json()
+            session_id = body["session"]["session_id"]
+            session = registry.get_session(UUID(session_id))
+
+            def record_frame(vector: list[float], minutes_before_post: int) -> FrameEvidence:
+                frame = FrameEvidence(
+                    frame_id=uuid4(), session_id=session.session_id,
+                    captured_at=NOW - timedelta(minutes=minutes_before_post),
+                    clip_embedding=vector, provenance=provenance,
+                )
+                assert memory.record(
+                    frame, consent=session.consent, session_active=session.status == "active",
+                    retention=RETENTION, now=NOW,
+                )
+                return frame
+
+            outside = record_frame(anchor_vector, 6)
+            eligible = record_frame(eligible_vector, 5)
+            current = record_frame(anchor_vector, 0)
+            get_memory_store().add_frame(current)
+            fake_clock.advance(10 * 60)
+            response = client.post(
+                "/api/v1/questions",
+                headers={"Authorization": f"Bearer {body['credential']['access_token']}"},
+                json={
+                    "session_id": session_id,
+                    "language": "en",
+                    "question_text": "Did I see something similar in the last five minutes?",
+                },
+            )
+            assert response.status_code == 200, response.text
+            answer = response.json()
+            assert answer["uncertainty"]["reason_code"] == "semantic_similarity"
+            refs = {ref["frame_id"]: ref for ref in answer["evidence_refs"]}
+            scored = {
+                frame_id: ref["relevance_score"]
+                for frame_id, ref in refs.items()
+                if ref.get("relevance_score") is not None
+            }
+            assert str(outside.frame_id) not in scored
+            assert scored == {str(eligible.frame_id): pytest.approx(expected_score, rel=0, abs=1e-6)}
+            assert refs[str(current.frame_id)].get("relevance_score") is None

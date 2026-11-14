@@ -91,7 +91,9 @@ class _FakeRecorder implements VoiceRecorderPort {
   @override
   Future<Uint8List> stopToPcm() async {
     _recording = false;
-    return Uint8List(SpeechAudioLimits.sampleRate ~/ 2);
+    return Uint8List(
+      SpeechAudioLimits.sampleRate * SpeechAudioLimits.sampleWidthBytes ~/ 2,
+    );
   }
 }
 

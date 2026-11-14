@@ -5,6 +5,8 @@ import 'package:viewsense_flutter/livekit/livekit_token_client.dart';
 import 'package:viewsense_flutter/session/owner_session.dart';
 
 class FakeJsonHttpTransport implements JsonHttpTransport {
+  int calls = 0;
+
   @override
   Future<JsonHttpResponse> send({
     required String method,
@@ -13,6 +15,9 @@ class FakeJsonHttpTransport implements JsonHttpTransport {
     Map<String, Object>? body,
     Map<String, String>? queryParameters,
   }) async {
+    if (++calls > 1) {
+      return const JsonHttpResponse(statusCode: 401, body: {});
+    }
     return JsonHttpResponse(
       statusCode: 200,
       body: {
@@ -28,7 +33,10 @@ class FakeJsonHttpTransport implements JsonHttpTransport {
 void main() {
   test('attemptReconnect stops on auth errors', () async {
     final transport = FakeJsonHttpTransport();
-    final tokenClient = LiveKitTokenClient(transport: transport);
+    final tokenClient = LiveKitTokenClient(
+      baseUrl: 'https://backend.example/api/v1/',
+      transport: transport,
+    );
     final port = FakeLiveKitRoomPort();
     final publisher = LiveKitPublisherController(
       tokenClient: tokenClient,
@@ -46,8 +54,9 @@ void main() {
     );
     await publisher.stop(preserveBinding: true);
     final ok = await publisher.attemptReconnect(maxAttempts: 2);
-    expect(ok, isTrue);
-    expect(port.connectCalls, greaterThanOrEqualTo(2));
+    expect(ok, isFalse);
+    expect(transport.calls, 2);
+    expect(port.connectCalls, 1);
     await publisher.stop();
   });
 }

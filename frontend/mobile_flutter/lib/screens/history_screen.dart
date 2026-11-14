@@ -109,7 +109,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         _frames = results[0] as List<FramePreview>;
         _history = results[1] as List<HistoryEntry>;
         _loading = false;
-        _questionQueuedNotice = _resilient.pending.isNotEmpty;
+        _questionQueuedNotice = !_resilient.pending.isEmpty;
       });
     } on SessionDataException catch (error) {
       if (!mounted) return;
@@ -199,8 +199,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final answersAllowed = answerGuard.canRequestAnswersIn(locale);
     final answerLanguageCode =
         answersAllowed ? locale : 'en';
-    final voiceRecordEnabled = session.consent.microphone &&
-        (_capabilities?.canAskByVoice ?? false);
 
     if (session == null && _lastSession != null) {
       _lastSession = null;
@@ -226,13 +224,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
       );
     }
 
+    final voiceRecordEnabled = session.consent.microphone &&
+        (_capabilities?.canAskByVoice ?? false);
     return ScreenLayout(
       children: [
         ScreenHeading(l10n.historyTitle),
         if (widget.liveKitPublisher != null) ...[
           ConnectionStatusBanner(
             liveKitPublisher: widget.liveKitPublisher!,
-            apiDegraded: _resilient.pending.isNotEmpty,
+            apiDegraded: !_resilient.pending.isEmpty,
             pendingQuestions: _resilient.pending.length,
           ),
         ],

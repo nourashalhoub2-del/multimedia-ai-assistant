@@ -440,72 +440,208 @@ abstract class AppLocalizations {
   /// **'No sessions, questions, or answers are available on this screen.'**
   String get historyPlaceholderBody;
 
+  /// No description provided for @historyNoActiveSessionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a protected session from the Camera tab first. History loads from the backend using your owner credential.'**
   String get historyNoActiveSessionBody;
 
+  /// No description provided for @historyActiveSessionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Active session {sessionId}'**
   String historyActiveSessionLabel(String sessionId);
 
+  /// No description provided for @historyRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh from backend'**
   String get historyRefresh;
 
+  /// No description provided for @historyAskTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask a text question'**
   String get historyAskTitle;
 
+  /// No description provided for @historyAskFieldLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Question'**
   String get historyAskFieldLabel;
 
+  /// No description provided for @historyAskSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Send question'**
   String get historyAskSubmit;
 
+  /// No description provided for @historyLatestAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest answer'**
   String get historyLatestAnswer;
 
+  /// No description provided for @historyUncertaintyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncertainty: {level}'**
   String historyUncertaintyLabel(String level);
 
+  /// No description provided for @historyFramesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Frame evidence ({count})'**
   String historyFramesSection(int count);
 
+  /// No description provided for @historyFramesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No frame metadata yet.'**
   String get historyFramesEmpty;
 
+  /// No description provided for @historyObjectsNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No objects listed'**
   String get historyObjectsNone;
 
+  /// No description provided for @historyTextNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No text listed'**
   String get historyTextNone;
 
+  /// No description provided for @historyAnswersSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Past answers ({count})'**
   String historyAnswersSection(int count);
 
+  /// No description provided for @historyAnswersEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No questions have been answered yet.'**
   String get historyAnswersEmpty;
 
+  /// No description provided for @historyErrorUnauthorized.
+  ///
+  /// In en, this message translates to:
+  /// **'The session credential was rejected. Stop the camera session and start again.'**
   String get historyErrorUnauthorized;
 
+  /// No description provided for @historyErrorForbidden.
+  ///
+  /// In en, this message translates to:
+  /// **'This credential cannot access that session data.'**
   String get historyErrorForbidden;
 
+  /// No description provided for @historyErrorMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The backend returned data for a different session.'**
   String get historyErrorMismatch;
 
+  /// No description provided for @historyErrorNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'That session or resource was not found.'**
   String get historyErrorNotFound;
 
+  /// No description provided for @historyErrorValidation.
+  ///
+  /// In en, this message translates to:
+  /// **'The question or request was rejected. Check the text and language.'**
   String get historyErrorValidation;
 
+  /// No description provided for @voiceAskTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask with your voice'**
   String get voiceAskTitle;
 
+  /// No description provided for @voicePlaybackConsent.
+  ///
+  /// In en, this message translates to:
+  /// **'Play spoken answer audio when returned by the backend'**
   String get voicePlaybackConsent;
 
+  /// No description provided for @voiceRecordStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold to ask — start recording'**
   String get voiceRecordStart;
 
+  /// No description provided for @voiceRecordStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop and send'**
   String get voiceRecordStop;
 
+  /// No description provided for @voiceRecordCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel recording'**
   String get voiceRecordCancel;
 
+  /// No description provided for @voiceStatusIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to record when microphone consent is active.'**
   String get voiceStatusIdle;
 
+  /// No description provided for @voiceStatusRecording.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording…'**
   String get voiceStatusRecording;
 
+  /// No description provided for @voiceStatusUploading.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending audio for processing…'**
   String get voiceStatusUploading;
 
+  /// No description provided for @voiceStatusSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice question completed.'**
   String get voiceStatusSuccess;
 
+  /// No description provided for @voiceStatusConsentRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable microphone consent on the Camera tab before recording.'**
   String get voiceStatusConsentRequired;
 
+  /// No description provided for @voiceStatusPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone permission was denied on this device.'**
   String get voiceStatusPermissionDenied;
 
+  /// No description provided for @voiceStatusUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice questions are unavailable. Check backend configuration and network.'**
   String get voiceStatusUnavailable;
 
+  /// No description provided for @voiceStatusError.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice question failed ({detail}).'**
   String voiceStatusError(String detail);
 
+  /// No description provided for @voiceTranscriptLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Recognized question'**
   String get voiceTranscriptLabel;
 
+  /// No description provided for @voiceSpeechUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Spoken answer audio unavailable ({reason}). Text answer is still shown.'**
   String voiceSpeechUnavailable(String reason);
 
   /// No description provided for @settingsTitle.
@@ -676,28 +812,76 @@ abstract class AppLocalizations {
   /// **'“Ready” means the feature is installed. It does not mean its accuracy has been checked.'**
   String get capabilityNote;
 
+  /// No description provided for @capabilityAnswerLanguagesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer languages'**
   String get capabilityAnswerLanguagesTitle;
 
+  /// No description provided for @capabilityAnswerLanguagesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Which languages the backend can generate answers in, and whether each path is certified.'**
   String get capabilityAnswerLanguagesBody;
 
+  /// No description provided for @capabilityAnswerLanguageRow.
+  ///
+  /// In en, this message translates to:
+  /// **'{language}: {status}'**
   String capabilityAnswerLanguageRow(String language, String status);
 
+  /// No description provided for @capabilityAnswerCertified.
+  ///
+  /// In en, this message translates to:
+  /// **'Certified for grounded answers'**
   String get capabilityAnswerCertified;
 
+  /// No description provided for @capabilityAnswerNotCertified.
+  ///
+  /// In en, this message translates to:
+  /// **'Not certified for answers'**
   String get capabilityAnswerNotCertified;
 
+  /// No description provided for @capabilityAnswerDraftNotBenchmarked.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft path only — not benchmarked'**
   String get capabilityAnswerDraftNotBenchmarked;
 
+  /// No description provided for @capabilityAnswerCertificationUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Certification unknown'**
   String get capabilityAnswerCertificationUnknown;
 
+  /// No description provided for @capabilityUiLanguageNote.
+  ///
+  /// In en, this message translates to:
+  /// **'App interface language is separate from answer-language certification.'**
   String get capabilityUiLanguageNote;
 
+  /// No description provided for @capabilityPiperArabicTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Arabic speech output (Piper)'**
   String get capabilityPiperArabicTitle;
 
+  /// No description provided for @capabilityPiperArabicBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Separate from whether Arabic answers are certified.'**
   String get capabilityPiperArabicBody;
 
+  /// No description provided for @historyAnswerLanguageNotCertified.
+  ///
+  /// In en, this message translates to:
+  /// **'Arabic answers are not certified on this backend. Switch the app to English for questions, or check backend features in Settings.'**
   String get historyAnswerLanguageNotCertified;
 
+  /// No description provided for @historyErrorUnsupportedLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'This answer language is not certified or supported by the backend.'**
   String get historyErrorUnsupportedLanguage;
 
   /// No description provided for @settingsAboutTitle.
@@ -724,14 +908,34 @@ abstract class AppLocalizations {
   /// **'Application ID'**
   String get settingsAppIdLabel;
 
+  /// No description provided for @connectionLiveStreamActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Live stream connected. Media is active only while you stay on Camera with stream consent.'**
   String get connectionLiveStreamActive;
 
+  /// No description provided for @connectionLiveStreamReconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting live stream…'**
   String get connectionLiveStreamReconnecting;
 
+  /// No description provided for @connectionLiveStreamError.
+  ///
+  /// In en, this message translates to:
+  /// **'Live stream is not connected. No media is being sent.'**
   String get connectionLiveStreamError;
 
+  /// No description provided for @connectionApiDegraded.
+  ///
+  /// In en, this message translates to:
+  /// **'Network issue. {count} question(s) waiting to send.'**
   String connectionApiDegraded(int count);
 
+  /// No description provided for @historyQuestionQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Question saved. It will send when the connection recovers (not delivered yet).'**
   String get historyQuestionQueued;
 }
 

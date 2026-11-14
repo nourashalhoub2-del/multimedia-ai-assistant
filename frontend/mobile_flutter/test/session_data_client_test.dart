@@ -321,7 +321,7 @@ void main() {
     test('client-side language validation', () async {
       final client = _client([]);
       await expectLater(
-        client.askQuestion(_owner, questionText: 'Hi', language: 'zz'),
+        client.askQuestion(_owner, questionText: 'Hi', language: 'en-US'),
         throwsA(
           isA<SessionDataException>().having((e) => e.failure, 'failure', SessionDataFailure.validationError),
         ),

@@ -144,7 +144,7 @@ class SessionDataClient {
   final Uri? _base;
   final JsonHttpTransport _transport;
 
-  static const _questionLanguagePattern = RegExp(r'^[a-z]{2}$');
+  static final _questionLanguagePattern = RegExp(r'^[a-z]{2}$');
 
   Future<List<FramePreview>> listFrames(
     OwnerSession session, {
@@ -172,6 +172,8 @@ class SessionDataClient {
       try {
         out.add(FramePreview.fromJson(item));
       } on FormatException {
+        throw const SessionDataException(SessionDataFailure.invalidResponse);
+      } on TypeError {
         throw const SessionDataException(SessionDataFailure.invalidResponse);
       }
     }
@@ -205,6 +207,8 @@ class SessionDataClient {
         out.add(HistoryEntry.fromJson(item));
       } on FormatException {
         throw const SessionDataException(SessionDataFailure.invalidResponse);
+      } on TypeError {
+        throw const SessionDataException(SessionDataFailure.invalidResponse);
       }
     }
     return out;
@@ -237,6 +241,8 @@ class SessionDataClient {
       if (e.message == 'session_id mismatch') {
         throw const SessionDataException(SessionDataFailure.sessionMismatch);
       }
+      throw const SessionDataException(SessionDataFailure.invalidResponse);
+    } on TypeError {
       throw const SessionDataException(SessionDataFailure.invalidResponse);
     }
   }

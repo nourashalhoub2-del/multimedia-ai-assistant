@@ -94,6 +94,22 @@ class OpenClipEmbeddingProvider:
 
         return validate_embedding_vector([float(x) for x in vector], dimensions=OPENCLIP_DIMENSIONS)
 
+    def embed_text(self, text: str) -> list[float]:
+        """Encode a text query in the same space as the local image embeddings."""
+        if not text.strip():
+            raise ValueError("text must not be blank")
+        self._ensure_loaded()
+        import open_clip
+        import torch
+
+        from app.services.vision.embeddings.validation import validate_embedding_vector
+
+        assert self._model is not None
+        tokens = open_clip.tokenize(text).to(self._device)
+        with torch.no_grad():
+            features = self._model.encode_text(tokens, normalize=True)
+        return validate_embedding_vector(features.squeeze(0).tolist(), dimensions=self.dimensions)
+
     def close(self) -> None:
         self._model = None
         self._preprocess = None

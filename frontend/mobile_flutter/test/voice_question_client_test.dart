@@ -8,9 +8,15 @@ import 'package:viewsense_flutter/api/voice_question_client.dart';
 import 'package:viewsense_flutter/session/owner_session.dart';
 
 void main() {
-  const session = OwnerSession(
+  final session = OwnerSession(
     sessionId: '11111111-1111-4111-8111-111111111111',
     accessToken: 'owner-token',
+    expiresAt: DateTime.utc(2099),
+    consent: const SessionConsent(
+      camera: true,
+      microphone: true,
+      liveStream: false,
+    ),
   );
 
   test('parseResponse maps answer and speech fields', () {
@@ -32,11 +38,15 @@ void main() {
 
   test('askWithWav posts wav body with bearer', () async {
     final client = VoiceQuestionClient(
-      apiBaseUrl: 'http://127.0.0.1:8000',
+      apiBaseUrl: 'http://127.0.0.1:8000/api/v1/',
       httpClient: MockClient((request) async {
         expect(request.method, 'POST');
         expect(request.headers['Authorization'], 'Bearer owner-token');
         expect(request.headers['Content-Type'], 'audio/wav');
+        expect(
+          request.url.path,
+          '/api/v1/sessions/${session.sessionId}/voice-questions',
+        );
         expect(
           request.url.query,
           'language=en&answer_language=en&speak=true',

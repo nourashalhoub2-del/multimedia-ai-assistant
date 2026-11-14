@@ -67,6 +67,7 @@ class _CameraScreenState extends State<CameraScreen>
   final GlobalKey _viewfinderKey = GlobalKey();
 
   void _setOwnerSession(OwnerSession? next) {
+    if (identical(_ownerSession, next)) return;
     _ownerSession = next;
     widget.onOwnerSessionChanged?.call(next);
   }
@@ -81,7 +82,10 @@ class _CameraScreenState extends State<CameraScreen>
   void didUpdateWidget(covariant CameraScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isActive && !widget.isActive) {
-      unawaited(_stopPreview());
+      // Session notifications must run outside the current widget build.
+      scheduleMicrotask(() {
+        if (mounted) unawaited(_stopPreview());
+      });
     }
   }
 
