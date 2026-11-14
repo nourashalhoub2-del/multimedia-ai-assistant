@@ -64,9 +64,9 @@ Recreate or upgrade this venv only with explicit team approval. Do not commit th
 |---|---|
 | Provider | `VISION_OCR=paddleocr` (`app/services/vision/adapters.py`, 2.x and 3.x result formats) |
 | Runtime | `paddleocr` + `paddlepaddle` (CPU). The paddlepaddle wheel is **large (≈ 100–200 MB)**: needs explicit approval |
-| CPU MKL-DNN | `VISION_OCR_ENABLE_MKLDNN` (default `false`). PaddleOCR **3.x** forwards this to PaddleX as `enable_mkldnn`; on CPU, `false` uses `run_mode=paddle` instead of oneDNN. **Required workaround** on PaddlePaddle **3.3.x**, which can crash at `predict()` with `ConvertPirAttribute2RuntimeAttribute` when oneDNN is on. PaddleOCR **2.x** ignores this setting (2.x API has no `enable_mkldnn`). Real inference is still **NOT VERIFIED** until models and wheels are installed in an approved environment |
+| CPU MKL-DNN | `VISION_OCR_ENABLE_MKLDNN` (default `false`). PaddleOCR **3.x** forwards this to PaddleX as `enable_mkldnn`; on CPU, `false` uses `run_mode=paddle` instead of oneDNN. **Required workaround** on PaddlePaddle **3.3.x**, which can crash at `predict()` with `ConvertPirAttribute2RuntimeAttribute` when oneDNN is on. PaddleOCR **2.x** ignores this setting (2.x API has no `enable_mkldnn`). Real English and Arabic OCR passed on generated fixtures in the isolated Windows Python 3.13 environment on `D:`, using PaddlePaddle 3.3.1, PaddleOCR 3.4.0, PaddleX 3.4.0, and `enable_mkldnn=False`.|
 | Models | **PP-OCRv5_mobile_det**, **en_PP-OCRv5_mobile_rec**, and (with `use_textline_orientation`) **PP-LCNet_x1_0_textline_ori** — official Paddle/PaddleX inference dirs with `inference.yml` + `inference.pdiparams` (2026-11-13 on dev laptop). Adapter reads `Global.model_name` from each `inference.yml` and passes explicit model names (required on PaddleOCR 3.4). Set `VISION_OCR_TEXTLINE_ORIENTATION_MODEL_DIR` to avoid PaddleX auto-download. |
-| Arabic | `VISION_OCR_LANGUAGE=ar` maps to PaddleOCR's `arabic` recognition models. **Arabic accuracy is unverified.** It needs an evaluation on real signs and a native-speaker review before the app claims Arabic reading |
+| Arabic | `VISION_OCR_LANGUAGE=ar` uses the local `arabic_PP-OCRv5_mobile_rec` recognizer. The generated-sign baseline passed on CPU with **0/35 character errors (0% CER)**. Accuracy on camera photos and native-speaker review remain pending. |
 | RTL | Handled after OCR: lines are grouped into rows, and Arabic rows are ordered right to left (`providers.reading_order`) |
 | Licence | Apache-2.0 |
 | Lighter alternative | RapidOCR (`rapidocr-onnxruntime`, Apache-2.0) runs PaddleOCR models on onnxruntime. It needs a new adapter (not written) |
@@ -99,6 +99,21 @@ C:\viewsense-models\ocr\venv\Scripts\python.exe -m pytest -q -s -m real_ocr `
 # Normal CI / backend venv: same file is skipped unless VIEWSENSE_REAL_OCR_* are set (no model download).
 backend\.venv\Scripts\python.exe -m pytest -q backend\tests\test_ocr_cer.py
 ```
+
+### Task 21 Arabic OCR fixture baseline
+
+The opt-in test `test_real_paddleocr_arabic_fixture_baseline` passed on CPU using the local `PP-OCRv5_mobile_det`, `arabic_PP-OCRv5_mobile_rec`, and `PP-LCNet_x1_0_textline_ori` models with `enable_mkldnn=False`. The Arabic recognition export uses revision `33d91636a65dca87f5562cc48860332ae367ee1b`. Its local directory contains `inference.yml`, `inference.json`, and `inference.pdiparams`. [Pinned PaddlePaddle release](https://huggingface.co/PaddlePaddle/arabic_PP-OCRv5_mobile_rec/tree/33d91636a65dca87f5562cc48860332ae367ee1b)
+
+| Generated fixture | Expected text | Recognized text | CPU OCR time |
+|---|---|---|---:|
+| `ocr_ar_exit.png` | مخرج الطوارئ | مخرج الطوارئ | 863.8 ms |
+| `ocr_ar_order.png` | الدخول الخروج الاستقبال | الدخول الخروج الاستقبال | 1,213.0 ms |
+
+The test verified right-to-left and top-to-bottom reading order, Arabic language tags, confidence scores, normalized bounding boxes, and OCR provenance in `FrameEvidence`.
+
+**Aggregate CER was 0/35 (0%).** Scoring uses Unicode NFKC and collapsed whitespace, preserves Arabic diacritics, punctuation, and distinct letters, and applies the existing uppercase rule to Latin text. The 15% cutoff is provisional for these generated fixtures.
+
+**Pytest result:** 1 passed, 2 warnings in 6.96 seconds. The warnings were the existing Starlette/AnyIO deprecation and Paddle's optional `ccache` warning. Camera-photo accuracy, native-speaker review, and the project-wide accuracy threshold remain pending.
 
 ## 3. Image embeddings — OpenCLIP ViT-B-32 (512-d)
 

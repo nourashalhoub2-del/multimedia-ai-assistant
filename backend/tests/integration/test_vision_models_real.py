@@ -17,6 +17,7 @@ from __future__ import annotations
 import io
 import os
 import time
+import unicodedata
 from pathlib import Path
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
@@ -265,3 +266,88 @@ def test_real_paddleocr_upload_answers_english_sign(monkeypatch: pytest.MonkeyPa
             print(f"Task 36 OCR upload frame_id={frame_id} cited_frame_id={citation['frame_id']}")
     finally:
         get_settings.cache_clear()
+
+
+@pytest.mark.skipif(
+    not os.environ.get("VIEWSENSE_REAL_OCR_AR_REC_DIR"), reason="Arabic recognizer path not set"
+)
+def test_real_paddleocr_arabic_fixture_baseline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Task 21 / T03: score fixed Arabic signs from real CPU pipeline evidence."""
+    from app.services.vision.adapters import PaddleOcrEngine
+    from app.services.vision.providers import is_rtl_text
+
+    model_dirs = {}
+    for key in ("DET_DIR", "AR_REC_DIR", "TEXTLINE_DIR"):
+        variable = f"VIEWSENSE_REAL_OCR_{key}"
+        directory = os.environ.get(variable)
+        assert directory, f"{variable} is required for offline Arabic OCR"
+        path = Path(directory)
+        assert path.is_absolute() and path.is_dir(), variable
+        for filename in ("inference.yml", "inference.json", "inference.pdiparams"):
+            assert (path / filename).is_file(), f"{variable} is missing {filename}"
+        model_dirs[key] = directory
+
+    monkeypatch.setenv("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
+    pytest.importorskip("paddleocr")
+    import yaml
+
+    config_path = Path(model_dirs["AR_REC_DIR"]) / "inference.yml"
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    assert config["Global"]["model_name"] == "arabic_PP-OCRv5_mobile_rec"
+    engine = PaddleOcrEngine(
+        language="ar",
+        det_model_dir=model_dirs["DET_DIR"],
+        rec_model_dir=model_dirs["AR_REC_DIR"],
+        textline_orientation_model_dir=model_dirs["TEXTLINE_DIR"],
+        enable_mkldnn=False,
+    )
+    now = datetime.now(timezone.utc)
+    pipeline = VisionPipeline(
+        ocr=engine, decoder=PillowDecoder(), clock=lambda: now,
+        ocr_config=OcrConfig(languages=frozenset({"ar"})),
+    )
+    consent = ConsentRecord(policy_version="test", camera=True, recorded_at=now)
+    session_id = uuid4()
+    fixtures = Path(__file__).resolve().parents[1] / "fixtures"
+    cases = (
+        ("ocr_ar_exit.png", "مخرج الطوارئ"),
+        ("ocr_ar_order.png", "الدخول الخروج الاستقبال"),
+    )
+    print(f"Arabic OCR CPU model={engine.model_version}")
+    edits = reference_chars = 0
+    for filename, expected in cases:
+        result = pipeline.process_frame(
+            session_id=session_id, consent=consent, session_active=True, captured_at=now,
+            image_bytes=(fixtures / filename).read_bytes(), declared_mime="image/png",
+        )
+        evidence = result.evidence
+        assert evidence is not None and evidence.provenance is not None, result.issues
+        run = evidence.provenance.ocr
+        assert (run.status, run.provider, run.model_version) == ("ok", engine.name, engine.model_version)
+        lines = evidence.ocr_lines
+        actual = ocr_lines_to_text(lines)
+        reference = normalize_for_cer(unicodedata.normalize("NFKC", expected))
+        hypothesis = normalize_for_cer(unicodedata.normalize("NFKC", actual))
+        cer = character_error_rate(reference=reference, hypothesis=hypothesis)
+        print(
+            f"{filename} expected={expected!r} actual={actual!r} "
+            f"cer={cer:.4f} ocr_ms={result.timings_ms['ocr']:.1f} "
+            f"lines={[line.model_dump() for line in lines]}"
+        )
+        assert lines and is_rtl_text(actual)
+        for line in lines:
+            assert line.language == "ar"
+            assert pipeline.ocr_config.min_confidence <= line.confidence <= 1.0
+            box = line.bbox
+            assert box.coordinate_space == "normalized_image"
+            assert 0 <= box.x_min < box.x_max <= 1 and 0 <= box.y_min < box.y_max <= 1
+        if filename == "ocr_ar_order.png":
+            right, left, bottom = (line.bbox for line in lines)
+            assert left.x_max <= right.x_min
+            assert min(left.y_max, right.y_max) > max(left.y_min, right.y_min)
+            assert bottom.y_min >= max(left.y_max, right.y_max)
+        edits += round(cer * len(reference))
+        reference_chars += len(reference)
+    aggregate_cer = edits / reference_chars
+    print(f"Arabic generated-sign CER: {edits}/{reference_chars} = {aggregate_cer:.4f}")
+    assert aggregate_cer <= 0.15  # Fixture baseline, separate from the product accuracy gate.
