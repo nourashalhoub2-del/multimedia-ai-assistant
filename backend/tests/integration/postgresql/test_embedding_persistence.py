@@ -190,6 +190,94 @@ def real_openclip_postgres(request: pytest.FixtureRequest):
     return provider, make_conninfo(database_url, hostaddr="127.0.0.1")
 
 
+def _t06_images():
+    from PIL import Image, ImageDraw
+
+    size = (224, 224)
+    sign = Image.new("RGB", size, "#202830")
+    draw = ImageDraw.Draw(sign)
+    draw.rectangle((16, 56, 207, 167), fill="darkgreen", outline="white", width=4)
+    draw.text((112, 112), "EXIT", fill="white", font_size=60, anchor="mm")
+
+    checkerboard = Image.new("RGB", size, "black")
+    draw = ImageDraw.Draw(checkerboard)
+    for y in range(0, size[1], 28):
+        for x in range(0, size[0], 28):
+            if (x // 28 + y // 28) % 2 == 0:
+                draw.rectangle((x, y, x + 27, y + 27), fill="white")
+
+    geometry = Image.new("RGB", size, "gold")
+    draw = ImageDraw.Draw(geometry)
+    draw.ellipse((14, 18, 122, 126), fill="navy")
+    draw.polygon([(138, 64), (206, 193), (48, 193)], fill="crimson")
+    return sign, checkerboard, geometry
+
+
+@pytest.mark.postgresql
+def test_real_openclip_text_sign_retrieves_exit_frame(real_openclip_postgres) -> None:
+    """T06: the exact text query 'sign' ranks the session's EXIT image first."""
+    provider, database_url = real_openclip_postgres
+    sign, checkerboard, geometry = _t06_images()
+    try:
+        query = provider.embed_text("sign")
+        exit_vector, checker_vector, geometry_vector = (
+            provider.embed_rgb(image.tobytes(), *image.size)
+            for image in (sign, checkerboard, geometry)
+        )
+    finally:
+        provider.close()
+    for vector in (query, exit_vector, checker_vector, geometry_vector):
+        assert len(vector) == 512 and all(map(math.isfinite, vector))
+        assert math.hypot(*vector) == pytest.approx(1.0, abs=1e-5)
+
+    provenance = EvidenceProvenance(
+        pipeline_version="vision-pipeline/0.3",
+        processed_width=sign.width,
+        processed_height=sign.height,
+        detection=AnalysisRun(provider="none", status="unavailable"),
+        ocr=AnalysisRun(provider="none", status="unavailable"),
+        embedding=AnalysisRun(provider=provider.name, model_version=provider.model_version, status="ok"),
+    )
+    pg_sql, pg_conn = connect_sql(database_url)
+    with closing(pg_conn), pg_conn.transaction(force_rollback=True):
+        assert pg_sql.execute("SELECT current_database()") == [("viewsense_test",)]
+        registry = PostgresSessionRegistry(
+            pg_sql, pg_conn, session_ttl_seconds=3600, viewer_grant_ttl_seconds=600,
+            max_viewer_grants=2, metadata_retention_seconds=3600, clock=lambda: NOW,
+        )
+        consent = ConsentInput(policy_version="t", camera=True)
+        session, _ = registry.create_session(consent)
+        other_session, _ = registry.create_session(consent)
+        memory = PostgresVisualMemory(pg_sql)
+
+        def store_image(owner, vector, captured_at):
+            evidence = FrameEvidence(
+                frame_id=uuid4(), session_id=owner.session_id, captured_at=captured_at,
+                clip_embedding=vector, provenance=provenance,
+            )
+            assert memory.record(
+                evidence, consent=owner.consent, session_active=owner.status == "active",
+                retention=RETENTION, now=NOW,
+            )
+            return evidence.frame_id
+
+        # A recency sort would return a distractor. Store an identical match in another session.
+        exit_id = store_image(session, exit_vector, NOW - timedelta(seconds=2))
+        checker_id = store_image(session, checker_vector, NOW - timedelta(seconds=1))
+        geometry_id = store_image(session, geometry_vector, NOW)
+        foreign_id = store_image(other_session, exit_vector, NOW)
+
+        top = memory.search_similar(session.session_id, query, limit=1)
+        returned_ids = [hit.frame_id for hit in top]
+        print(f"T06 expected EXIT frame_id={exit_id}, returned frame_ids={returned_ids}")
+        assert returned_ids == [exit_id]
+
+        hits = memory.search_similar(session.session_id, query)
+        assert {hit.frame_id for hit in hits} == {exit_id, checker_id, geometry_id}
+        assert all(top[0].distance < hit.distance for hit in hits if hit.frame_id != exit_id)
+        assert [hit.frame_id for hit in memory.search_similar(other_session.session_id, query)] == [foreign_id]
+
+
 @pytest.mark.postgresql
 def test_real_openclip_ranks_multiple_images_within_session(real_openclip_postgres) -> None:
     from PIL import Image, ImageDraw
