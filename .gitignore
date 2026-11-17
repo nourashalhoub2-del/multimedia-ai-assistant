@@ -2,6 +2,9 @@
 .env
 .env.*
 !.env.example
+livekit/docker-compose.yml
+livekit/config/livekit.lan.yaml
+livekit/.env
 
 # Python
 __pycache__/

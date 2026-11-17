@@ -177,13 +177,22 @@ export function isViewerCredential(value: string): boolean {
   return CREDENTIAL.test(value.trim());
 }
 
-/** Accepts http(s) base URLs only; adds the trailing slash used for resolution. */
+/**
+ * Accepts http(s) base URLs only; normalizes to a trailing slash for `new URL(..., base)`.
+ * Host-only URLs (no path) default to `/api/v1/` to match the ViewSense contract.
+ */
 export function normalizeBaseUrl(value: string): string | null {
   try {
     const url = new URL(value.trim());
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
     if (url.username || url.password || url.search || url.hash) return null;
-    return url.href.endsWith("/") ? url.href : `${url.href}/`;
+    let path = url.pathname;
+    if (!path || path === "/") {
+      path = "/api/v1/";
+    } else {
+      path = path.endsWith("/") ? path : `${path}/`;
+    }
+    return `${url.origin}${path}`;
   } catch {
     return null;
   }

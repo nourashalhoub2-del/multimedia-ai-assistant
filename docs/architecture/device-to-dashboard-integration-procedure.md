@@ -8,7 +8,8 @@
 |------|-------|----------|
 | Flutter SDK 3.24.x on build machine | Dev | `flutter --version` |
 | ViewSense FastAPI on LAN IP (not another app on :8000) | Dev | `GET /api/v1/capabilities` shows ViewSense fields |
-| `LIVEKIT_URL=ws://<LAN-IP>:7880` | Dev | `python scripts/livekit_preflight.py … --phone-test` exit **0** |
+| `LIVEKIT_URL=ws://<LAN-IP>:7880` | Dev | `python scripts/livekit_preflight.py … --phone-test` exit **0** (`signaling_auth_required` on LiveKit 1.8+ is OK) |
+| UDP media ports match `livekit.lan.yaml` | Dev | Example deploy may use **50200–50300** if **50000–50100** is occupied on the host |
 | Docker engine running (after approval to pull LiveKit image) | Dev | `docker ps` — **do not** use unrelated stacks on same ports |
 | Phone `--dart-define=VIEWSENSE_API_BASE_URL=http://<LAN-IP>:<PORT>/api/v1/` | Dev | Settings/capabilities check in app |
 
@@ -34,11 +35,13 @@ python scripts/integration_readiness_probe.py --api-base http://192.168.x.x:8000
 
 ## Sequence B — LiveKit publisher + dashboard viewer (Tasks 29–30, 14)
 
-1. Start LiveKit server on LAN (Task **14** — requires approved image pull).
-2. Backend `MEDIA_STREAMING_ENABLED=true`.
-3. Phone: camera + **live stream** consent → **Live** only when publisher phase `connected`.
-4. Dashboard: viewer token → `LiveStreamPanel` phase `connected` + video element.
-5. Optional: mobile `publishSessionEvent` after question → dashboard soft-refresh.
+1. Start LiveKit server on LAN (Task **14** — `docker compose up` in `livekit/`; preflight exit **0**).
+2. Copy `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` from `livekit/.env` into backend untracked `.env`; set `LIVEKIT_URL=ws://<LAN-IP>:7880` (**requires approval**).
+3. Backend `MEDIA_STREAMING_ENABLED=true` (**requires explicit approval**).
+4. Rebuild/install Flutter APK with same `VIEWSENSE_API_BASE_URL`; capabilities must show `media_streaming_enabled: true`.
+5. Phone: camera + **live stream** consent → **Live** only when publisher phase `connected`.
+6. Dashboard: viewer token → `LiveStreamPanel` phase `connected` + video element.
+7. Optional: mobile `publishSessionEvent` after question → dashboard soft-refresh.
 
 **NOT VERIFIED** until both clients show `connected` on a real room.
 

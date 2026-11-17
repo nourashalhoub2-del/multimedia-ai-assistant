@@ -8,7 +8,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 
 from app.api.auth import LegacyPrincipalDep, authorize_session
-from app.api.deps import get_room_controller, get_session_registry, get_token_rate_limiter
+from app.api.deps import (
+    get_livekit_rtc_coordinator_optional,
+    get_room_controller,
+    get_session_registry,
+    get_token_rate_limiter,
+)
+from app.services.livekit.token import derive_participant_identity
 from app.config import Settings, get_settings
 from app.schemas.errors import ErrorResponse
 from app.schemas.livekit import LiveKitTokenCreate, LiveKitTokenResponse
@@ -79,6 +85,13 @@ def post_livekit_token(
             "The live session room is not available. Try again later."
         ) from exc
     _require_room_still_current(registry, rooms, principal.session_id, token.room_name)
+    if body.role == "publisher":
+        coordinator = get_livekit_rtc_coordinator_optional()
+        if coordinator is not None:
+            coordinator.schedule_publisher(  # type: ignore[union-attr]
+                room_name=token.room_name,
+                publisher_identity=derive_participant_identity(principal),
+            )
     return token
 
 

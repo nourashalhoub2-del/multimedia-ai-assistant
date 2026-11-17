@@ -32,7 +32,7 @@ python scripts/livekit_preflight.py ws://127.0.0.1:7880
 python scripts/livekit_preflight.py ws://192.168.x.x:7880 --phone-test
 ```
 
-Exit **0** only when TCP + WebSocket upgrade succeeds. Use `--phone-test` to reject loopback URLs for mobile publishers.
+Exit **0** when TCP succeeds and the `/rtc` signalling endpoint responds. On LiveKit **1.8.x**, an unauthenticated probe receives **HTTP 401** on `/rtc` (reported as `signaling_auth_required`) — that still proves signalling is up; a full **101** upgrade requires a valid JWT. Use `--phone-test` to reject loopback URLs for mobile publishers.
 
 **Wave 8 audit:** `ws://127.0.0.1:7880` → `tcp_connect_failed:ConnectionRefusedError` (no server). Task **14** remains **BLOCKED** / **NOT VERIFIED**.
 
@@ -121,7 +121,8 @@ CORS: ensure `CORS_ORIGINS` includes dashboard origin (e.g. `http://localhost:51
 | **7880** | TCP | WebSocket signalling (`ws://`) |
 | **7881** | TCP + UDP | RTC |
 | **7882** | UDP | TURN (if enabled) |
-| **50000–50100** | UDP | ICE media (mapped in compose) |
+| **50000–50100** | UDP | ICE media (default in **example** compose) |
+| **50200–50300** | UDP | ICE media if the host range conflicts (e.g. Teams on 50082); match `livekit.lan.yaml` `rtc.port_range_*` and compose |
 
 Firewall changes need **explicit team approval**. Without rules, LAN clients may connect signalling but fail ICE (no video).
 
@@ -145,6 +146,8 @@ python -m pytest tests/integration/test_livekit_real_server.py -q -rs
 Covers: room service, token validate, backend token route wired to real server.
 
 ### Tier B — Publisher → viewer (manual MVP)
+
+**Step-by-step:** [`docs/b3-first-real-video-test.md`](b3-first-real-video-test.md).
 
 1. Backend + LiveKit up; session with `camera` + `live_stream` consent.
 2. Phone: publish via Flutter LiveKit publisher.

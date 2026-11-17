@@ -8,6 +8,7 @@ import 'package:viewsense_flutter/livekit/livekit_publisher.dart';
 import 'package:viewsense_flutter/livekit/livekit_room_port.dart';
 import 'package:viewsense_flutter/livekit/livekit_token_client.dart';
 import 'package:viewsense_flutter/screens/camera_screen.dart';
+import 'package:viewsense_flutter/session/capabilities.dart';
 import 'package:viewsense_flutter/session/owner_session.dart';
 
 import 'helpers.dart';
@@ -126,7 +127,146 @@ Future<void> _consentAndStart(WidgetTester tester) async {
   await scrollAndTap(tester, find.byKey(const Key('camera-start')));
 }
 
+Map<String, Object?> _capabilitiesReport({bool streaming = false}) => {
+  'frame_ingestion_enabled': false,
+  'voice_questions_enabled': false,
+  'media_streaming_enabled': streaming,
+  'answer_provider': 'grounded',
+  'answer_languages': ['en'],
+  'answer_language_certification': {'en': 'certified'},
+  'decoder': {'provider': 'pillow', 'state': 'ready'},
+  'object_detection': {'provider': 'none', 'state': 'not_configured'},
+  'ocr': {'provider': 'none', 'state': 'not_configured'},
+  'speech_to_text': {'provider': 'none', 'state': 'not_configured'},
+  'text_to_speech': {'provider': 'none', 'state': 'not_configured'},
+};
+
+class _FakeCapabilitiesGet implements JsonGetTransport {
+  _FakeCapabilitiesGet(this.body);
+
+  final Map<String, Object?> body;
+  final List<Uri> calls = [];
+
+  @override
+  Future<(int, Object?)> get(Uri uri) async {
+    calls.add(uri);
+    return (200, body);
+  }
+}
+
+class _UnavailableCapabilitiesGet implements JsonGetTransport {
+  @override
+  Future<(int, Object?)> get(Uri uri) async => (503, null);
+}
+
+CapabilitiesClient _capabilitiesClient({
+  bool streaming = false,
+  _FakeCapabilitiesGet? transport,
+}) {
+  final t = transport ?? _FakeCapabilitiesGet(_capabilitiesReport(streaming: streaming));
+  return CapabilitiesClient(
+    baseUrl: 'http://192.0.2.10:8000/api/v1/',
+    transport: t,
+  );
+}
+
+Future<void> _pumpCameraScreen(
+  WidgetTester tester, {
+  required _FakeCameraGateway gateway,
+  required _FakeOwnerSessionGateway sessions,
+  CapabilitiesClient? capabilitiesClient,
+  LiveKitPublisherController? liveKitPublisher,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: CameraScreen(
+          gateway: gateway,
+          sessionGateway: sessions,
+          capabilitiesClient: capabilitiesClient ?? _capabilitiesClient(),
+          liveKitPublisher: liveKitPublisher,
+          isActive: true,
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  group('server streaming gate', () {
+    testWidgets('capabilities failure keeps streaming checkbox disabled', (
+      tester,
+    ) async {
+      await _pumpCameraScreen(
+        tester,
+        gateway: _FakeCameraGateway(_FakeCameraSession()),
+        sessions: _FakeOwnerSessionGateway(),
+        capabilitiesClient: CapabilitiesClient(
+          baseUrl: 'http://192.0.2.10:8000/api/v1/',
+          transport: _UnavailableCapabilitiesGet(),
+        ),
+      );
+
+      final streaming = tester.widget<CheckboxListTile>(
+        find.byKey(const Key('camera-consent-streaming')),
+      );
+      expect(streaming.onChanged, isNull);
+    });
+
+    testWidgets('disables streaming consent when media_streaming_enabled is false', (
+      tester,
+    ) async {
+      await _pumpCameraScreen(
+        tester,
+        gateway: _FakeCameraGateway(_FakeCameraSession()),
+        sessions: _FakeOwnerSessionGateway(),
+        capabilitiesClient: _capabilitiesClient(streaming: false),
+      );
+
+      final streaming = tester.widget<CheckboxListTile>(
+        find.byKey(const Key('camera-consent-streaming')),
+      );
+      expect(streaming.onChanged, isNull);
+    });
+
+    testWidgets('camera-only start uses local preview and never requests livekit token', (
+      tester,
+    ) async {
+      final camera = _FakeCameraSession();
+      final gateway = _FakeCameraGateway(camera);
+      final sessions = _FakeOwnerSessionGateway();
+      final tokenTransport = FakeJsonHttpTransport();
+      final publisher = LiveKitPublisherController(
+        tokenClient: LiveKitTokenClient(
+          baseUrl: 'http://192.0.2.10:8000/api/v1/',
+          transport: tokenTransport,
+        ),
+      );
+
+      await _pumpCameraScreen(
+        tester,
+        gateway: gateway,
+        sessions: sessions,
+        capabilitiesClient: _capabilitiesClient(streaming: false),
+        liveKitPublisher: publisher,
+      );
+
+      await _consentAndStart(tester);
+
+      expect(sessions.createdConsents.single.liveStream, isFalse);
+      expect(camera.initializeCalls, 1);
+      expect(
+        tokenTransport.requests.where(
+          (r) => r.uri.path.endsWith('livekit/token'),
+        ),
+        isEmpty,
+      );
+    });
+  });
+
   testWidgets('does not touch camera hardware before explicit consent', (
     tester,
   ) async {
@@ -437,6 +577,7 @@ void main() {
         body: CameraScreen(
           gateway: gateway,
           sessionGateway: sessions,
+          capabilitiesClient: _capabilitiesClient(streaming: true),
           liveKitPublisher: publisher,
         ),
       ),

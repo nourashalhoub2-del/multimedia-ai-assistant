@@ -1,10 +1,7 @@
-"""LiveKit RTC video subscription (optional ``livekit`` package).
+"""LiveKit RTC package probe (Task 27).
 
-The backend ``requirements.txt`` currently includes ``livekit-api`` (JWT only), not the
-RTC client used to join rooms and subscribe to remote video tracks. Installing
-``livekit>=0.x`` needs team approval (Task 27 stop condition).
-
-This module probes importability and documents the gap; no network join is attempted here.
+Room join and track subscription live in ``room_subscriber.py`` and
+``rtc_video_track.py`` when ``livekit`` is installed (see ``requirements.txt``).
 """
 
 from __future__ import annotations

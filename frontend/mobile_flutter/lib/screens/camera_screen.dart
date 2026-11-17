@@ -7,6 +7,7 @@ import '../l10n/app_localizations.dart';
 import '../livekit/livekit_publisher.dart';
 import '../livekit/livekit_token_client.dart';
 import '../livekit/publisher_consent.dart';
+import '../session/capabilities.dart';
 import '../session/owner_session.dart';
 import '../theme/app_colors.dart';
 import '../widgets/screen_layout.dart';
@@ -32,6 +33,7 @@ class CameraScreen extends StatefulWidget {
     this.gateway,
     this.sessionGateway,
     this.liveKitPublisher,
+    this.capabilitiesClient,
     this.onOwnerSessionChanged,
     this.isActive = true,
   });
@@ -39,6 +41,7 @@ class CameraScreen extends StatefulWidget {
   final LocalCameraGateway? gateway;
   final OwnerSessionGateway? sessionGateway;
   final LiveKitPublisherController? liveKitPublisher;
+  final CapabilitiesClient? capabilitiesClient;
   final ValueChanged<OwnerSession?>? onOwnerSessionChanged;
   final bool isActive;
 
@@ -54,6 +57,11 @@ class _CameraScreenState extends State<CameraScreen>
       widget.sessionGateway ?? ConfiguredOwnerSessionGateway();
   late final LiveKitPublisherController _liveKitPublisher =
       widget.liveKitPublisher ?? LiveKitPublisherController();
+  late final CapabilitiesClient _capabilitiesClient =
+      widget.capabilitiesClient ?? CapabilitiesClient();
+  /// After the first capabilities fetch: `true` only when the backend enables streaming.
+  /// Until then, and on failure, treat streaming as off (local-only).
+  bool? _serverMediaStreamingEnabled;
   LocalCameraSession? _session;
   OwnerSession? _ownerSession;
   Timer? _expiryTimer;
@@ -72,10 +80,38 @@ class _CameraScreenState extends State<CameraScreen>
     widget.onOwnerSessionChanged?.call(next);
   }
 
+  bool get _canOfferLiveStreaming => _serverMediaStreamingEnabled == true;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_loadServerCapabilities());
+  }
+
+  Future<void> _loadServerCapabilities() async {
+    try {
+      final caps = await _capabilitiesClient.fetch();
+      if (!mounted) return;
+      setState(() {
+        _serverMediaStreamingEnabled = caps.liveStreamingEnabled;
+        if (!_canOfferLiveStreaming) {
+          _streamingConsent = false;
+        }
+      });
+    } on CapabilitiesException {
+      if (!mounted) return;
+      setState(() {
+        _serverMediaStreamingEnabled = false;
+        _streamingConsent = false;
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _serverMediaStreamingEnabled = false;
+        _streamingConsent = false;
+      });
+    }
   }
 
   @override
@@ -137,7 +173,9 @@ class _CameraScreenState extends State<CameraScreen>
       }
       _setOwnerSession(owner);
       _scheduleExpiry(owner);
-      if (LiveKitPublishPlan.shouldStream(consent)) {
+      final streamViaLiveKit =
+          _canOfferLiveStreaming && LiveKitPublishPlan.shouldStream(consent);
+      if (streamViaLiveKit) {
         await _liveKitPublisher.start(
           sessionId: owner.sessionId,
           sessionBearer: owner.bearerCredential,
@@ -552,7 +590,7 @@ class _CameraScreenState extends State<CameraScreen>
               key: const Key('camera-consent-streaming'),
               contentPadding: EdgeInsetsDirectional.zero,
               value: _streamingConsent,
-              onChanged: _phase == _CameraPhase.starting
+              onChanged: _phase == _CameraPhase.starting || !_canOfferLiveStreaming
                   ? null
                   : (value) =>
                         setState(() => _streamingConsent = value ?? false),

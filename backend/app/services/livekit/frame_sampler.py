@@ -6,9 +6,8 @@ Architecture:
     ``SessionRegistry.media_snapshot``, then calls ``FrameIngestionService.ingest()``.
     This matches Task 26 authorization and consent without exposing ``INTERNAL_API_KEY``
     to mobile clients (worker runs server-side only).
-  * **RTC subscription path (BLOCKED):** Subscribing to remote video tracks requires the
-    ``livekit`` Python RTC package (not in ``requirements.txt``; only ``livekit-api`` is
-    installed for JWT issuance). See ``rtc_subscriber.py``.
+  * **RTC subscription path:** ``room_subscriber.py`` joins assist rooms and feeds frames
+    through ``RtcVideoTrackSource`` when ``livekit`` is installed and the coordinator is active.
 
 Sampling defaults to ~2 FPS (500 ms); safe range 333–1000 ms (3–1 FPS).
 """

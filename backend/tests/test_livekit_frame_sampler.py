@@ -319,7 +319,17 @@ def test_processing_failure_handled_gracefully(sampler_stack, session_registry, 
     assert sampler.metrics.processed_ok + sampler.metrics.processed_failed >= 1
 
 
-def test_rtc_package_not_installed_by_default() -> None:
+def test_rtc_package_probe_fails_when_import_blocked(monkeypatch) -> None:
+    import builtins
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):  # noqa: ANN001
+        if name == "livekit.rtc" or name.startswith("livekit.rtc"):
+            raise ImportError("mocked missing rtc")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
     with pytest.raises(LiveKitRtcUnavailable):
         require_livekit_rtc_package()
 

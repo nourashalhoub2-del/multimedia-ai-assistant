@@ -14,7 +14,8 @@ LEGACY_AUTH_ACK_VALUE = "local-development-only-no-auth"
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=(_REPO_ROOT / ".env", _REPO_ROOT / ".env.example"),
+        # Later files override earlier ones; untracked .env must win over the template.
+        env_file=(_REPO_ROOT / ".env.example", _REPO_ROOT / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )

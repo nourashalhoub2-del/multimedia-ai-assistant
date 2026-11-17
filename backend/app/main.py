@@ -1,5 +1,6 @@
 """FastAPI application entrypoint."""
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
@@ -140,14 +141,39 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             settings.vision_ocr,
         )
     ingest_worker = None
+    lk_sampler_holder: list = []
+
+    def _sampler_on_complete(job, stored: bool) -> None:
+        if lk_sampler_holder:
+            lk_sampler_holder[0]._on_worker_complete(job, stored)
+
     if ingestion is not None and settings.frame_ingest_worker_enabled:
         from app.services.vision.ingest_worker import FrameIngestWorker
 
         ingest_worker = FrameIngestWorker(
-            ingestion, queue_max=settings.frame_ingest_queue_max
+            ingestion,
+            queue_max=settings.frame_ingest_queue_max,
+            on_complete=_sampler_on_complete if settings.livekit_frame_sampler_enabled else None,
         )
         ingest_worker.start()
         app.state.frame_ingest_worker = ingest_worker
+    if ingestion is not None and settings.livekit_frame_sampler_enabled:
+        from app.services.livekit.media_runtime import build_livekit_media_runtime
+
+        from app.api.deps import init_livekit_rtc_coordinator
+
+        lk_media_runtime = build_livekit_media_runtime(
+            settings,
+            registry=registry,
+            ingestion=ingestion,
+            ingest_worker=ingest_worker,
+            loop=asyncio.get_running_loop(),
+        )
+        lk_sampler_holder.append(lk_media_runtime.sampler)
+        app.state.livekit_media_runtime = lk_media_runtime
+        if lk_media_runtime.rtc_coordinator is not None:
+            await lk_media_runtime.rtc_coordinator.start()
+            init_livekit_rtc_coordinator(lk_media_runtime.rtc_coordinator)
     init_frame_ingestion(ingestion)
     app.state.frame_ingestion = ingestion
     init_speech_runtime(SpeechRuntime(settings) if settings.voice_questions_enabled else None)
@@ -174,6 +200,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if ingest_worker is not None:
             await ingest_worker.stop()
             app.state.frame_ingest_worker = None
+        lk_runtime = getattr(app.state, "livekit_media_runtime", None)
+        if lk_runtime is not None and lk_runtime.rtc_coordinator is not None:
+            await lk_runtime.rtc_coordinator.stop()
+        from app.api.deps import init_livekit_rtc_coordinator
+
+        init_livekit_rtc_coordinator(None)
+        app.state.livekit_media_runtime = None
         if cleanup is not None:
             await cleanup.stop()
         if room_retry is not None:

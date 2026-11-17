@@ -48,10 +48,14 @@ def ws_upgrade(host: str, port: int, use_tls: bool, path: str = "/rtc", timeout:
         sock.settimeout(timeout)
         data = sock.recv(4096)
         text = data.decode("latin-1", errors="replace")
-        if "101" in text.split("\r\n", 1)[0]:
+        status_line = text.split("\r\n", 1)[0]
+        if "101" in status_line:
             return True, "websocket_upgrade_ok"
+        # LiveKit 1.8.x rejects unauthenticated WS upgrades with 401 on /rtc — still
+        # proves the signalling server is listening (real clients send a JWT).
+        if path.rstrip("/") == "/rtc" and "401" in status_line:
+            return True, "signaling_auth_required"
         if "404" in text or "Not Found" in text:
-            # Port open but path wrong — still proves TCP + HTTP server
             return False, "http_response_no_ws_101"
         return False, "unexpected_http_response"
     except OSError as exc:

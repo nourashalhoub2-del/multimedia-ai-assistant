@@ -1,0 +1,257 @@
+# ViewSense Core MVP execution status (Tasks 1–70)
+
+| Field | Value |
+|-------|--------|
+| **Authoritative roadmap** | `docs/architecture/development-implementation-plan.md` v0.3.0 (74 tasks; **1–70 = core MVP**) |
+| **Branch** | `develop` |
+| **Baseline commit** | `ed66031` (PR #5 merged) |
+| **Last updated** | 2026-11-17 (Phase 2 — **B3 streaming activated** for Tier B manual test) |
+| **Default tests** | Backend **993** passed / **55** skipped; Dashboard Vitest **42** passed (@ B3 prep) |
+
+**Status legend:** `NOT STARTED` | `IN PROGRESS` | `IMPLEMENTED — NOT VERIFIED` | `PARTIALLY VERIFIED` | `VERIFIED` | `BLOCKED`
+
+Do not treat this file as a replacement roadmap; it tracks evidence against the original task numbers only.
+
+---
+
+## Session log
+
+### 2026-11-17 — Phase 2 sprint (B3 — temporary streaming **activation**)
+
+| Item | Value |
+|------|--------|
+| `.env` | `MEDIA_STREAMING_ENABLED=true` only (sampler + frame ingest remain **false** in settings) |
+| Backend | `uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-proxy-headers` **running** (new process after orphaned worker removed) |
+| Port note | Docker `banking_backend` had **:8000** mapped; stop was attempted (daemon error). ViewSense bound successfully after clearing stale listener — remapped banking container if phone test fails |
+| Validation | `health` **200**; `capabilities.media_streaming_enabled` **true**; `livekit.configured` **true**; `POST /livekit/token` publisher **200**, JWT verified (`mobile-{session_id}`, room `assist-{session_id}`) — **no tokens logged** |
+| Script | `scripts/b3_streaming_activation_check.py` → `b3_activation_ok True` |
+| Not started | Phone publish, dashboard video, sampler, ingest |
+| **Next** | User Tier B: dashboard dev + phone camera/live-stream → view in Session Viewer (`docs/b3-first-real-video-test.md` sections E–F) |
+
+### 2026-11-17 — Phase 2 sprint (B3 — controlled real-streaming **preparation**)
+
+| Item | Value |
+|------|--------|
+| Git | `develop` @ `ed66031`; uncommitted work preserved; **no commit** |
+| Streaming gates | **Unchanged on disk**: `MEDIA_STREAMING_ENABLED=false`, sampler + frame ingest **false** (verified) |
+| Cross-stack | Room `assist-{session_id}`; identities `mobile-*` / `dashboard-{sid}-{cred12}`; clients use token `livekit_url` + JWT only |
+| Token verify (pytest, monkeypatch streaming) | Publisher + viewer/operator JWTs verify via `TokenVerifier` against local `LIVEKIT_*`; live process still **503** without gate |
+| Dashboard fix | `normalizeBaseUrl` appends `/api/v1/` when given host:port only; `.env.example` corrected |
+| Docs | **`docs/b3-first-real-video-test.md`** — manual ladder (enable → publish → view → rollback) |
+| LAN reachability @ session | Backend `http://192.168.1.119:8000` **200** / `livekit.configured: true`; LiveKit **7880 TCP refused/timeout** from automation host (container not reachable here — re-run `b3_lan_reachability.py` on laptop) |
+| Tests | `test_b3_cross_stack_conventions.py` **3 passed**; full backend **993 passed, 55 skipped**; dashboard **42 passed** |
+| Not done | No phone publish, no dashboard video, no `MEDIA_STREAMING_ENABLED=true` in `.env`, no firewall change |
+| **Next (manual)** | User runs **Tier B** per `b3-first-real-video-test.md` |
+
+### 2026-11-17 — Phase 2 sprint (B2 — backend LiveKit configuration)
+
+| Item | Value |
+|------|--------|
+| Git | `develop` @ `ed66031`; uncommitted work preserved; **no commit** |
+| Root `.env` | Created from existing `livekit/.env` keys + `LIVEKIT_URL=ws://192.168.1.119:7880`; gates **false** (`MEDIA_STREAMING_*`, sampler, frame ingest); `LIVEKIT_ROOM_CONTROL=none` |
+| Config fix | `backend/app/config.py` — env file order **`.env.example` then `.env`** so template empty `LIVEKIT_*` no longer overrides untracked secrets |
+| Helpers | `scripts/sync_backend_livekit_env.py`, `scripts/b2_validate_http.py` (no secret output) |
+| HTTP @ `:8000` | `GET /health` **200**; `GET /capabilities` → `media_streaming_enabled: false`, `livekit.configured: true`; `POST /livekit/token` **503** `streaming_disabled` (with session + live_stream consent) |
+| Git ignore | `git check-ignore -v .env` → `.gitignore:2:.env` |
+| Tests | LiveKit cluster **22 passed**; full `pytest -q` → **990 passed, 55 skipped** |
+| Safety | **Did not** set `MEDIA_STREAMING_ENABLED`, sampler, or frame ingestion **true** |
+| Not verified | Phone WebRTC publish, dashboard subscribe, backend RTC join/sampling, UDP ICE through firewall, token **200** path |
+| **Next (B3)** | Controlled real-streaming prep: explicit approval to flip `MEDIA_STREAMING_ENABLED=true`, restart backend, run LiveKit preflight + Sequence B (publisher → dashboard / sampler smoke); keep rollback env handy |
+
+### 2026-11-17 — Phase 2 sprint (session 1)
+
+| Item | Value |
+|------|--------|
+| Git | `develop` @ `ed66031`; all pre-existing uncommitted work preserved; **no commit** |
+| B1 LiveKit | `viewsense-livekit` **running** (v1.8.4); `node_ip` **192.168.1.119**; UDP **50200–50300** (Teams conflict on 50082); credentials in `livekit/.env` only |
+| Preflight | `scripts/livekit_preflight.py` — **401 on `/rtc` → `signaling_auth_required` (exit 0)**; verified loopback + LAN TCP/WS signalling |
+| Flutter | Capabilities gate on Camera; **+1** test (capabilities 503 → streaming disabled); **27** camera_screen tests pass |
+| Backend tests | LiveKit cluster **20 passed**; auth/room/Q&A sample **207 passed** |
+| Dashboard | `npm test -- --run` → **40 passed** |
+| Not done | `MEDIA_STREAMING_ENABLED` / sampler **left false**; no phone publish / dashboard video / sampler frame E2E (moved to **B3**) |
+| Task **14** | **PARTIALLY VERIFIED** — signalling up; media path unproven |
+
+### 2026-11-15 — Wave 11 execution (session 1)
+
+| Item | Value |
+|------|--------|
+| Git before | `develop` @ `ed66031`; `M .gitignore`; Flutter local edits preserved |
+| Work started | Task **27** lifespan wiring; master status doc created |
+| Restricted ops | No Docker, no `.env`, no commit/push |
+
+### 2026-11-15 — Wave 11 execution (session 3 — B2 RTC subscriber)
+
+| Item | Value |
+|------|--------|
+| Dependency | **`livekit>=1.2.0,<1.3.0`** (PyPI; matches [python-sdks](https://github.com/livekit/python-sdks) examples: `rtc.Room`, `VideoStream.from_track`, RGB24→JPEG). Coexists with **`livekit-api>=0.8.0,<1.0.0`**. |
+| Install | `pip install livekit` succeeded in dev env (1.2.1). Note: `types-protobuf` conflict warning vs `livekit-api` — tests pass; monitor on clean CI installs. |
+| Implementation | `rtc_token.py`, `rtc_video_track.py`, `room_subscriber.py`; `LiveKitRtcCoordinator` in lifespan; publisher token → `schedule_publisher`; frames → existing `LiveKitStreamConsumer` / sampler / ingest worker |
+| Tests | `tests/test_livekit_rtc_subscriber.py` **5 passed**; full `pytest -q` → **989 passed, 55 skipped** |
+| Verification | **IMPLEMENTED — NOT VERIFIED** on real LAN/LiveKit (Docker not started per restriction). Unit/mocked SDK only. |
+| Restricted ops | No Docker, no `.env`, no commit |
+
+### 2026-11-15 — Wave 11 execution (session 2)
+
+| Item | Value |
+|------|--------|
+| Git before/after | `develop` @ `ed66031`; same local mods preserved; **no commit** |
+| Git status after | `M .gitignore`, `M backend/app/main.py`; `?? media_runtime.py`, `?? test_livekit_media_runtime.py`, `?? CORE_MVP_EXECUTION_STATUS.md`; Flutter Gradle/pubspec local edits untouched |
+| Work completed | Task **27** partial: `LiveKitMediaRuntime` + FastAPI lifespan (`app.state.livekit_media_runtime`); ingest-worker `on_complete` bound to sampler |
+| Tests | `pytest tests/test_livekit_media_runtime.py tests/test_livekit_frame_sampler.py` → **18 passed**; `pytest -q` → **984 passed, 55 skipped** (+2 new tests vs 982 baseline); `npm test -- --run` (dashboard) → **40 passed** |
+| Fix | Lifespan test uses `TestClient` context manager (not raw `ASGITransport`) so startup/shutdown runs |
+| Restricted ops | No Docker, no `.env`, no `pip install livekit`, no commit/push |
+
+---
+
+## Task matrix (summary)
+
+Full plan text: `development-implementation-plan.md`. Below: engineering status only.
+
+| Task | Title | Status | Notes |
+|------|--------|--------|-------|
+| 1 | Workshop / contract | PARTIALLY VERIFIED | Auth in code; contract sign-off open |
+| 2 | Free-stack docs | VERIFIED | `docs/architecture/*` |
+| 3 | Repo layout | IMPLEMENTED — NOT VERIFIED | Flutter + dashboard + backend; Expo tree legacy |
+| 4 | PostgreSQL + pgvector | IMPLEMENTED — NOT VERIFIED | Migrations 0001–0006; PG tests skip without `TEST_DATABASE_URL` |
+| 5 | FastAPI foundation | VERIFIED | pytest |
+| 6 | Schemas | VERIFIED | |
+| 7 | Memory session store | VERIFIED | |
+| 8 | VLM mock + interface | VERIFIED | |
+| 9 | Mock vision | VERIFIED | |
+| 10 | Q&A / frames / history APIs | VERIFIED | Session auth enforced |
+| 11 | LiveKit JWT | PARTIALLY VERIFIED | Unit/fake; backend configured for LAN server; token issuance still gated (503) |
+| 12 | Flutter bootstrap | IMPLEMENTED — NOT VERIFIED | Device/build deferred |
+| 13 | Dashboard bootstrap | PARTIALLY VERIFIED | Vitest 40; no browser E2E |
+| 14 | LiveKit LAN server | PARTIALLY VERIFIED | B1 container + signalling; backend `LIVEKIT_*` aligned (B2); media path unproven |
+| 15 | Privacy baseline | PARTIALLY VERIFIED | Consent gates; policy approval open |
+| 16 | Week 1 gate | PARTIALLY VERIFIED | Partial components |
+| 17 | OpenCV preprocessing | IMPLEMENTED — NOT VERIFIED | Pillow/quality partial |
+| 18 | Quality + dedup | PARTIALLY VERIFIED | Synthetic embeddings |
+| 19 | YOLO / ONNX | IMPLEMENTED — NOT VERIFIED | Opt-in real tests |
+| 20 | PaddleOCR EN | IMPLEMENTED — NOT VERIFIED | Teammate opt-in evidence |
+| 21 | PaddleOCR AR | IMPLEMENTED — NOT VERIFIED | `ca4b1e9` opt-in |
+| 22 | OpenCLIP | IMPLEMENTED — NOT VERIFIED | Default `EMBEDDING_PROVIDER=none` |
+| 23 | `process_frame()` | PARTIALLY VERIFIED | Contract tests |
+| 24 | Frame metadata persistence | IMPLEMENTED — NOT VERIFIED | PG E2E skipped |
+| 25 | Postgres session store | IMPLEMENTED — NOT VERIFIED | Migration 0006 |
+| 26 | Internal frame ingest | IMPLEMENTED — NOT VERIFIED | Dev-only mount |
+| 27 | LiveKit stream consumer | **IMPLEMENTED — NOT VERIFIED** | RTC coordinator + room join code + mocked lifecycle tests; **no** live room frame demonstrated (needs B1) |
+| 28 | Operator grants | PARTIALLY VERIFIED | `test_livekit_operator_grants.py` 13 passed; LAN `publishData` unproven |
+| 29 | Flutter publisher | IMPLEMENTED — NOT VERIFIED | No LAN run |
+| 30 | Dashboard subscriber | IMPLEMENTED — NOT VERIFIED | Vitest mock |
+| 31 | Flutter HTTP client | IMPLEMENTED — NOT VERIFIED | |
+| 32 | Dashboard panels | PARTIALLY VERIFIED | Poll + panels |
+| 33 | faster-whisper | IMPLEMENTED — NOT VERIFIED | Opt-in |
+| 34 | Piper TTS | IMPLEMENTED — NOT VERIFIED | Opt-in |
+| 35 | Flutter speech UX | IMPLEMENTED — NOT VERIFIED | Device deferred |
+| 36 | Questions ← vision | PARTIALLY VERIFIED | Mock VLM; real OCR opt-in |
+| 37 | LiveKit data mobile→desktop | IMPLEMENTED — NOT VERIFIED | Unit only |
+| 38 | Background ingest worker | PARTIALLY VERIFIED | Queue tests |
+| 39 | Week 2 gate | BLOCKED | `viewsense-week2-gate-report.md` NOT PASSED |
+| 40 | Semantic retrieval | PARTIALLY VERIFIED | Synthetic + PG opt-in |
+| 41 | Image similarity | PARTIALLY VERIFIED | Synthetic CLIP |
+| 42 | SmolVLM | BLOCKED | Weights / runtime |
+| 43 | Moondream eval | NOT STARTED | |
+| 44 | LAN Ollama | IMPLEMENTED — NOT VERIFIED | |
+| 45 | Sequential inference | IN PROGRESS | Partial concurrency only |
+| 46 | NLP routing | PARTIALLY VERIFIED | `retrieval_router` |
+| 47 | Arabic voice path | NOT STARTED | Gated |
+| 48 | Production AI responses | IN PROGRESS | Mock default |
+| 49 | Analysis consolidation | IN PROGRESS | |
+| 50 | Flutter history UI | IMPLEMENTED — NOT VERIFIED | |
+| 51 | Dashboard→phone messaging | IMPLEMENTED — NOT VERIFIED | |
+| 52 | Notifications both sides | IN PROGRESS | Dedupe tests |
+| 53 | LAN/remote docs | VERIFIED (docs) | Runtime unproven |
+| 54 | Multilingual policy | PARTIALLY VERIFIED | |
+| 55 | Week 3 gate | BLOCKED | |
+| 56 | Integration suite | PARTIALLY VERIFIED | 989 default tests (+ RTC subscriber mocks) |
+| 57 | OCR/YOLO regression | IN PROGRESS | Opt-in real |
+| 58 | Speech golden tests | IN PROGRESS | |
+| 59 | Semantic historical tests | IMPLEMENTED — NOT VERIFIED | HTTP opt-in |
+| 60 | Bidirectional comm tests | PARTIALLY VERIFIED | Offline |
+| 61 | Session isolation | PARTIALLY VERIFIED | |
+| 62 | Network interruption | PARTIALLY VERIFIED | Offline |
+| 63 | CPU/RAM profiling | NOT STARTED | |
+| 64 | VLM eval report | NOT STARTED | |
+| 65 | Failure modes | PARTIALLY VERIFIED | |
+| 66 | Retention/deletion | PARTIALLY VERIFIED | PG skipped |
+| 67 | JWT hardening | PARTIALLY VERIFIED | |
+| 68 | E2E demo script | PARTIALLY VERIFIED | Mock demo |
+| 69 | Documentation bump | IN PROGRESS | |
+| 70 | Week 4 gate | NOT STARTED | |
+
+Tasks **71–74**: deferred (STAR).
+
+---
+
+## Blockers (external approval)
+
+| ID | Blocker | Tasks affected |
+|----|---------|----------------|
+| B1 | LiveKit Docker — **PARTIALLY VERIFIED** (signalling `:7880`, preflight exit 0); ICE/UDP phone path + firewall **unverified** | 14, 27, 29, 30, 39 |
+| B2 | ~~Backend LiveKit config~~ **DONE** (root `.env` + env-file precedence fix); streaming gates remain **off** | 11, 14 |
+| B3 | **Streaming ON (dev)** — token **200** verified; Tier B video **not executed**; rollback `MEDIA_STREAMING_ENABLED=false` after test | 27, 29, 30, 39 |
+| B4 | Windows firewall UDP/TCP for LiveKit | 14, 39 |
+| B5 | PostgreSQL test harness (`TEST_DATABASE_URL`) | 4, 25, 40, 66 |
+| B6 | Local model paths / weights | 19–22, 33–34, 42 |
+| B7 | Physical Android verification | 12, 29, 35, 39, 68 |
+
+---
+
+## Files changed (B3 activation session)
+
+| File | Change |
+|------|--------|
+| `.env` (gitignored) | `MEDIA_STREAMING_ENABLED=true` |
+| `scripts/b3_streaming_activation_check.py` | Post-activation HTTP/JWT verification (no secret output) |
+| `docs/CORE_MVP_EXECUTION_STATUS.md` | Activation evidence |
+
+## Files changed (B3 prep session)
+
+| File | Change |
+|------|--------|
+| `docs/b3-first-real-video-test.md` | Authoritative manual Tier B procedure + rollback |
+| `backend/tests/test_b3_cross_stack_conventions.py` | Publisher/viewer JWT contract tests (monkeypatch streaming only) |
+| `frontend/dashboard/src/api/client.ts` | `normalizeBaseUrl` → default `/api/v1/` |
+| `frontend/dashboard/src/api/client.baseUrl.test.ts` | Base URL normalization tests |
+| `frontend/dashboard/.env.example` | Full `/api/v1/` example |
+| `scripts/b3_lan_reachability.py` | Backend + LiveKit LAN probe (no secrets) |
+| `docs/livekit-lan-deployment.md` | Link to B3 manual doc |
+| `docs/CORE_MVP_EXECUTION_STATUS.md` | B3 prep evidence |
+
+## Files changed (B2 session)
+
+| File | Change |
+|------|--------|
+| `backend/app/config.py` | `.env` overrides `.env.example` (LiveKit secrets) |
+| `.env` (gitignored) | Synced from `livekit/.env` + LAN `LIVEKIT_URL` + safety gates |
+| `scripts/sync_backend_livekit_env.py` | Idempotent root `.env` sync helper |
+| `scripts/b2_validate_http.py` | Health/capabilities/token-503 checker |
+| `docs/CORE_MVP_EXECUTION_STATUS.md` | B2 status + validation counts |
+
+## Files changed (prior sessions)
+
+| File | Change |
+|------|--------|
+| `docs/CORE_MVP_EXECUTION_STATUS.md` | Created / updated |
+| `backend/app/services/livekit/media_runtime.py` | New — sampler lifecycle holder |
+| `backend/app/main.py` | Wire sampler + RTC probe in lifespan |
+| `backend/tests/test_livekit_media_runtime.py` | Lifespan wiring tests (2 tests) |
+| `backend/app/services/livekit/rtc_token.py` | Subscribe-only sampler JWT |
+| `backend/app/services/livekit/rtc_video_track.py` | RTC → JPEG `VideoTrackSource` |
+| `backend/app/services/livekit/room_subscriber.py` | Async room coordinator + connection |
+| `backend/tests/test_livekit_rtc_subscriber.py` | Mocked RTC lifecycle tests (5 tests) |
+| `backend/requirements.txt` | `livekit>=1.2.0,<1.3.0` |
+| `backend/app/main.py`, `app/api/v1/livekit.py`, `app/api/deps.py` | Lifespan start/stop; publisher token hooks |
+
+---
+
+## Next dependency-ready work
+
+1. **B3 (user manual):** Follow `docs/b3-first-real-video-test.md` — enable streaming temporarily, run phone → dashboard video, rollback gates.
+2. **Optional B3:** `LIVEKIT_FRAME_SAMPLER_ENABLED=true` only after streaming + frame ingest approved and E2E publisher proven.
+3. **Approval:** `LIVEKIT_INTEGRATION=1` integration tier after B3 smoke.
+4. **Approval (B5):** PostgreSQL test DB + `pytest -m postgresql` (Tasks 4, 24, 25, 40).
+5. Roadmap check: Flutter HTTP frame upload vs LiveKit-only (Tasks 26/29).
+6. Task **68** demo script refresh after live path exists.
+7. Do not commit until user approves (B2 ready to stage with user approval).

@@ -79,6 +79,18 @@ def get_frame_ingestion():
     return _FRAME_INGESTION
 
 
+_RTC_COORDINATOR: object | None = None
+
+
+def init_livekit_rtc_coordinator(coordinator: object | None) -> None:
+    global _RTC_COORDINATOR
+    _RTC_COORDINATOR = coordinator
+
+
+def get_livekit_rtc_coordinator_optional() -> object | None:
+    return _RTC_COORDINATOR
+
+
 def init_app_store(store: SessionStore) -> None:
     """Bind the application-scoped MemoryStore (called from lifespan)."""
     global _STORE
@@ -182,3 +194,4 @@ def reset_dependency_caches_for_tests() -> None:
     """Clear settings cache and VLM singleton between tests."""
     get_settings.cache_clear()
     init_vlm_provider(None)
+    init_livekit_rtc_coordinator(None)
