@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from livekit.api.twirp_client import TwirpError
+from tests.fixtures.livekit_errors import twirp_error as TwirpError
 
 from app.schemas.sessions import ConsentInput
 from app.services.livekit.room_control import LiveKitRoomController, RoomControlError, close_expired_rooms
