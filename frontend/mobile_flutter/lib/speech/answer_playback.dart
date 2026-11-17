@@ -7,9 +7,7 @@ import 'answer_playback_port.dart';
 
 /// Plays server WAV when present; otherwise optional on-device TTS fallback.
 class AnswerPlayback implements AnswerPlaybackPort {
-  AnswerPlayback({AudioPlayer? player, FlutterTts? tts})
-      : _player = player,
-        _tts = tts;
+  AnswerPlayback({this._player, this._tts});
 
   AudioPlayer? _player;
   FlutterTts? _tts;

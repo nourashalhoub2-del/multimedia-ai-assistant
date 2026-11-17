@@ -157,7 +157,7 @@ class SessionDataClient {
       {
         'session_id': session.sessionId,
         'limit': '${_clampLimit(limit)}',
-        if (cursor != null) 'cursor': cursor,
+        'cursor': ?cursor,
       },
     );
     _expectSessionId(page['session_id'], session.sessionId);
@@ -191,7 +191,7 @@ class SessionDataClient {
       {
         'session_id': session.sessionId,
         'limit': '${_clampLimit(limit)}',
-        if (cursor != null) 'cursor': cursor,
+        'cursor': ?cursor,
       },
     );
     _expectSessionId(page['session_id'], session.sessionId);
@@ -232,7 +232,7 @@ class SessionDataClient {
       'session_id': session.sessionId,
       'question_text': trimmed,
       'language': lang,
-      if (clientRequestId != null) 'client_request_id': clientRequestId,
+      'client_request_id': ?clientRequestId,
     };
     final response = await _sendAuthorized(session, 'questions', body);
     try {

@@ -59,11 +59,10 @@ class VoiceQuestionController {
     VoiceRecorderPort? recorder,
     VoiceQuestionClient? client,
     AnswerPlaybackPort? playback,
-    Duration maxRecord = const Duration(seconds: 30),
+    this._maxRecord = const Duration(seconds: 30),
   })  : _recorder = recorder ?? RecordVoiceRecorder(),
         _client = client ?? VoiceQuestionClient(),
         _playback = playback ?? AnswerPlayback(),
-        _maxRecord = maxRecord,
         _ownPlayback = playback == null;
 
   final VoiceRecorderPort _recorder;
@@ -74,13 +73,10 @@ class VoiceQuestionController {
   Timer? _maxTimer;
 
   VoiceQuestionController.test({
-    required VoiceRecorderPort recorder,
-    required VoiceQuestionClient client,
-    required AnswerPlaybackPort playback,
-  })  : _recorder = recorder,
-        _client = client,
-        _playback = playback,
-        _maxRecord = const Duration(seconds: 30),
+    required this._recorder,
+    required this._client,
+    required this._playback,
+  })  : _maxRecord = const Duration(seconds: 30),
         _ownPlayback = false;
 
   VoiceQuestionState state = const VoiceQuestionState();
