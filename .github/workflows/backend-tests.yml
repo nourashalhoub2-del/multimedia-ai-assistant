@@ -30,13 +30,11 @@ jobs:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: backend/requirements.txt
-      - name: Install CPU-only torch
-        # open-clip-torch depends on torch; install the CPU wheel first so pip
-        # does not pull the much larger CUDA build from PyPI.
+      - name: Install backend requirements (CPU-only torch)
+        # open-clip-torch depends on torch; the PyTorch CPU index provides +cpu
+        # wheels so pip does not pull the much larger CUDA build from PyPI.
         run: |
           python -m pip install --upgrade pip
-          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-      - name: Install backend requirements
-        run: pip install -r requirements.txt
+          pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
       - name: Run pytest
         run: pytest -q
