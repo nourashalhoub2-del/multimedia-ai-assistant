@@ -24,10 +24,9 @@ enum LiveKitPublisherPhase {
 class LiveKitPublisherController {
   LiveKitPublisherController({
     LiveKitTokenClient? tokenClient,
-    LiveKitRoomPort? roomPort,
+    this._roomPort,
     Room Function()? roomFactory,
   }) : _tokenClient = tokenClient ?? LiveKitTokenClient(),
-       _roomPort = roomPort,
        _roomFactory = roomFactory ?? Room.new;
 
   final LiveKitTokenClient _tokenClient;
