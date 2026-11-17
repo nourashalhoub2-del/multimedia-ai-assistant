@@ -1,0 +1,135 @@
+"""CLI: ``python -m benchmarks.run --providers mock|real --out ../docs/results/`` (from backend/)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+from benchmarks.accuracy import run_accuracy_for
+from benchmarks.fixtures import speed_images
+from benchmarks.metrics import summarize_latencies
+from benchmarks.providers import build_mock, build_real
+from benchmarks.report import render_markdown
+from benchmarks.retrieval import run_retrieval, run_time_retrieval
+from benchmarks.speed import run_speed
+from benchmarks.sysinfo import git_commit, machine_info, peak_rss_bytes, to_mb
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_OUT = REPO_ROOT / "docs" / "results"
+
+CAVEATS = [
+    "Speed numbers are wall-clock on the machine above, single process, no concurrent load; "
+    "they are not a real-time claim.",
+    "Golden-set evidence is structured (labels/OCR text), so answer accuracy measures the "
+    "answer stage (grounding, uncertainty, hallucination), not detector or OCR accuracy.",
+    "The golden set is English only (20 items); Arabic answers are not covered.",
+    "Time retrieval uses structured timeline observations, so it measures the question router "
+    "and memory query, not detector accuracy.",
+    "Retrieval queries are synthetic perturbations of synthetic/fixture images; recall on "
+    "real camera footage may differ.",
+    "STT is timed on synthetic non-speech audio (no word error rate).",
+]
+
+
+def run(providers_mode: str, out_dir: Path, iterations: int) -> tuple[Path, Path, dict]:
+    providers = build_mock() if providers_mode == "mock" else build_real()
+    try:
+        accuracy = [run_accuracy_for(stage, providers) for stage in providers.vlms]
+        speed_rows, _ = run_speed(providers, iterations)
+        # VLM speed comes from the accuracy run (one call per golden question).
+        primary = accuracy[0]
+        vlm_stage = providers.vlms[0]
+        vlm_row = {"stage": "vlm", "provider": vlm_stage.name, "note": vlm_stage.note,
+                   "peak_rss_mb_after": to_mb(peak_rss_bytes())}
+        if primary["status"] == "RUN" and primary.get("vlm_latency"):
+            vlm_row.update(status="RUN", **primary["vlm_latency"])
+            vlm_row["note"] = (vlm_row["note"] or "") + "; one call per golden question"
+        else:
+            vlm_row.update(status="NOT RUN", reason=primary.get("reason") or "no VLM calls")
+        q_row = {"stage": "question_end_to_end", "provider": vlm_stage.name,
+                 "note": "QuestionService.answer_question incl. retrieval (no STT/TTS)",
+                 "peak_rss_mb_after": to_mb(peak_rss_bytes())}
+        if primary["status"] == "RUN" and primary.get("question_latency"):
+            q_row.update(status="RUN", **primary["question_latency"])
+        else:
+            q_row.update(status="NOT RUN", reason=primary.get("reason"))
+        insert_at = next(i for i, r in enumerate(speed_rows) if r["stage"] == "stt")
+        speed_rows[insert_at:insert_at] = [vlm_row, q_row]
+
+        search = run_retrieval(providers.embedding)
+        time_search = run_time_retrieval()
+        models = [s.describe() for s in providers.stages()]
+    finally:
+        providers.close()
+
+    now = datetime.now(timezone.utc)
+    date = now.strftime("%Y-%m-%d")
+    stem = "benchmark-mock-baseline" if providers_mode == "mock" else f"benchmark-real-{date}"
+    result = {
+        "meta": {
+            "providers": providers_mode,
+            "label": "MOCK BASELINE — not real model results" if providers_mode == "mock" else "real providers",
+            "date": date,
+            "timestamp_utc": now.isoformat(timespec="seconds"),
+            "git_commit": git_commit(REPO_ROOT),
+            "iterations": iterations,
+            "speed_images": len(speed_images()),
+            "peak_rss_mb": to_mb(peak_rss_bytes()),
+            "json_name": f"{stem}.json",
+        },
+        "machine": machine_info(),
+        "models": models,
+        "speed": speed_rows,
+        "search_quality": search,
+        "time_retrieval": time_search,
+        "answer_accuracy": accuracy,
+        "caveats": CAVEATS,
+    }
+    out_dir.mkdir(parents=True, exist_ok=True)
+    json_path = out_dir / f"{stem}.json"
+    md_path = out_dir / f"{stem}.md"
+    json_path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    md_path.write_text(render_markdown(result), encoding="utf-8")
+    return md_path, json_path, result
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="ViewSense speed / search quality / answer accuracy harness")
+    parser.add_argument("--providers", choices=("mock", "real"), default="mock")
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="output directory (default: docs/results)")
+    parser.add_argument("--iterations", type=int, default=10, help="speed loops over the image/audio set")
+    args = parser.parse_args(argv)
+    if args.iterations < 1:
+        parser.error("--iterations must be >= 1")
+    logging.basicConfig(level=logging.WARNING)
+
+    md_path, json_path, result = run(args.providers, args.out, args.iterations)
+    print(f"report: {md_path}")
+    print(f"raw:    {json_path}")
+    for row in result["speed"]:
+        if row["status"] == "RUN":
+            print(f"  {row['stage']:<20} p50={row['p50_ms']}ms p95={row['p95_ms']}ms max={row['max_ms']}ms")
+        else:
+            print(f"  {row['stage']:<20} NOT RUN: {row.get('reason')}")
+    s = result["search_quality"]
+    if s["status"] == "RUN":
+        print(f"  search: recall@1={s['recall_at_1']} recall@5={s['recall_at_5']} mrr={s['mrr']}")
+    else:
+        print(f"  search: NOT RUN: {s.get('reason')}")
+    t = result["time_retrieval"]
+    print(f"  time retrieval: recall@1={t['recall_at_1']} recall@5={t['recall_at_5']} mrr={t['mrr']} empty_correct={t['empty_correct']}")
+    for a in result["answer_accuracy"]:
+        if a["status"] == "RUN":
+            sm = a["summary"]
+            print(f"  answers[{a['provider']}]: accuracy={sm['accuracy']} hallucination={sm['hallucination_rate']} {sm['counts']}")
+        else:
+            print(f"  answers[{a['provider']}]: NOT RUN: {a.get('reason')}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

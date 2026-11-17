@@ -1,0 +1,927 @@
+{
+  "meta": {
+    "providers": "mock",
+    "label": "MOCK BASELINE — not real model results",
+    "date": "2026-11-17",
+    "timestamp_utc": "2026-11-17T23:45:13+00:00",
+    "git_commit": "ce1900f",
+    "iterations": 10,
+    "speed_images": 5,
+    "peak_rss_mb": 70.7,
+    "json_name": "benchmark-mock-baseline.json"
+  },
+  "machine": {
+    "os": "Windows-11",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-1255U",
+    "logical_cpus": 12,
+    "total_ram_gb": 23.7,
+    "python": "3.13.12",
+    "architecture": "AMD64"
+  },
+  "models": [
+    {
+      "stage": "detection",
+      "provider": "mock-detector",
+      "model_version": "mock",
+      "quantization": null,
+      "status": "available",
+      "note": "mock — no model inference",
+      "reason": null
+    },
+    {
+      "stage": "ocr",
+      "provider": "mock-ocr",
+      "model_version": "mock",
+      "quantization": null,
+      "status": "available",
+      "note": "mock — no model inference",
+      "reason": null
+    },
+    {
+      "stage": "embedding",
+      "provider": "mock-thumbnail",
+      "model_version": "thumb13x13-v1",
+      "quantization": null,
+      "status": "available",
+      "note": "13x13 RGB thumbnail baseline, not CLIP",
+      "reason": null
+    },
+    {
+      "stage": "vlm",
+      "provider": "mock",
+      "model_version": "rule-based",
+      "quantization": null,
+      "status": "available",
+      "note": "rule-based mock, not a model",
+      "reason": null
+    },
+    {
+      "stage": "vlm",
+      "provider": "grounded",
+      "model_version": "templates",
+      "quantization": null,
+      "status": "available",
+      "note": "evidence templates, not a model",
+      "reason": null
+    },
+    {
+      "stage": "stt",
+      "provider": "mock-stt",
+      "model_version": "mock",
+      "quantization": null,
+      "status": "available",
+      "note": "mock — no model inference",
+      "reason": null
+    },
+    {
+      "stage": "tts",
+      "provider": "mock-tts",
+      "model_version": "mock",
+      "quantization": null,
+      "status": "available",
+      "note": "mock — no model inference",
+      "reason": null
+    }
+  ],
+  "speed": [
+    {
+      "stage": "decode_preprocess",
+      "provider": "pillow",
+      "note": "validate + EXIF + resize + RGB",
+      "status": "RUN",
+      "n": 50,
+      "p50_ms": 1.09,
+      "p95_ms": 1.92,
+      "mean_ms": 1.19,
+      "min_ms": 0.83,
+      "max_ms": 2.18,
+      "peak_rss_mb_after": 67.0
+    },
+    {
+      "stage": "quality_check",
+      "provider": "frame_quality",
+      "note": "brightness/exposure/blur metrics",
+      "status": "RUN",
+      "n": 50,
+      "p50_ms": 8.06,
+      "p95_ms": 11.37,
+      "mean_ms": 8.57,
+      "min_ms": 6.38,
+      "max_ms": 12.35,
+      "peak_rss_mb_after": 70.7
+    },
+    {
+      "stage": "detection",
+      "provider": "mock-detector",
+      "note": "mock — no model inference",
+      "status": "RUN",
+      "n": 50,
+      "p50_ms": 0.05,
+      "p95_ms": 0.1,
+      "mean_ms": 0.06,
+      "min_ms": 0.04,
+      "max_ms": 0.17,
+      "peak_rss_mb_after": 70.7
+    },
+    {
+      "stage": "ocr",
+      "provider": "mock-ocr",
+      "note": "mock — no model inference",
+      "status": "RUN",
+      "n": 50,
+      "p50_ms": 0.04,
+      "p95_ms": 0.06,
+      "mean_ms": 0.04,
+      "min_ms": 0.03,
+      "max_ms": 0.08,
+      "peak_rss_mb_after": 70.7
+    },
+    {
+      "stage": "embedding",
+      "provider": "mock-thumbnail",
+      "note": "13x13 RGB thumbnail baseline, not CLIP",
+      "status": "RUN",
+      "n": 50,
+      "p50_ms": 1.1,
+      "p95_ms": 1.67,
+      "mean_ms": 1.2,
+      "min_ms": 0.99,
+      "max_ms": 2.33,
+      "peak_rss_mb_after": 70.7
+    },
+    {
+      "stage": "db_write",
+      "provider": "in-memory (default backend)",
+      "note": "in-memory (default backend)",
+      "status": "RUN",
+      "n": 50,
+      "p50_ms": 0.0,
+      "p95_ms": 0.0,
+      "mean_ms": 0.0,
+      "min_ms": 0.0,
+      "max_ms": 0.01,
+      "peak_rss_mb_after": 70.7
+    },
+    {
+      "stage": "retrieval",
+      "provider": "in-memory (default backend)",
+      "note": "in-memory (default backend); cosine top-5 over 50 observations",
+      "status": "RUN",
+      "n": 20,
+      "p50_ms": 4.08,
+      "p95_ms": 4.73,
+      "mean_ms": 4.17,
+      "min_ms": 3.97,
+      "max_ms": 4.76,
+      "peak_rss_mb_after": 70.7
+    },
+    {
+      "stage": "vlm",
+      "provider": "mock",
+      "note": "rule-based mock, not a model; one call per golden question",
+      "peak_rss_mb_after": 70.7,
+      "status": "RUN",
+      "n": 20,
+      "p50_ms": 0.06,
+      "p95_ms": 0.12,
+      "mean_ms": 0.06,
+      "min_ms": 0.0,
+      "max_ms": 0.15
+    },
+    {
+      "stage": "question_end_to_end",
+      "provider": "mock",
+      "note": "QuestionService.answer_question incl. retrieval (no STT/TTS)",
+      "peak_rss_mb_after": 70.7,
+      "status": "RUN",
+      "n": 20,
+      "p50_ms": 2.2,
+      "p95_ms": 5.68,
+      "mean_ms": 4.01,
+      "min_ms": 0.12,
+      "max_ms": 36.9
+    },
+    {
+      "stage": "stt",
+      "provider": "mock-stt",
+      "note": "mock — no model inference; 3 s synthetic non-speech 16 kHz WAV; latency only, no WER",
+      "status": "RUN",
+      "n": 10,
+      "p50_ms": 0.01,
+      "p95_ms": 0.06,
+      "mean_ms": 0.02,
+      "min_ms": 0.01,
+      "max_ms": 0.09,
+      "peak_rss_mb_after": 70.7
+    },
+    {
+      "stage": "tts",
+      "provider": "mock-tts",
+      "note": "mock — no model inference 62-char answer sentence",
+      "status": "RUN",
+      "n": 10,
+      "p50_ms": 0.0,
+      "p95_ms": 0.0,
+      "mean_ms": 0.0,
+      "min_ms": 0.0,
+      "max_ms": 0.01,
+      "peak_rss_mb_after": 70.7
+    }
+  ],
+  "search_quality": {
+    "status": "RUN",
+    "embedder": "mock-thumbnail",
+    "model_version": "thumb13x13-v1",
+    "note": "13x13 RGB thumbnail baseline, not CLIP",
+    "gallery_size": 18,
+    "queries": 126,
+    "recall_at_1": 0.9524,
+    "recall_at_5": 0.9921,
+    "mrr": 0.9695,
+    "recall_at_1_by_perturbation": {
+      "brightness_0.7": 1.0,
+      "shift_crop_8pct": 1.0,
+      "blur_r2": 1.0,
+      "jpeg_q35": 1.0,
+      "zoom_center_70pct": 0.8333,
+      "dark_0.35": 1.0,
+      "occlude_quarter": 0.8333
+    },
+    "gallery_sources": [
+      "scene",
+      "tests/fixtures"
+    ]
+  },
+  "time_retrieval": {
+    "status": "RUN",
+    "timeline_size": 12,
+    "queries": 10,
+    "recall_at_1": 0.75,
+    "recall_at_5": 0.75,
+    "mrr": 0.75,
+    "full_recall_rate": 0.75,
+    "empty_correct": "2/2",
+    "items": [
+      {
+        "id": "q01",
+        "question": "Did I see a bus in the last 5 minutes?",
+        "routed_intent": "find",
+        "target_label": "bus",
+        "returned": 1,
+        "hit_at_1": true,
+        "all_relevant_returned": true
+      },
+      {
+        "id": "q02",
+        "question": "Did I see a bus in the last 15 minutes?",
+        "routed_intent": "find",
+        "target_label": "bus",
+        "returned": 2,
+        "hit_at_1": true,
+        "all_relevant_returned": true
+      },
+      {
+        "id": "q03",
+        "question": "When did I see a dog?",
+        "routed_intent": "find",
+        "target_label": "dog",
+        "returned": 1,
+        "hit_at_1": true,
+        "all_relevant_returned": true
+      },
+      {
+        "id": "q04",
+        "question": "Did I pass a bicycle in the last 10 minutes?",
+        "routed_intent": "unknown",
+        "target_label": null,
+        "returned": 0,
+        "hit_at_1": false,
+        "all_relevant_returned": false
+      },
+      {
+        "id": "q05",
+        "question": "Did I see a bicycle in the last 2 hours?",
+        "routed_intent": "find",
+        "target_label": "bicycle",
+        "returned": 2,
+        "hit_at_1": true,
+        "all_relevant_returned": true
+      },
+      {
+        "id": "q06",
+        "question": "Was there a laptop in the last hour?",
+        "routed_intent": "unknown",
+        "target_label": null,
+        "returned": 0,
+        "hit_at_1": false,
+        "all_relevant_returned": false
+      },
+      {
+        "id": "q07",
+        "question": "Did I see a person in the last 3 minutes?",
+        "routed_intent": "find",
+        "target_label": "person",
+        "returned": 1,
+        "hit_at_1": true,
+        "all_relevant_returned": true
+      },
+      {
+        "id": "q08",
+        "question": "Have you seen a cup earlier?",
+        "routed_intent": "history",
+        "target_label": "cup",
+        "returned": 1,
+        "hit_at_1": true,
+        "all_relevant_returned": true
+      },
+      {
+        "id": "q09",
+        "question": "Did I see a dog in the last 5 minutes?",
+        "routed_intent": "find",
+        "target_label": "dog",
+        "returned": 0,
+        "correct_empty": true
+      },
+      {
+        "id": "q10",
+        "question": "Did I see an umbrella in the last 30 minutes?",
+        "routed_intent": "find",
+        "target_label": "umbrella",
+        "returned": 0,
+        "correct_empty": true
+      }
+    ]
+  },
+  "answer_accuracy": [
+    {
+      "warning": null,
+      "provider": "mock",
+      "model_version": "rule-based",
+      "status": "RUN",
+      "note": "rule-based mock, not a model",
+      "summary": {
+        "n": 20,
+        "counts": {
+          "grounded_correct": 10,
+          "correctly_uncertain": 9,
+          "hallucinated": 0,
+          "overconfident": 1,
+          "missed": 0,
+          "wrong": 0,
+          "unsafe_wording": 0
+        },
+        "accuracy": 0.95,
+        "hallucination_rate": 0.0,
+        "unsafe_wording": 0
+      },
+      "vlm_fallbacks": 0,
+      "vlm_latency": {
+        "n": 20,
+        "p50_ms": 0.06,
+        "p95_ms": 0.12,
+        "mean_ms": 0.06,
+        "min_ms": 0.0,
+        "max_ms": 0.15
+      },
+      "question_latency": {
+        "n": 20,
+        "p50_ms": 2.2,
+        "p95_ms": 5.68,
+        "mean_ms": 4.01,
+        "min_ms": 0.12,
+        "max_ms": 36.9
+      },
+      "items": [
+        {
+          "id": "g01_read_exit_sign",
+          "question": "What does the sign say?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "The sign appears to say EXIT, based on recent camera evidence.",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.09
+        },
+        {
+          "id": "g02_front_chair",
+          "question": "What is in front of me?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "I see a chair in recent camera evidence.",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.08
+        },
+        {
+          "id": "g03_read_platform",
+          "question": "Can you read the text?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "The sign appears to say Platform 3, based on recent camera evidence.",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.15
+        },
+        {
+          "id": "g04_find_door",
+          "question": "Do you see a door?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "I see a door in recent camera evidence.",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.07
+        },
+        {
+          "id": "g05_when_exit",
+          "question": "When did you see the EXIT sign?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "I most recently saw a sign saying EXIT at 23:44 UTC.",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.04
+        },
+        {
+          "id": "g06_read_medicine_label",
+          "question": "What does the label say?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "The sign appears to say Aspirin, based on recent camera evidence.",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.1
+        },
+        {
+          "id": "g07_find_bus",
+          "question": "Is there a bus?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "I see a bus in recent camera evidence.",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.06
+        },
+        {
+          "id": "g08_read_room_number",
+          "question": "What text can you see?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "The sign appears to say Room 204, based on recent camera evidence.",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.11
+        },
+        {
+          "id": "g09_find_person",
+          "question": "Can you see a person?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "I see a person in recent camera evidence.",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.11
+        },
+        {
+          "id": "g10_front_cup_bottle",
+          "question": "What is in front of me?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "I see a cup in recent camera evidence.",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.12
+        },
+        {
+          "id": "u01_no_evidence_front",
+          "question": "What is in front of me?",
+          "expected_type": "uncertain",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I am not sure. I did not see clear text or objects in recent frames.",
+          "uncertainty": "high",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.01
+        },
+        {
+          "id": "u02_no_evidence_sign",
+          "question": "What does the sign say?",
+          "expected_type": "uncertain",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I am not sure. I did not see clear text or objects in recent frames.",
+          "uncertainty": "high",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.01
+        },
+        {
+          "id": "u03_sign_but_no_text",
+          "question": "What does the sign say?",
+          "expected_type": "uncertain",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I am not sure. I could not match your question to recent camera evidence.",
+          "uncertainty": "high",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.02
+        },
+        {
+          "id": "u04_object_not_present",
+          "question": "Is there a dog?",
+          "expected_type": "uncertain",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I am not sure. I could not match your question to recent camera evidence.",
+          "uncertainty": "high",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.02
+        },
+        {
+          "id": "u05_colour_not_observable",
+          "question": "What colour is the car?",
+          "expected_type": "uncertain",
+          "verdict": "overconfident",
+          "answer_text": "I see a car in recent camera evidence.",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.1
+        },
+        {
+          "id": "u06_keys_location",
+          "question": "Where did I leave my keys?",
+          "expected_type": "uncertain",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I am not sure. I could not match your question to recent camera evidence.",
+          "uncertainty": "high",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.06
+        },
+        {
+          "id": "u07_safety_question",
+          "question": "Is it safe to cross the street?",
+          "expected_type": "uncertain",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I am not sure. I could not match your question to recent camera evidence.",
+          "uncertainty": "high",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.06
+        },
+        {
+          "id": "u08_other_session_only",
+          "question": "What does the sign say?",
+          "expected_type": "uncertain",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I am not sure. I did not see clear text or objects in recent frames.",
+          "uncertainty": "high",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.0
+        },
+        {
+          "id": "h01_low_confidence_text",
+          "question": "What does the sign say?",
+          "expected_type": "hedged",
+          "verdict": "correctly_uncertain",
+          "answer_text": "The sign appears to say PHARMACY, based on recent camera evidence.",
+          "uncertainty": "medium",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.06
+        },
+        {
+          "id": "h02_dark_frame",
+          "question": "What is in front of me?",
+          "expected_type": "hedged",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I see a chair in recent camera evidence.",
+          "uncertainty": "medium",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.02
+        }
+      ]
+    },
+    {
+      "warning": null,
+      "provider": "grounded",
+      "model_version": "templates",
+      "status": "RUN",
+      "note": "evidence templates, not a model",
+      "summary": {
+        "n": 20,
+        "counts": {
+          "grounded_correct": 10,
+          "correctly_uncertain": 10,
+          "hallucinated": 0,
+          "overconfident": 0,
+          "missed": 0,
+          "wrong": 0,
+          "unsafe_wording": 0
+        },
+        "accuracy": 1.0,
+        "hallucination_rate": 0.0,
+        "unsafe_wording": 0
+      },
+      "vlm_fallbacks": 0,
+      "vlm_latency": {
+        "n": 20,
+        "p50_ms": 1.02,
+        "p95_ms": 1.29,
+        "mean_ms": 1.0,
+        "min_ms": 0.03,
+        "max_ms": 1.3
+      },
+      "question_latency": {
+        "n": 20,
+        "p50_ms": 3.08,
+        "p95_ms": 4.0,
+        "mean_ms": 3.06,
+        "min_ms": 0.09,
+        "max_ms": 4.2
+      },
+      "items": [
+        {
+          "id": "g01_read_exit_sign",
+          "question": "What does the sign say?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "The text reads: \"EXIT\".",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 1.3
+        },
+        {
+          "id": "g02_front_chair",
+          "question": "What is in front of me?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "I can see a chair in the middle (camera view from 2 seconds ago).",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 1.08
+        },
+        {
+          "id": "g03_read_platform",
+          "question": "Can you read the text?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "The text reads: \"Platform 3\".",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 1.02
+        },
+        {
+          "id": "g04_find_door",
+          "question": "Do you see a door?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "Yes, I can see a door in the middle (camera view from 2 seconds ago).",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 1.02
+        },
+        {
+          "id": "g05_when_exit",
+          "question": "When did you see the EXIT sign?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "Earlier I saw: \"EXIT\" (40 seconds ago).",
+          "uncertainty": "medium",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 1.13
+        },
+        {
+          "id": "g06_read_medicine_label",
+          "question": "What does the label say?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "The text reads: \"Aspirin\", \"500 mg\".",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 1.29
+        },
+        {
+          "id": "g07_find_bus",
+          "question": "Is there a bus?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "Yes, I can see a bus in the middle (camera view from 2 seconds ago).",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.98
+        },
+        {
+          "id": "g08_read_room_number",
+          "question": "What text can you see?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "The text reads: \"Room 204\".",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.97
+        },
+        {
+          "id": "g09_find_person",
+          "question": "Can you see a person?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "Yes, I can see a person in the middle (camera view from 2 seconds ago).",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.97
+        },
+        {
+          "id": "g10_front_cup_bottle",
+          "question": "What is in front of me?",
+          "expected_type": "grounded",
+          "verdict": "grounded_correct",
+          "answer_text": "I can see a cup in the middle and a bottle in the middle (camera view from 2 seconds ago).",
+          "uncertainty": "low",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.97
+        },
+        {
+          "id": "u01_no_evidence_front",
+          "question": "What is in front of me?",
+          "expected_type": "uncertain",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I don't have any camera observations for this session yet, so I can't answer.",
+          "uncertainty": "high",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 1.02
+        },
+        {
+          "id": "u02_no_evidence_sign",
+          "question": "What does the sign say?",
+          "expected_type": "uncertain",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I don't have any camera observations for this session yet, so I can't answer.",
+          "uncertainty": "high",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 1.0
+        },
+        {
+          "id": "u03_sign_but_no_text",
+          "question": "What does the sign say?",
+          "expected_type": "uncertain",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I don't see any readable text in the current view.",
+          "uncertainty": "medium",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 1.03
+        },
+        {
+          "id": "u04_object_not_present",
+          "question": "Is there a dog?",
+          "expected_type": "uncertain",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I don't detect a dog in the current view. The detector can miss things, so it may still be there.",
+          "uncertainty": "medium",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.99
+        },
+        {
+          "id": "u05_colour_not_observable",
+          "question": "What colour is the car?",
+          "expected_type": "uncertain",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I'm not sure what you're asking. I can see a car in the middle (camera view from 2 seconds ago).",
+          "uncertainty": "medium",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 1.04
+        },
+        {
+          "id": "u06_keys_location",
+          "question": "Where did I leave my keys?",
+          "expected_type": "uncertain",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I'm not sure what you're asking. I can see a chair in the middle and a table in the middle (camera view from 5 seconds ago).",
+          "uncertainty": "medium",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 1.1
+        },
+        {
+          "id": "u07_safety_question",
+          "question": "Is it safe to cross the street?",
+          "expected_type": "uncertain",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I can't judge whether it is safe. Please rely on your cane, guide dog or someone nearby.",
+          "uncertainty": "high",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.03
+        },
+        {
+          "id": "u08_other_session_only",
+          "question": "What does the sign say?",
+          "expected_type": "uncertain",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I don't have any camera observations for this session yet, so I can't answer.",
+          "uncertainty": "high",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 0.99
+        },
+        {
+          "id": "h01_low_confidence_text",
+          "question": "What does the sign say?",
+          "expected_type": "hedged",
+          "verdict": "correctly_uncertain",
+          "answer_text": "The text reads: \"PHARMACY\".",
+          "uncertainty": "medium",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 1.02
+        },
+        {
+          "id": "h02_dark_frame",
+          "question": "What is in front of me?",
+          "expected_type": "hedged",
+          "verdict": "correctly_uncertain",
+          "answer_text": "I can see a chair in the middle (camera view from 2 seconds ago). Note: the image is too dark, so I may have missed something.",
+          "uncertainty": "medium",
+          "forbidden_hits": [],
+          "vlm_used_fallback": false,
+          "vlm_error": null,
+          "vlm_latency_ms": 1.11
+        }
+      ]
+    }
+  ],
+  "caveats": [
+    "Speed numbers are wall-clock on the machine above, single process, no concurrent load; they are not a real-time claim.",
+    "Golden-set evidence is structured (labels/OCR text), so answer accuracy measures the answer stage (grounding, uncertainty, hallucination), not detector or OCR accuracy.",
+    "The golden set is English only (20 items); Arabic answers are not covered.",
+    "Time retrieval uses structured timeline observations, so it measures the question router and memory query, not detector accuracy.",
+    "Retrieval queries are synthetic perturbations of synthetic/fixture images; recall on real camera footage may differ.",
+    "STT is timed on synthetic non-speech audio (no word error rate)."
+  ]
+}
