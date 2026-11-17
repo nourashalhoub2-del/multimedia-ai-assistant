@@ -3,7 +3,7 @@ import 'package:viewsense_flutter/livekit/livekit_token_client.dart';
 import 'package:viewsense_flutter/session/owner_session.dart';
 
 class FakeJsonHttpTransport implements JsonHttpTransport {
-  final List<_RecordedRequest> requests = [];
+  final List<RecordedRequest> requests = [];
   final List<JsonHttpResponse> _responses = [];
 
   void enqueue(JsonHttpResponse response) => _responses.add(response);
@@ -16,7 +16,7 @@ class FakeJsonHttpTransport implements JsonHttpTransport {
     Map<String, Object>? body,
     Map<String, String>? queryParameters,
   }) async {
-    requests.add(_RecordedRequest(uri, headers, body ?? const {}));
+    requests.add(RecordedRequest(uri, headers, body ?? const {}));
     if (_responses.isEmpty) {
       throw const SessionException(SessionFailure.unavailable);
     }
@@ -24,8 +24,8 @@ class FakeJsonHttpTransport implements JsonHttpTransport {
   }
 }
 
-class _RecordedRequest {
-  _RecordedRequest(this.uri, this.headers, this.body);
+class RecordedRequest {
+  RecordedRequest(this.uri, this.headers, this.body);
 
   final Uri uri;
   final Map<String, String> headers;
