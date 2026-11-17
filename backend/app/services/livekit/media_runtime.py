@@ -62,7 +62,7 @@ def build_livekit_media_runtime(
     try:
         require_livekit_rtc_package()
         rtc_ok = True
-        event_loop = loop or asyncio.get_event_loop()
+        event_loop = loop if loop is not None else asyncio.get_running_loop()
         coordinator = LiveKitRtcCoordinator(
             settings=settings,
             registry=registry,
@@ -82,4 +82,4 @@ def build_livekit_media_runtime(
         consumer=consumer,
         rtc_package_available=rtc_ok,
         rtc_coordinator=coordinator,
-    )
+    )

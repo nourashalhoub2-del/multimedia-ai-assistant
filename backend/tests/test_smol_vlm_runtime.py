@@ -95,6 +95,7 @@ def test_hub_download_not_called(monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 
 
 def test_inference_passes_pil_image_to_processor(tmp_path: Path) -> None:
+    pytest.importorskip("torch", reason="torch is optional (VLM_PROVIDER=local_smol only)")
     seen: dict = {}
 
     class _Processor:

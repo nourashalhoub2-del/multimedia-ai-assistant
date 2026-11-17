@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 
 import pytest
@@ -73,8 +74,16 @@ def test_build_livekit_media_runtime_binds_worker(session_registry, memory_store
         livekit_sample_interval_ms=500,
         livekit_sample_queue_max=4,
     )
-    runtime = build_livekit_media_runtime(
-        settings, registry=session_registry, ingestion=ingestion, ingest_worker=worker
-    )
+    loop = asyncio.new_event_loop()
+    try:
+        runtime = build_livekit_media_runtime(
+            settings,
+            registry=session_registry,
+            ingestion=ingestion,
+            ingest_worker=worker,
+            loop=loop,
+        )
+    finally:
+        loop.close()
     assert runtime.sampler._worker is worker
-    assert runtime.consumer._sampler is runtime.sampler
+    assert runtime.consumer._sampler is runtime.sampler

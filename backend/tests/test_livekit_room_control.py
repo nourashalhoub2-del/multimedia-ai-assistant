@@ -13,7 +13,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from livekit.api.twirp_client import TwirpError
+from tests.fixtures.livekit_errors import twirp_error as TwirpError
 
 from app.api.deps import get_room_controller
 from app.config import Settings, get_settings
