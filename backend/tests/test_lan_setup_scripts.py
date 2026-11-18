@@ -12,6 +12,7 @@ _SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
 
+import livekit_lan_setup as setup_mod  # noqa: E402
 import sync_backend_livekit_env as sync_mod  # noqa: E402
 from lan_network import (  # noqa: E402
     Interface,
@@ -277,3 +278,101 @@ def test_update_env_text_preserves_crlf() -> None:
     assert text.startswith("A=1\r\nB=3\r\n")
     assert changed == ["B"] and added == ["C"]
     assert "\n" not in text.replace("\r\n", "")
+
+
+# --------------------------------------------------------------------------- livekit_lan_setup
+
+_REPO_LIVEKIT = Path(__file__).resolve().parents[2] / "livekit"
+
+
+def _livekit_dir(tmp_path: Path) -> Path:
+    lk = tmp_path / "livekit"
+    (lk / "config").mkdir(parents=True)
+    (lk / "docker-compose.example.yml").write_text(
+        (_REPO_LIVEKIT / "docker-compose.example.yml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (lk / "config" / "livekit.lan.example.yaml").write_text(
+        (_REPO_LIVEKIT / "config" / "livekit.lan.example.yaml").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    return lk
+
+
+def test_setup_creates_all_files_with_node_ip_and_secret(tmp_path: Path) -> None:
+    lk = _livekit_dir(tmp_path)
+    lines: list[str] = []
+    assert setup_mod.setup(lan_ip="192.168.10.210", livekit_dir=lk, echo=lines.append) == 0
+
+    config = (lk / "config" / "livekit.lan.yaml").read_text(encoding="utf-8")
+    assert re.search(r'^\s*node_ip:\s*"192\.168\.10\.210"\s*$', config, re.M)
+    assert "REPLACE_WITH_LAN_IPV4" not in config
+    assert "udp_port: 7882" in config
+
+    assert (lk / "docker-compose.yml").read_text(encoding="utf-8") == (
+        lk / "docker-compose.example.yml"
+    ).read_text(encoding="utf-8")
+
+    env = sync_mod.parse_env((lk / ".env").read_text(encoding="utf-8"))
+    assert env["LIVEKIT_API_KEY"] == "devkey"
+    assert len(env["LIVEKIT_API_SECRET"]) == 48 and env["LIVEKIT_API_SECRET"].isalnum()
+    assert env["LIVEKIT_NODE_IP"] == "192.168.10.210"
+    assert env["LIVEKIT_API_SECRET"] not in "\n".join(lines)
+
+
+def test_setup_never_overwrites_without_force(tmp_path: Path) -> None:
+    lk = _livekit_dir(tmp_path)
+    (lk / ".env").write_text("LIVEKIT_API_SECRET=keep-me\n", encoding="utf-8")
+    (lk / "config" / "livekit.lan.yaml").write_text("custom: true\n", encoding="utf-8")
+    lines: list[str] = []
+    setup_mod.setup(lan_ip="10.0.0.7", livekit_dir=lk, echo=lines.append)
+    assert (lk / ".env").read_text(encoding="utf-8") == "LIVEKIT_API_SECRET=keep-me\n"
+    assert (lk / "config" / "livekit.lan.yaml").read_text(encoding="utf-8") == "custom: true\n"
+    assert (lk / "docker-compose.yml").is_file()  # missing one is still created
+    assert sum("KEEP" in line for line in lines) == 2
+
+
+def test_setup_force_regenerates(tmp_path: Path) -> None:
+    lk = _livekit_dir(tmp_path)
+    (lk / ".env").write_text("LIVEKIT_API_SECRET=old\n", encoding="utf-8")
+    setup_mod.setup(
+        lan_ip="10.0.0.7", force=True, livekit_dir=lk,
+        secret_factory=lambda: SECRET, echo=lambda _: None,
+    )
+    env = sync_mod.parse_env((lk / ".env").read_text(encoding="utf-8"))
+    assert env["LIVEKIT_API_SECRET"] == SECRET
+    assert 'node_ip: "10.0.0.7"' in (lk / "config" / "livekit.lan.yaml").read_text(encoding="utf-8")
+
+
+def test_setup_main_cli_with_explicit_ip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lk = _livekit_dir(tmp_path)
+    monkeypatch.setattr(setup_mod, "LIVEKIT_DIR", lk)
+    assert setup_mod.main(["--lan-ip", "10.0.0.7"]) == 0
+    secret = sync_mod.parse_env((lk / ".env").read_text(encoding="utf-8"))["LIVEKIT_API_SECRET"]
+    out = capsys.readouterr().out
+    assert secret not in out and "<redacted" in out
+
+
+def test_generated_secrets_are_random() -> None:
+    assert setup_mod.generate_secret() != setup_mod.generate_secret()
+
+
+def test_render_lan_config_requires_single_node_ip() -> None:
+    with pytest.raises(ValueError):
+        setup_mod.render_lan_config("rtc:\n  tcp_port: 7881\n", "10.0.0.7")
+
+
+# --------------------------------------------------------------------------- committed examples
+
+
+def test_examples_use_single_udp_port_without_windows_reserved_range() -> None:
+    compose = (_REPO_LIVEKIT / "docker-compose.example.yml").read_text(encoding="utf-8")
+    config = (_REPO_LIVEKIT / "config" / "livekit.lan.example.yaml").read_text(encoding="utf-8")
+    mappings = re.findall(r'^\s*-\s*"(\d[^"]*)"', compose, re.M)
+    assert not any("-" in m.split(":")[0] for m in mappings), mappings  # no port ranges
+    assert not any(m.startswith("50") for m in mappings), mappings
+    for mapping in ('"7880:7880"', '"7881:7881"', '"7881:7881/udp"', '"7882:7882/udp"'):
+        assert mapping in compose
+    assert "port_range_start" not in config and "port_range_end" not in config
+    assert re.search(r"^\s*udp_port:\s*7882\s*$", config, re.M)
