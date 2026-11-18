@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { LiveStreamPhase } from "./LiveStreamPanel";
+import { OPERATOR_MESSAGE_PLACEHOLDER } from "./operatorMessaging";
 
 export interface OperatorMessagingPanelProps {
   sessionId: string;
@@ -67,7 +68,7 @@ export function OperatorMessagingPanel({
           value={draft}
           disabled={!canSend || busy}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="e.g. Please move slightly to the left"
+          placeholder={OPERATOR_MESSAGE_PLACEHOLDER}
         />
         <button type="submit" className="secondary" disabled={!canSend || busy || !draft.trim()}>
           {busy ? "Sending…" : "Send via data channel"}

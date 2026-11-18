@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+} from "react";
 import {
   ApiError,
   createViewerClient,
@@ -26,6 +33,13 @@ import {
   filterHistory,
 } from "../panels/sessionData";
 import type { SessionDataNotification } from "../livekit/sessionEvents";
+import {
+  connectValuesFromPaste,
+  credentialValidationError,
+  initialBackendAddress,
+  sessionIdValidationError,
+  type ConnectField,
+} from "./connectForm";
 
 const ERROR_TEXT: Record<ApiErrorKind, string> = {
   unauthorized: "The viewer credential is invalid, expired or revoked. Ask the session owner for a new one.",
@@ -73,7 +87,7 @@ function formatTime(iso: string): string {
 }
 
 export default function SessionViewer() {
-  const [baseUrl, setBaseUrl] = useState(import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000/api/v1/");
+  const [baseUrl, setBaseUrl] = useState(initialBackendAddress(import.meta.env.VITE_API_BASE_URL));
   const [sessionId, setSessionId] = useState("");
   const [credential, setCredential] = useState("");
   const [client, setClient] = useState<ViewerClient | null>(null);
@@ -97,7 +111,21 @@ export default function SessionViewer() {
     hasDisplayedData.current = data !== null;
   }, [data]);
 
-  const formValid = normalizeBaseUrl(baseUrl) !== null && isSessionId(sessionId) && isViewerCredential(credential);
+  const sessionIdError = sessionIdValidationError(sessionId);
+  const credentialError = credentialValidationError(credential);
+  const formValid =
+    normalizeBaseUrl(baseUrl) !== null &&
+    isSessionId(sessionId) &&
+    isViewerCredential(credential) &&
+    !sessionIdError &&
+    !credentialError;
+
+  function pasteConnectValue(field: ConnectField, event: ClipboardEvent<HTMLInputElement>) {
+    event.preventDefault();
+    const values = connectValuesFromPaste(field, event.clipboardData.getData("text"));
+    if (values.sessionId !== undefined) setSessionId(values.sessionId);
+    if (values.credential !== undefined) setCredential(values.credential);
+  }
 
   const load = useCallback(async (target: ViewerClient, options?: { soft?: boolean }) => {
     const generation = ++loadGeneration.current;
@@ -245,11 +273,32 @@ export default function SessionViewer() {
           <label htmlFor="api-base">Backend address</label>
           <input id="api-base" type="url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} autoComplete="off" spellCheck={false} />
           <label htmlFor="session-id">Session ID</label>
-          <input id="session-id" value={sessionId} onChange={(e) => setSessionId(e.target.value)} autoComplete="off" spellCheck={false} aria-describedby="session-id-hint" />
+          <input
+            id="session-id"
+            value={sessionId}
+            onChange={(e) => setSessionId(e.target.value)}
+            onPaste={(e) => pasteConnectValue("sessionId", e)}
+            autoComplete="off"
+            spellCheck={false}
+            aria-invalid={Boolean(sessionIdError)}
+            aria-describedby={sessionIdError ? "session-id-hint session-id-error" : "session-id-hint"}
+          />
           <p id="session-id-hint" className="hint">A UUID shown by the session owner.</p>
+          {sessionIdError && <p id="session-id-error" className="field-error">{sessionIdError}</p>}
           <label htmlFor="viewer-credential">Viewer credential</label>
-          <input id="viewer-credential" type="password" value={credential} onChange={(e) => setCredential(e.target.value)} autoComplete="off" spellCheck={false} aria-describedby="credential-hint" />
+          <input
+            id="viewer-credential"
+            type="password"
+            value={credential}
+            onChange={(e) => setCredential(e.target.value)}
+            onPaste={(e) => pasteConnectValue("credential", e)}
+            autoComplete="off"
+            spellCheck={false}
+            aria-invalid={Boolean(credentialError)}
+            aria-describedby={credentialError ? "credential-hint credential-error" : "credential-hint"}
+          />
           <p id="credential-hint" className="hint">Starts with vs_. Never paste an owner credential here.</p>
+          {credentialError && <p id="credential-error" className="field-error">{credentialError}</p>}
           <button type="submit" disabled={!formValid}>Connect</button>
         </form>
         {error && <p role="alert" className="error">{ERROR_TEXT[error]}</p>}
