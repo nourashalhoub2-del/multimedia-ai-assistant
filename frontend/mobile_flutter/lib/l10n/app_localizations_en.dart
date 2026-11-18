@@ -133,7 +133,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cameraPreviewActiveBody =>
-      'The camera is visible only on this screen. Leaving the screen stops it.';
+      'The camera stays on this device. It stops when you press Stop or leave the app.';
 
   @override
   String get cameraLiveStreamActive => 'Live';
@@ -143,7 +143,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cameraLiveStreamActiveBody =>
-      'Video is published to the protected session room only while this screen stays open and consent remains granted.';
+      'Video is published to the protected session room until you press Stop, leave the app, or the session ends.';
 
   @override
   String get cameraCouldNotStart => 'Camera could not start';
@@ -481,7 +481,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectionLiveStreamActive =>
-      'Live stream connected. Media is active only while you stay on Camera with stream consent.';
+      'Live stream connected. Video is sent until you press Stop or leave the app.';
 
   @override
   String get connectionLiveStreamReconnecting => 'Reconnecting live stream…';
@@ -564,4 +564,41 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get shareErrorUnavailable =>
       'The server could not be reached. Check the connection and try again.';
+
+  @override
+  String get cameraDescriptionStreaming =>
+      'Local preview, or a live stream to someone you share it with when you allow it.';
+
+  @override
+  String get cameraConsentBodyStreaming =>
+      'Choose each permission separately. Starting creates a protected backend session. With live stream on, camera video is sent to that session\'s private room.';
+
+  @override
+  String get cameraConsentStreamingAvailable =>
+      'Video is sent live to this session\'s private room until you press Stop or leave the app.';
+
+  @override
+  String get cameraConsentMicrophoneStreaming =>
+      'Used only with live stream on: microphone audio is then sent to the session room.';
+
+  @override
+  String get cameraStreamingTransfer =>
+      'Live video is sent to the protected session room. ViewSense does not record or save it.';
+
+  @override
+  String get cameraStreamingAudio =>
+      'Microphone audio is included in the live stream.';
+
+  @override
+  String get cameraAgreeAndStartStream => 'Agree and start live stream';
+
+  @override
+  String get cameraStreamConnectErrorTitle => 'Live stream could not start';
+
+  @override
+  String get cameraStreamConnectError =>
+      'Could not connect to the live stream server. Check that the phone and the server are on the same Wi-Fi, then try again.';
+
+  @override
+  String get cameraOperatorMessageTitle => 'Message from your helper';
 }

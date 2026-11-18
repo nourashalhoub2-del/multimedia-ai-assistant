@@ -133,7 +133,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cameraPreviewActiveBody =>
-      'تظهر الكاميرا على هذه الشاشة فقط. مغادرة الشاشة توقفها.';
+      'تبقى الكاميرا على هذا الجهاز. تتوقف عندما تضغط إيقاف أو تغادر التطبيق.';
 
   @override
   String get cameraLiveStreamActive => 'بث مباشر';
@@ -143,7 +143,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cameraLiveStreamActiveBody =>
-      'يُنشر الفيديو إلى غرفة الجلسة المحمية فقط ما دامت هذه الشاشة مفتوحة والموافقة سارية.';
+      'يُنشر الفيديو في غرفة الجلسة المحمية حتى تضغط إيقاف أو تغادر التطبيق أو تنتهي الجلسة.';
 
   @override
   String get cameraCouldNotStart => 'تعذر تشغيل الكاميرا';
@@ -473,7 +473,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get connectionLiveStreamActive =>
-      'البث المباشر متصل. الوسائط نشطة فقط أثناء البقاء في الكاميرا مع موافقة البث.';
+      'البث المباشر متصل. يُرسل الفيديو حتى تضغط إيقاف أو تغادر التطبيق.';
 
   @override
   String get connectionLiveStreamReconnecting => 'إعادة اتصال البث المباشر…';
@@ -556,4 +556,40 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get shareErrorUnavailable =>
       'تعذّر الوصول إلى الخادم. تحقّق من الاتصال وحاول مرة أخرى.';
+
+  @override
+  String get cameraDescriptionStreaming =>
+      'معاينة محلية، أو بث مباشر لشخص تشاركه معه عندما تسمح بذلك.';
+
+  @override
+  String get cameraConsentBodyStreaming =>
+      'اختر كل إذن على حدة. يؤدي البدء إلى إنشاء جلسة محمية على الخادم. عند تفعيل البث المباشر، يُرسل فيديو الكاميرا إلى الغرفة الخاصة بهذه الجلسة.';
+
+  @override
+  String get cameraConsentStreamingAvailable =>
+      'يُرسل الفيديو مباشرة إلى الغرفة الخاصة بهذه الجلسة حتى تضغط إيقاف أو تغادر التطبيق.';
+
+  @override
+  String get cameraConsentMicrophoneStreaming =>
+      'يُستخدم فقط عند تفعيل البث المباشر: يُرسل صوت الميكروفون حينها إلى غرفة الجلسة.';
+
+  @override
+  String get cameraStreamingTransfer =>
+      'يُرسل الفيديو المباشر إلى غرفة الجلسة المحمية. لا يسجّله ViewSense ولا يحفظه.';
+
+  @override
+  String get cameraStreamingAudio => 'صوت الميكروفون مُضمَّن في البث المباشر.';
+
+  @override
+  String get cameraAgreeAndStartStream => 'أوافق وابدأ البث المباشر';
+
+  @override
+  String get cameraStreamConnectErrorTitle => 'تعذّر بدء البث المباشر';
+
+  @override
+  String get cameraStreamConnectError =>
+      'تعذّر الاتصال بخادم البث المباشر. تأكّد من أن الهاتف والخادم على شبكة Wi-Fi نفسها، ثم حاول مرة أخرى.';
+
+  @override
+  String get cameraOperatorMessageTitle => 'رسالة من المساعد';
 }
