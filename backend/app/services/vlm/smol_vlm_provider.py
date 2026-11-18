@@ -29,7 +29,13 @@ from app.services.grounding.intent import classify_with_target, parse_time_windo
 from app.services.inference_gate import heavy_inference
 from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
 from app.services.vlm.grounded_provider import GroundedTemplateProvider
-from app.services.vlm.smol_vlm_grounding import evidence_gate, verify_answer
+from app.services.vlm.smol_vlm_format import format_answer
+from app.services.vlm.smol_vlm_grounding import (
+    DEFAULT_GATE_POLICY,
+    GatePolicy,
+    evidence_gate,
+    verify_answer,
+)
 from app.services.vlm.smol_vlm_runtime import (
     LoadedSmolVlm,
     SmolVlmCheckpointError,
@@ -140,6 +146,8 @@ class SmolVlmProvider:
         clock: Callable[[], datetime] = utc_now,
         image_cache: EphemeralVlmFrameCache | None = None,
         inferencer: _Inferencer | None = None,
+        gate_policy: GatePolicy = DEFAULT_GATE_POLICY,
+        format_answers: bool = True,
     ) -> None:
         if not _SMOL_VLM_TIMEOUT_SECONDS_MIN <= timeout_seconds <= _SMOL_VLM_TIMEOUT_SECONDS_MAX:
             raise ValueError(
@@ -156,6 +164,9 @@ class SmolVlmProvider:
         self._clock = clock
         self._image_cache = image_cache
         self._inferencer = inferencer
+        # Public so the answer benchmark can compare policies on one loaded model.
+        self.gate_policy = gate_policy
+        self.format_answers = format_answers
         self._templates = GroundedTemplateProvider(policy=policy, clock=clock)
         self._loaded: LoadedSmolVlm | None = None
         self._lock = threading.Lock()
@@ -288,7 +299,7 @@ class SmolVlmProvider:
                 reason="no_evidence",
                 message="I don't have enough visual evidence to answer that question yet.",
             )
-        gate = evidence_gate(selection, target=target)
+        gate = evidence_gate(selection, target=target, policy=self.gate_policy)
         if gate is not None:
             return self._template(
                 context, selection, target=target, window=window,
@@ -330,7 +341,10 @@ class SmolVlmProvider:
                 message="The vision model returned an invalid answer.",
             )
         answer = answer.strip()
-        rejected = verify_answer(answer, selection, target=target, language=context.language)
+        rejected = verify_answer(
+            answer, selection, target=target, language=context.language, policy=self.gate_policy,
+            accept_bare_yes=self.format_answers,
+        )
         if rejected is not None:
             # Never surface model text that failed verification; log only the reason.
             logger.info("local_smol answer rejected: %s", rejected)
@@ -340,6 +354,12 @@ class SmolVlmProvider:
             )
         if not cited and level != "high":
             level = "high"
+        if self.format_answers and level != "high":
+            # Speak a complete sentence built from the cited evidence, not the terse model text.
+            answer = format_answer(
+                answer, selection, target=target, language=context.language,
+                min_confidence=self.gate_policy.min_confidence,
+            )
         return VlmAnswerDraft(
             answer_text=answer,
             language=context.language,
