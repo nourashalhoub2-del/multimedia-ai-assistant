@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Callable, Protocol
 
 from app.services.speech.audio import ValidatedAudio
+from app.services.inference_gate import heavy_inference
 
 SPEECH_LANGUAGES = frozenset({"en", "ar"})
 
@@ -160,7 +161,7 @@ class FasterWhisperStt:
             samples = samples.reshape(-1, 2).mean(axis=1)
         if audio.sample_rate != 16000:
             raise SpeechUnavailable("resampling to 16 kHz is not implemented; send 16 kHz audio")
-        with self._infer_lock:
+        with self._infer_lock, heavy_inference("stt"):
             segments, info = self._model.transcribe(samples, language=language, vad_filter=True)
             segments = list(segments)
         text = " ".join(s.text.strip() for s in segments)

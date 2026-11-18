@@ -258,6 +258,21 @@ Tasks **71–74**: deferred (STAR).
 
 ---
 
+## Overnight 2026-11-18 (branch `test/core-hardening`, offline evidence only)
+
+Base: `develop` @ `ce1900f` (991 passed / 57 skipped). After this branch: **1094 passed / 57 skipped** (`pytest -q` in `backend/`). No phone, LiveKit server, PostgreSQL or model weights were used, so nothing here changes the status of runtime-only items.
+
+| Task | Change | Evidence |
+|------|--------|----------|
+| 45 Sequential inference | New `app/services/inference_gate.py`: a process-wide re-entrant mutex around detector/OCR/embedding steps, SmolVLM load and inference, and Whisper transcription. Queue time counts towards existing step timeouts. `local_llm` (remote HTTP) is not gated. | `tests/test_sequential_inference.py`, 7 tests: fake models record real overlap; max concurrency = 1 across 6 parallel frames and across vision + VLM + STT threads; timeout while queued; re-entrancy; release after exceptions |
+| 46 NLP routing | Past-tense English and Arabic history cues ("did I pass", "have I seen", "was there", هل مررت / هل رأيت) | `tests/test_question_routing_cases.py`, 47 cases (OCR / object / history / similarity / change / safety, EN + AR, time-window propagation). Time/label retrieval benchmark (`feat/benchmarks` harness) recall@1 went from 0.75 to 1.00 on this branch. |
+| 48 / 65 Failure modes | `VLM_PROVIDER=mock` outside `APP_ENV=development/test` now uses evidence-only `grounded` templates (capabilities reports the effective provider). A degraded answer with evidence starts with a spoken "Limited answer, the answer model is unavailable." (Arabic draft) | `tests/test_failure_paths_hardening.py`, 14 tests: env substitution, no mock templates in production, timeout and crash with and without evidence, safety question, fail-closed 503 with `Retry-After` (service + HTTP), degraded 200 |
+| 61 Session isolation | Route-discovered matrix over all 10 session-scoped routes (adds `DELETE /sessions/{id}` and `GET /sessions/{id}/observations`) | `tests/test_session_isolation_matrix.py`, 31 tests: other owner → 403 with session B unchanged; other viewer → 403; no credential → 401; fails if a new session route lacks coverage |
+| 66 Retention / deletion | Tests only (behaviour already existed) | `tests/test_retention_end_to_end.py`, 4 tests: DELETE and END remove frames, observations, label/text hits and embeddings for the session; other session untouched; counts-only purge report; revoked credential gets 401 on repeat |
+
+Statuses are not upgraded to VERIFIED: these prove the offline contract only. Still open: real-model RAM under the gate (Task 63 real run), PostgreSQL purge (B5), and LiveKit role isolation on a real server.
+
+Decision recorded: Q&A history is **kept** on session delete/end, per D9 (`docs/api-additions-2026-11.md`). The overnight request asked for history deletion; that conflicts with D9, so it was not changed and needs a team decision.
 ### 2026-11-18 — real vision CPU baseline (`feat/real-vision-baseline`)
 
 Real YOLO11n ONNX, PaddleOCR 3.4.0 / PaddlePaddle 3.3.1 (English and Arabic),

@@ -26,6 +26,7 @@ from app.schemas.evidence import EvidenceRef, Uncertainty
 from app.schemas.vlm import EvidenceFrame, QuestionContext, VlmAnswerDraft
 from app.services.grounding.evidence import EvidenceSelection, SelectionPolicy, select_evidence
 from app.services.grounding.intent import classify_with_target, parse_time_window
+from app.services.inference_gate import heavy_inference
 from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
 from app.services.vlm.grounded_provider import GroundedTemplateProvider
 from app.services.vlm.smol_vlm_grounding import evidence_gate, verify_answer
@@ -174,7 +175,8 @@ class SmolVlmProvider:
                 return
             directory = validate_smol_vlm_checkpoint(resolve_checkpoint_dir(self._model_path))
             try:
-                self._loaded = load_smol_vlm(directory, device=self._device)
+                with heavy_inference("vlm_load"):
+                    self._loaded = load_smol_vlm(directory, device=self._device)
             except SmolVlmCheckpointError as exc:
                 raise VlmInferenceUnavailable(str(exc)) from exc
 
@@ -184,6 +186,15 @@ class SmolVlmProvider:
         return self._image_cache.get(session_id, frame.frame_id)
 
     def _run_model(
+        self,
+        context: QuestionContext,
+        selection: EvidenceSelection,
+    ) -> tuple[str, list[UUID], str]:
+        # Task 45: one heavy local inference at a time across vision/VLM/STT.
+        with heavy_inference("vlm"):
+            return self._run_model_locked(context, selection)
+
+    def _run_model_locked(
         self,
         context: QuestionContext,
         selection: EvidenceSelection,

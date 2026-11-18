@@ -9,6 +9,8 @@ local_smol: local SmolVLM-256M vision provider (Task 42; NOT VERIFIED without we
 
 from __future__ import annotations
 
+import logging
+
 from app.config import Settings
 from app.core.exceptions import AppError
 from app.services.vlm.grounded_provider import GroundedTemplateProvider
@@ -19,12 +21,30 @@ from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
 from app.services.vlm.smol_vlm_provider import SmolVlmProvider, validate_smol_vlm_model_path
 
 
+logger = logging.getLogger(__name__)
+
+
+def effective_vlm_provider_key(settings: Settings) -> str:
+    """Provider actually used. Tasks 48/65: the rule-based ``mock`` is development-only;
+    outside APP_ENV=development/test it is replaced by evidence-only ``grounded``
+    templates so production never serves mock rule answers."""
+    key = settings.vlm_provider.strip().lower()
+    if key == "mock" and not settings.is_local_environment:
+        return "grounded"
+    return key
+
+
 def create_vlm_provider(
     settings: Settings,
     *,
     image_cache: EphemeralVlmFrameCache | None = None,
 ) -> VlmProvider:
-    provider_key = settings.vlm_provider.strip().lower()
+    provider_key = effective_vlm_provider_key(settings)
+    if provider_key != settings.vlm_provider.strip().lower():
+        logger.warning(
+            "VLM_PROVIDER=mock is development-only; APP_ENV=%s uses 'grounded' evidence templates",
+            settings.app_env,
+        )
     if provider_key == "mock":
         return MockVlmProvider(
             ocr_confidence_threshold=settings.mock_ocr_confidence_threshold,

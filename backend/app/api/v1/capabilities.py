@@ -20,6 +20,7 @@ from app.services.questions.answer_language_policy import (
 )
 from app.services.speech.piper_readiness import assess_piper
 from app.services.vision.embeddings import validate_embedding_config
+from app.services.vlm.factory import effective_vlm_provider_key
 
 router = APIRouter(tags=["health"])
 
@@ -107,7 +108,7 @@ def get_capabilities(
     return CapabilitiesResponse(
         frame_ingestion_enabled=settings.frame_ingestion_enabled,
         media_streaming_enabled=settings.media_streaming_enabled,
-        answer_provider=settings.vlm_provider.strip().lower(),
+        answer_provider=effective_vlm_provider_key(settings),
         answer_languages=sorted(supported_answer_languages(settings)),
         answer_language_certification=answer_language_certification(settings),
         decoder=decoder,

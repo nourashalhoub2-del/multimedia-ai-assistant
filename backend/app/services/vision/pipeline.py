@@ -41,6 +41,7 @@ from app.schemas.evidence import (
     OcrLine,
 )
 from app.schemas.sessions import ConsentRecord
+from app.services.inference_gate import heavy_inference
 from app.services.vision.image_validation import (
     ImageLimits,
     ImageValidationError,
@@ -255,10 +256,16 @@ class VisionPipeline:
 
     # ----- steps ------------------------------------------------------------
 
-    def _invoke(self, fn: Callable[..., Any], *args: Any) -> Any:
+    def _invoke(self, fn: Callable[..., Any], *args: Any, stage: str = "vision") -> Any:
+        # Task 45: heavy model calls are serialised process-wide (inference_gate);
+        # time spent queued counts towards the step timeout.
+        def gated(*call_args: Any) -> Any:
+            with heavy_inference(stage):
+                return fn(*call_args)
+
         if self.executor is None or self.step_timeout_seconds is None:
-            return fn(*args)
-        return self.executor.run(fn, *args, timeout=self.step_timeout_seconds)
+            return gated(*args)
+        return self.executor.run(gated, *args, timeout=self.step_timeout_seconds)
 
     def _detect(self, decoded, issues: list[str]) -> tuple[list[ObjectDetection], AnalysisRun]:
         if self.detector is None:
@@ -271,7 +278,7 @@ class VisionPipeline:
         )
         started = time.perf_counter()
         try:
-            raw = self._invoke(self.detector.detect, decoded)
+            raw = self._invoke(self.detector.detect, decoded, stage="detection")
             result = normalize_detections(
                 raw,
                 allowed_labels=self.detector.labels,
@@ -311,7 +318,7 @@ class VisionPipeline:
             return [], AnalysisRun(status="unavailable", issue="language_unsupported", **run)
         started = time.perf_counter()
         try:
-            raw = self._invoke(self.ocr.read, decoded, self.ocr_config.languages)
+            raw = self._invoke(self.ocr.read, decoded, self.ocr_config.languages, stage="ocr")
             result = normalize_ocr(
                 raw, width=decoded.width, height=decoded.height, config=self.ocr_config
             )
@@ -342,7 +349,7 @@ class VisionPipeline:
         started = time.perf_counter()
         try:
             vector = self._invoke(
-                self.embedder.embed_rgb, decoded.rgb, decoded.width, decoded.height
+                self.embedder.embed_rgb, decoded.rgb, decoded.width, decoded.height, stage="embedding"
             )
             from app.services.vision.embeddings.validation import validate_embedding_vector
 

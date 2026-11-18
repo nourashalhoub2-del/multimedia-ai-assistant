@@ -45,6 +45,10 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
         "history",
         re.compile(
             r"\b(earlier|before|previously|last time|when did you see|what did you see)\b"
+            # Task 46: past-tense "did I pass / have I seen / was there" are history questions.
+            r"|\b(did i (pass|see|walk (past|by))|have (i|you) (seen|passed)|what did i (pass|walk past)"
+            r"|was there|were there)\b"
+            r"|هل مررت|مررت ب|هل رأيت"
             r"|سابقا|سابقاً|من قبل|قبل قليل|متى رأيت|ماذا رأيت",
         ),
     ),
