@@ -231,8 +231,13 @@ def verify_answer(
     target: str | None,
     language: str,
     policy: GatePolicy = DEFAULT_GATE_POLICY,
+    accept_bare_yes: bool = True,
 ) -> str | None:
-    """Rejection reason for a model answer, or ``None`` when it may be shown."""
+    """Rejection reason for a model answer, or ``None`` when it may be shown.
+
+    ``accept_bare_yes``: a bare "Yes." to a find question is only useful when the
+    caller rewrites it into a full sentence from the evidence (``format_answer``).
+    """
     if not answer.strip():
         return "empty_answer"
     # Text the OCR actually read (a "DANGER" sign) may be repeated verbatim;
@@ -274,7 +279,7 @@ def verify_answer(
         # The gate already required a confident detection of the target.
         if _NEGATIVE.match(answer_norm):
             return "contradicts_evidence"
-        affirmative = intent == "find" and _AFFIRMATIVE.match(answer_norm)
+        affirmative = accept_bare_yes and intent == "find" and _AFFIRMATIVE.match(answer_norm)
         if not affirmative and not any(target in labels for labels in mentioned_labels(answer)):
             return "answer_not_grounded"
     if intent == "scene" and not any(labels & detected for labels in mentioned_labels(answer)):

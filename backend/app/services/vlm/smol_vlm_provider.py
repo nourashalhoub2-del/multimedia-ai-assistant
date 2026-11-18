@@ -342,7 +342,8 @@ class SmolVlmProvider:
             )
         answer = answer.strip()
         rejected = verify_answer(
-            answer, selection, target=target, language=context.language, policy=self.gate_policy
+            answer, selection, target=target, language=context.language, policy=self.gate_policy,
+            accept_bare_yes=self.format_answers,
         )
         if rejected is not None:
             # Never surface model text that failed verification; log only the reason.

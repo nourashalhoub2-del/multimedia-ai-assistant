@@ -314,6 +314,13 @@ def test_formatting_can_be_disabled_for_before_after_comparison() -> None:
         evidence_frames=[_frame(ocr=[("EXIT", 0.99)])],
     ))
     assert draft.answer_text == "Exit."
+    # Without formatting a bare "Yes." would be spoken as is, so it is not accepted.
+    bare = SmolVlmProvider(Path("unused"), inferencer=_Stub("Yes."), clock=lambda: NOW, format_answers=False)
+    draft = bare.generate_answer(QuestionContext(
+        session_id=SESSION_A, question_text="Is there a laptop?", language="en",
+        evidence_frames=[_frame(det=[("laptop", 0.93)])],
+    ))
+    assert draft.uncertainty.reason_code == "model_rejected:answer_not_grounded"
 
 
 def test_arabic_formatting_is_draft_sentence() -> None:
