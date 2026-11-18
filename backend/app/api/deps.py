@@ -13,7 +13,7 @@ from app.services.questions.question_service import QuestionService
 from app.services.sessions.rate_limit import SlidingWindowRateLimiter
 from app.services.sessions.registry import SessionRegistry
 from app.services.storage.memory_store import SessionStore
-from app.services.vlm.factory import create_vlm_provider
+from app.services.vlm.factory import create_vlm_provider, effective_vlm_provider_key
 from app.services.vlm.protocol import VlmProvider
 
 _STORE: MemoryStore | None = None
@@ -163,7 +163,7 @@ def init_vlm_provider(provider: VlmProvider | None) -> None:
 
 def get_vlm_provider(settings: Annotated[Settings, Depends(get_settings)]) -> VlmProvider:
     global _VLM_PROVIDER
-    desired = settings.vlm_provider.strip().lower()
+    desired = effective_vlm_provider_key(settings)
     current = getattr(_VLM_PROVIDER, "provider_name", None) if _VLM_PROVIDER is not None else None
     if _VLM_PROVIDER is None:
         _VLM_PROVIDER = create_vlm_provider(settings)

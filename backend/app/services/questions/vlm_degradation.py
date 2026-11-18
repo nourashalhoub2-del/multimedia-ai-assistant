@@ -20,6 +20,12 @@ from app.services.vlm.protocol import VlmProvider
 
 logger = logging.getLogger(__name__)
 
+# Degraded-mode label (bonus B-11). Arabic is a DRAFT pending native-speaker review.
+LIMITED_ANSWER_PREFIX = {
+    "en": "Limited answer, the answer model is unavailable. ",
+    "ar": "إجابة محدودة، نموذج الإجابة غير متاح. ",
+}
+
 
 def generate_answer_with_degradation(
     vlm: VlmProvider,
@@ -49,8 +55,10 @@ def generate_answer_with_degradation(
         # No frames in context → keep honest empty-evidence uncertainty.
         if not context.evidence_frames:
             return draft.model_copy(update={"used_fallback": True})
+        # Spoken label: users hear answer_text via TTS, not the uncertainty metadata.
+        prefix = LIMITED_ANSWER_PREFIX.get(draft.language, LIMITED_ANSWER_PREFIX["en"])
         return VlmAnswerDraft(
-            answer_text=draft.answer_text,
+            answer_text=prefix + draft.answer_text,
             language=draft.language,
             uncertainty=Uncertainty(
                 level="high",
