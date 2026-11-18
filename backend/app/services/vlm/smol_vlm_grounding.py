@@ -150,10 +150,9 @@ def evidence_gate(selection: EvidenceSelection, *, target: str | None) -> str | 
         if best_det < CLEAR_EVIDENCE_CONFIDENCE:
             return "weak_object_evidence"
         return None
-    # "unknown": the model may answer only if some evidence is clear.
-    if max(best_ocr, best_det) < CLEAR_EVIDENCE_CONFIDENCE:
-        return "weak_evidence"
-    return None
+    # Open questions ("what colour is the car?", "where are my keys?") cannot be
+    # checked against OCR/detections, so the model does not answer them.
+    return "open_question"
 
 
 def _cites_ocr(answer_norm: str, selection: EvidenceSelection) -> bool:
@@ -203,9 +202,13 @@ def verify_answer(
         return "wrong_language"
 
     detected = {d.label for d in _detections(selection)}
+    clear = {d.label for d in _detections(selection) if d.confidence >= CLEAR_EVIDENCE_CONFIDENCE}
     for labels in mentioned_labels(answer):
         if not labels & detected:
             return "ungrounded_object"
+        if not labels & clear:
+            # Stated as fact, but the detector was not confident (e.g. "dining table" at 0.43).
+            return "weak_object_cited"
 
     answer_norm = normalize(answer)
     ocr_joined = " ".join(normalize(line.text) for line in _ocr_lines(selection))

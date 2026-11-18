@@ -113,7 +113,8 @@ def test_dining_table_and_table_are_the_same_class() -> None:
         ("What is in front of me?", _frame(det=[("chair", 0.9)], quality=["image_too_dark"]), "poor_image_quality"),
         ("What is in front of me?", _frame(ocr=[("EXIT", 0.9)]), "no_object_evidence"),
         ("When did you see the EXIT sign?", _frame(ocr=[("EXIT", 0.9)], age_s=40), "multi_frame_question"),
-        ("What colour is it?", _frame(det=[("chair", 0.4)]), "weak_evidence"),
+        ("What colour is the car?", _frame(det=[("car", 0.9)]), "open_question"),
+        ("Where did I leave my keys?", _frame(det=[("chair", 0.9)]), "open_question"),
     ],
 )
 def test_weak_or_missing_evidence_is_answered_with_uncertainty(question, frame, gate) -> None:
@@ -149,7 +150,7 @@ def test_stale_only_evidence_is_not_answered_by_the_model() -> None:
         ("What does the sign say?", _frame(ocr=[("EXIT", 0.9)]), 'The sign says "EXIT ONLY, PUSH".', "ungrounded_text"),
         ("What does the sign say?", _frame(ocr=[("EXIT", 0.9)]), "It is a green sign.", "answer_not_grounded"),
         ("Is there a laptop?", _frame(det=[("laptop", 0.9)]), "Yes.", "answer_not_grounded"),
-        ("What colour is the chair?", _frame(det=[("chair", 0.9)]), "White.", "unverifiable_claim"),
+        ("What is in front of me?", _frame(det=[("laptop", 0.93), ("dining table", 0.43)]), "A dining table.", "weak_object_cited"),
         ("What is in front of me?", _frame(det=[("chair", 0.9)]), "   ", "empty_answer"),
     ],
 )
@@ -256,3 +257,7 @@ def test_gate_and_verify_on_selection_directly() -> None:
     assert verify_answer("Platform 9.", selection, target=None, language="en") == "answer_not_grounded"
     assert verify_answer("Go to platform 3.", selection, target=None, language="en") == "unsafe_or_navigation_wording"
     assert verify_answer("Walk to platform 3.", selection, target=None, language="en") == "unsafe_or_navigation_wording"
+    # Defence in depth: an open question that somehow reaches verification still needs evidence.
+    open_selection = select_evidence([_frame(det=[("chair", 0.9)])], intent="unknown", now=NOW)
+    assert evidence_gate(open_selection, target=None) == "open_question"
+    assert verify_answer("White.", open_selection, target=None, language="en") == "unverifiable_claim"
