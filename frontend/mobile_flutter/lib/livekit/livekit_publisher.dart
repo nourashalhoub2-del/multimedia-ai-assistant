@@ -27,7 +27,7 @@ class LiveKitPublisherController {
     this._roomPort,
     Room Function()? roomFactory,
   }) : _tokenClient = tokenClient ?? LiveKitTokenClient(),
-       _roomFactory = roomFactory ?? Room.new;
+       _roomFactory = roomFactory ?? _defaultRoom;
 
   final LiveKitTokenClient _tokenClient;
   final LiveKitRoomPort? _roomPort;
@@ -75,7 +75,7 @@ class LiveKitPublisherController {
     final publishAudio = LiveKitPublishPlan.publishAudio(consent);
     final port = _roomPort ?? _NativeRoomAdapter(_roomFactory());
     _activePort = port;
-  try {
+    try {
       await port.connect(url: token.livekitUrl, token: token.jwt);
       if (publishVideo) {
         await port.setCameraEnabled(true);
@@ -160,7 +160,9 @@ class LiveKitPublisherController {
         _lastError = error.toString();
       }
       final backoffMs = 400 * (1 << attempt);
-      await Future<void>.delayed(Duration(milliseconds: backoffMs > 8000 ? 8000 : backoffMs));
+      await Future<void>.delayed(
+        Duration(milliseconds: backoffMs > 8000 ? 8000 : backoffMs),
+      );
     }
     _phase = LiveKitPublisherPhase.error;
     return false;
@@ -201,6 +203,16 @@ class LiveKitPublisherController {
   }
 }
 
+/// Publisher room options: 720p 16:9 camera capture at up to 24 fps.
+const RoomOptions kPublisherRoomOptions = RoomOptions(
+  defaultCameraCaptureOptions: CameraCaptureOptions(
+    params: VideoParametersPresets.h720_169,
+    maxFrameRate: 24,
+  ),
+);
+
+Room _defaultRoom() => Room(roomOptions: kPublisherRoomOptions);
+
 class _NativeRoomAdapter implements LiveKitRoomPort {
   _NativeRoomAdapter(this._room);
 
@@ -211,16 +223,9 @@ class _NativeRoomAdapter implements LiveKitRoomPort {
 
   @override
   Future<void> connect({required String url, required String token}) async {
-    await _room.connect(
-      url,
-      token,
-      roomOptions: const RoomOptions(
-        defaultCameraCaptureOptions: CameraCaptureOptions(
-          params: VideoParametersPresets.h720_169,
-          maxFrameRate: 24,
-        ),
-      ),
-    );
+    // Room options (camera capture defaults) are set when the Room is
+    // constructed; passing them to connect() is deprecated in livekit_client.
+    await _room.connect(url, token);
     _listener?.dispose();
     _listener = _room.createListener()
       ..on<DataReceivedEvent>((event) {
@@ -258,10 +263,7 @@ class _NativeRoomAdapter implements LiveKitRoomPort {
   Future<void> publishData(List<int> payload, {bool reliable = true}) async {
     final participant = _room.localParticipant;
     if (participant == null) return;
-    await participant.publishData(
-      payload,
-      reliable: reliable,
-    );
+    await participant.publishData(payload, reliable: reliable);
   }
 
   @override
