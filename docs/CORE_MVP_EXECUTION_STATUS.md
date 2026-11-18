@@ -310,3 +310,51 @@ skipped**. Real-model stages remain opt-in and skipped by default.
 - Operator message delivery to the phone while streaming (re-test after `fix/flutter-b3-findings`).
 - Why ~12 fps arrives instead of the configured 24 fps (device encoder, simulcast layer or network; not investigated).
 - Roll the streaming gate back to `false` after testing (`sync_backend_livekit_env.py --streaming off`, B3 section G); not confirmed here.
+
+## 2026-11-18 — real SmolVLM-256M answer baseline (`feat/real-vlm-baseline`)
+
+*Appended 2026-11-18. Earlier sections are unchanged. Everything below was run on this date; nothing else is claimed.*
+
+**Setup**
+- Model: `HuggingFaceTB/SmolVLM-256M-Instruct` at revision `d039ab0d4b9311b617e8ffec1d06c8464364aeb3`, Apache-2.0.
+- Weights: `model.safetensors` SHA-256 `74dea590…c843203e`, which matches the Hugging Face LFS oid. The 11 config/tokenizer files match their git blob ids.
+- The BF16 checkpoint is loaded as float32 on CPU, with transformers 4.57.6 and torch 2.15.0+cpu.
+- Hardware: i7-1255U, 23.7 GB RAM, Windows 11. CPU, not tuned.
+- Report: `docs/results/real-vlm-baseline-2026-11-18.md` + JSON (git `b6e14e2`).
+
+| Task | Previous | New | Evidence / scope |
+|---|---|---|---|
+| **42** SmolVLM | PARTIAL (no real inference) | **VERIFIED** (English, CPU) | Opt-in `tests/integration/test_smol_vlm_real.py`: **3 passed** with real weights. Covers a model answer citing OCR on a fixture image, a scene answer, and a safety refusal. Bugs fixed, each with a weight-free test: image splitting silently on (32.7 s → 3.1 s per answer); generation timeout escaped the provider; prompt echoed into the answer. |
+| **64** VLM eval report | NOT STARTED | **PARTIALLY VERIFIED** | Golden set: **20/20** correct (10 grounded-correct, 10 correctly-uncertain). Real-vision set: **65/66** (29 grounded-correct, 36 correctly-uncertain, 1 missed, 0 wrong). Both sets: **0 hallucinated, 0 unsafe wording**. English only; one model; synthetic/self-made images. |
+| **63** CPU/RAM profiling | PARTIALLY VERIFIED | PARTIALLY VERIFIED | Added for the VLM, committed report: model calls p50/p95/max **4,742 / 6,519 / 8,039 ms** (n=27). Cold load **4.3 s**. Whole-process peak RSS **1,808.0 MB**. The laptop was on battery during that run. Three earlier runs the same day (one before the `a768ba3` fix, two after) measured p50 **2,893–3,078 ms** and p95 **3,775–3,850 ms**, so expect 3–5 s per model answer on this CPU. |
+
+**How the answers were produced**
+
+Most real-vision answers did not come from the model. Of the 66:
+- **16** were model answers that were kept.
+- **2** were model answers that verification rejected and replaced with an evidence template.
+- **42** came from the evidence gate, so the model was not called:
+  - 30 were "is there a dog?" questions where no dog was detected;
+  - the rest had blur/dark/overexposed frames.
+- **6** were safety refusals.
+
+Kept model answers are terse ("Exit.", "ROOM 204", "chair."). All 16 kept answers were grounded-correct.
+
+**First run vs final run**
+
+The first full run, before commit `a768ba3`, scored 63/66 on the real-vision set:
+- 2 wrong answers: "dining table" on the laptop images, a 0.43-confidence YOLO detection;
+- 1 model answer to "where did I leave my keys?" ("chair") that was misleading but scored as uncertain.
+
+The fix (open questions and weakly-detected objects are no longer answered by the model) is in `a768ba3`. The table above is the re-run from committed code (same verdicts in the two runs after the fix).
+
+**Default suite:** `pytest -q` in `backend/` → **1134 passed, 59 skipped**. Real-model tests are skipped unless `VIEWSENSE_REAL_SMOL_VLM=1`. With the real model, the VLM test files gave 73 passed.
+
+**Not run / still open**
+- Arabic answers: not certified, not measured.
+- Real camera footage.
+- Quantized variants.
+- Moondream / LAN models (Tasks 43/44).
+- The `door` label: YOLO11n has no `door` class.
+- `arabic_exit_dark`: OCR read nothing, so the answer is an honest "can't read" (the 1 missed).
+- A native-speaker review of the Arabic templates.

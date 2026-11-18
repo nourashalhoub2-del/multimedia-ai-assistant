@@ -79,6 +79,7 @@ key.properties
 /backend/.ocr-venv/
 /backend/.fixture-tools/
 /backend/.benchmark-smoke/
+/backend/.vlm-venv/
 
 # Audio and device captures (no recordings in the repo; AGENTS rule 7)
 *.wav

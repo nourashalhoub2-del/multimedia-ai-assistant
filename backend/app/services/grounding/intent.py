@@ -25,6 +25,8 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
         "safety",
         re.compile(
             r"\b(safe|dangerous|danger|cross the (road|street)|clear path|can i (walk|go|cross))\b"
+            r"|\b(path|way|road|street|route) (is |looks |seems )?(clear|free)\b"
+            r"|\bis the (path|way|road|street|route) (clear|free|open)\b"
             r"|آمن|خطر|أعبر|اعبر",
         ),
     ),

@@ -46,7 +46,8 @@ def test_validate_path_requires_existing_file(tmp_path: Path) -> None:
 
 def test_factory_rejects_local_smol_without_path() -> None:
     with pytest.raises(AppError, match="SMOL_VLM_MODEL_PATH"):
-        create_vlm_provider(Settings(VLM_PROVIDER="local_smol"))
+        # Explicit empty path: the opt-in real-model run exports SMOL_VLM_MODEL_PATH.
+        create_vlm_provider(Settings(_env_file=None, VLM_PROVIDER="local_smol", SMOL_VLM_MODEL_PATH=""))
 
 
 def test_factory_builds_local_smol(tmp_path: Path) -> None:
@@ -133,7 +134,7 @@ def test_provider_uses_cached_rgb_for_inference(
 
     def _fake_run(_loaded, **kwargs):
         captured["rgb_len"] = len(kwargs["rgb"])
-        return "Blue surface.", "medium"
+        return "The sign says EXIT.", "medium"
 
     monkeypatch.setattr(mod, "load_smol_vlm", _fake_load)
     monkeypatch.setattr(mod, "run_smol_vlm_inference", _fake_run)
@@ -141,7 +142,7 @@ def test_provider_uses_cached_rgb_for_inference(
     frame = _fresh_frame()
     cache.put(SESSION_A, frame.frame_id, b"\x22" * (16 * 16 * 3), 16, 16)
     provider = SmolVlmProvider(directory, image_cache=cache)
-    draft = provider.generate_answer(_context("What color?", frames=[frame]))
+    draft = provider.generate_answer(_context("What does the sign say?", frames=[frame]))
     assert captured.get("rgb_len") == 16 * 16 * 3
     assert draft.uncertainty.level == "medium"
     assert draft.evidence_refs[0].frame_id == frame.frame_id
