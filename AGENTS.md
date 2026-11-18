@@ -1,7 +1,8 @@
 Project: Multimedia AI Assistant for visually impaired users.
 
 Architecture:
-- frontend/mobile: React Native + Expo + LiveKit
+- frontend/mobile_flutter: Flutter + livekit_client (the mobile target)
+- frontend/mobile: React Native + Expo + LiveKit (legacy prototype; do not extend)
 - frontend/dashboard: React + Vite + TypeScript
 - backend: FastAPI, Python, image processing, and AI
 - database: PostgreSQL + pgvector migrations
