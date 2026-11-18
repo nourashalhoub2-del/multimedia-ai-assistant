@@ -354,7 +354,7 @@ def render_real_vision_markdown(result: dict) -> str:
         "",
         "> **CPU, not tuned.** Real providers and real model weights were used. Missing stages are explicitly marked NOT RUN; no result is fabricated.",
         "",
-        f"Command: `{meta['command']}`  ",
+        f"Command: `{meta['command']}`",
         f"Raw JSON: `{meta['json_name']}`",
         "",
         "## Hardware and run",

@@ -2,7 +2,7 @@
 
 > **CPU, not tuned.** Real providers and real model weights were used. Missing stages are explicitly marked NOT RUN; no result is fabricated.
 
-Command: `python -m benchmarks.run --providers real --stages detection,ocr,embedding --dataset fixtures/real`  
+Command: `python -m benchmarks.run --providers real --stages detection,ocr,embedding --dataset fixtures/real`
 Raw JSON: `real-vision-baseline-2026-11-18.json`
 
 ## Hardware and run
