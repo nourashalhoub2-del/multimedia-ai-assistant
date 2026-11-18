@@ -296,8 +296,10 @@ class FakeOcr:
 
     def __init__(self, raw=None, languages=frozenset({"en"}), error: Exception | None = None) -> None:
         self.raw, self.languages, self.error = raw or [], languages, error
+        self.calls = 0
 
     def read(self, image, languages):
+        self.calls += 1
         if self.error:
             raise self.error
         return self.raw
@@ -333,6 +335,16 @@ def test_pipeline_produces_normalised_evidence_with_provenance() -> None:
     assert evidence.provenance.detection.status == "ok"
     assert evidence.provenance.ocr.model_version == "t1"
     assert (evidence.provenance.processed_width, evidence.provenance.processed_height) == (64, 48)
+
+
+def test_pipeline_skips_ocr_when_live_sampling_policy_defers_it() -> None:
+    ocr = FakeOcr([RawOcrLine("EXIT", 0.9, (0, 0, 16, 8), language="en")])
+    result = _run(_pipeline(detector=FakeDetector(), ocr=ocr), run_ocr=False)
+    assert result.status == "complete"
+    assert result.issues == ()
+    assert result.evidence.ocr_lines == []
+    assert result.evidence.provenance.ocr.issue == "sampling_policy"
+    assert ocr.calls == 0
 
 
 @pytest.mark.parametrize(

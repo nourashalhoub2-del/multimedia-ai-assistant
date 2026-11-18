@@ -28,6 +28,7 @@ def process_session_frame(
     image_bytes: bytes,
     declared_mime: str | None = None,
     should_continue: Callable[[], bool] | None = None,
+    run_ocr: bool = True,
 ) -> VisionResult:
     """Single callable: session context + image bytes → structured pipeline result (Task 23)."""
     return pipeline.process_frame(
@@ -38,4 +39,5 @@ def process_session_frame(
         image_bytes=image_bytes,
         declared_mime=declared_mime,
         should_continue=should_continue,
+        run_ocr=run_ocr,
     )

@@ -31,7 +31,9 @@ from app.services.vision.decoder import PillowDecoder, frame_quality
 from app.services.vision.image_validation import ImageLimits
 from app.services.vision.ingestion import FrameIngestionService
 from app.services.vision.pipeline import VisionPipeline
+from app.services.vision.ingest_worker import FrameIngestJob
 from tests.test_frame_ingestion_api import FakeDetector, FakeOcr, FakeRuntime, Monotonic, png
+from tests.test_session_auth import _auth, _create_session, _viewer_token
 
 FULL = ConsentInput(policy_version="t", camera=True, microphone=False, live_stream=True)
 
@@ -78,7 +80,7 @@ def sampler_stack(detector, session_registry, memory_store, fake_clock):
     sampler = LiveKitFrameSampler(
         registry=session_registry,
         ingestion=ingestion,
-        limits=SamplerLimits(sample_interval_ms=400, queue_max=2),
+        limits=SamplerLimits(sample_interval_ms=1000, queue_max=1, ocr_interval_ms=5000),
         clock=fake_clock,
         monotonic=mono,
     )
@@ -143,8 +145,15 @@ def test_sampling_rate_limit(sampler_stack) -> None:
     sub = sampler.bind_subscription(room, identity)
     sampler.on_video_frame(sub, _p(fake_clock, color=(10, 10, 10)))
     assert sampler.metrics.sampled == 1
+    _wait_ingest(detector)
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline and sampler.metrics.processed_ok == 0:
+        time.sleep(0.02)
     sampler.on_video_frame(sub, _p(fake_clock, color=(20, 20, 20)))
     assert sampler.metrics.dropped_rate_limit >= 1
+    assert sampler.metrics.sampled == 1
+    mono.advance(0.5)
+    sampler.on_video_frame(sub, _p(fake_clock, color=(30, 30, 30)))
     assert sampler.metrics.sampled == 1
     mono.advance(0.5)
     sampler.on_video_frame(sub, _p(fake_clock, color=(30, 30, 30)))
@@ -206,7 +215,7 @@ def test_bounded_queue_drops_when_full(sampler_stack, detector) -> None:
     mono.advance(1.0)
     sampler.on_video_frame(sub, _p(fake_clock, color=(1, 1, 1)))
     time.sleep(0.05)
-    mono.advance(0.41)
+    mono.advance(1.01)
     sampler.on_video_frame(sub, _p(fake_clock, color=(2, 2, 2)))
     assert sampler.metrics.dropped_queue_full >= 1
     gate.set()
@@ -350,4 +359,86 @@ def test_sampler_limits_enforce_fps_range() -> None:
     with pytest.raises(ValueError):
         SamplerLimits(sample_interval_ms=200)
     with pytest.raises(ValueError):
-        SamplerLimits(sample_interval_ms=2000)
+        SamplerLimits(sample_interval_ms=60_001, ocr_interval_ms=60_001)
+
+
+class _CapturingWorker:
+    def __init__(self) -> None:
+        self.jobs: list[FrameIngestJob] = []
+
+    def submit(self, job: FrameIngestJob) -> bool:
+        self.jobs.append(job)
+        return True
+
+
+def test_worker_backpressure_recovers_and_ocr_uses_slower_cadence(sampler_stack) -> None:
+    original, _detector, mono, session_registry, fake_clock = sampler_stack
+    worker = _CapturingWorker()
+    sampler = LiveKitFrameSampler(
+        registry=session_registry,
+        ingestion=original._ingestion,
+        limits=SamplerLimits(sample_interval_ms=1000, queue_max=1, ocr_interval_ms=5000),
+        ingest_worker=worker,  # type: ignore[arg-type]
+        clock=fake_clock,
+        monotonic=mono,
+    )
+    _, room, identity = _live(session_registry)
+    sub = sampler.bind_subscription(room, identity)
+
+    sampler.on_video_frame(sub, _p(fake_clock, color=(1, 2, 3)))
+    assert worker.jobs[0].run_ocr is True
+    mono.advance(1.0)
+    sampler.on_video_frame(sub, _p(fake_clock, color=(2, 3, 4)))
+    assert sampler.metrics.dropped_queue_full == 1
+
+    sampler._on_worker_complete(worker.jobs[0], True)
+    sampler.on_video_frame(sub, _p(fake_clock, color=(3, 4, 5)))
+    assert worker.jobs[1].run_ocr is False
+    sampler._on_worker_complete(worker.jobs[1], True)
+
+    mono.advance(4.0)
+    sampler.on_video_frame(sub, _p(fake_clock, color=(4, 5, 6)))
+    assert worker.jobs[2].run_ocr is True
+
+
+def test_live_results_are_stored_per_session_and_viewers_are_isolated(
+    secure_client, sampler_stack, memory_store, session_registry, fake_clock
+) -> None:
+    sampler, detector, mono, _, _ = sampler_stack
+    sid_a_text, owner_a = _create_session(secure_client)
+    sid_b_text, owner_b = _create_session(secure_client)
+    viewer_a = _viewer_token(secure_client, sid_a_text, owner_a)
+    viewer_b = _viewer_token(secure_client, sid_b_text, owner_b)
+
+    for sid_text, color in ((sid_a_text, (11, 12, 13)), (sid_b_text, (21, 22, 23))):
+        sid = UUID(sid_text)
+        snapshot = session_registry.media_snapshot(sid)
+        sub = sampler.bind_subscription(snapshot.room_name, expected_publisher_identity(sid))
+        sampler.on_video_frame(sub, _p(fake_clock, color=color))
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline and not memory_store.list_frames(sid).frames:
+            time.sleep(0.02)
+        mono.advance(1.0)
+
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline:
+        if (
+            memory_store.list_frames(UUID(sid_a_text)).frames
+            and memory_store.list_frames(UUID(sid_b_text)).frames
+        ):
+            break
+        time.sleep(0.02)
+    assert detector.calls == 2
+
+    own_a = secure_client.get(
+        "/api/v1/frames", params={"session_id": sid_a_text}, headers=_auth(viewer_a)
+    )
+    own_b = secure_client.get(
+        "/api/v1/frames", params={"session_id": sid_b_text}, headers=_auth(viewer_b)
+    )
+    cross = secure_client.get(
+        "/api/v1/frames", params={"session_id": sid_b_text}, headers=_auth(viewer_a)
+    )
+    assert own_a.status_code == 200 and len(own_a.json()["frames"]) == 1
+    assert own_b.status_code == 200 and len(own_b.json()["frames"]) == 1
+    assert cross.status_code == 403

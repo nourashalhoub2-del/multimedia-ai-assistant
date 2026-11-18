@@ -26,6 +26,7 @@ class FrameIngestJob:
     image_bytes: bytes
     content_type: str
     captured_at: datetime
+    run_ocr: bool = True
 
 
 @dataclass
@@ -70,6 +71,7 @@ class FrameIngestWorker:
                 image_bytes=job.image_bytes,
                 content_type=job.content_type,
                 captured_at=job.captured_at,
+                run_ocr=job.run_ocr,
             )
             return outcome.stored
         except ImageValidationError:

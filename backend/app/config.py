@@ -218,9 +218,12 @@ class Settings(BaseSettings):
     # Task 27: server-side frame sampler (in-process; RTC subscribe optional / blocked without ``livekit`` pkg).
     livekit_frame_sampler_enabled: bool = Field(default=False, alias="LIVEKIT_FRAME_SAMPLER_ENABLED")
     livekit_sample_interval_ms: int = Field(
-        default=500, alias="LIVEKIT_SAMPLE_INTERVAL_MS", ge=333, le=1000
+        default=1000, alias="LIVEKIT_SAMPLE_INTERVAL_MS", ge=1000, le=60_000
     )
-    livekit_sample_queue_max: int = Field(default=4, alias="LIVEKIT_SAMPLE_QUEUE_MAX", ge=1, le=32)
+    livekit_sample_queue_max: int = Field(default=1, alias="LIVEKIT_SAMPLE_QUEUE_MAX", ge=1, le=32)
+    livekit_ocr_interval_ms: int = Field(
+        default=5000, alias="LIVEKIT_OCR_INTERVAL_MS", ge=1000, le=60_000
+    )
     # Redact session IDs, query values and credentials from access/app logs.
     access_log_redaction: bool = Field(default=True, alias="ACCESS_LOG_REDACTION")
 

@@ -14,9 +14,11 @@ from app.services.vision.ingest_worker import FrameIngestJob, FrameIngestWorker
 class _FakeIngestion:
     def __init__(self) -> None:
         self.calls = 0
+        self.last_kwargs = None
 
     def ingest(self, **kwargs):  # noqa: ANN003
         self.calls += 1
+        self.last_kwargs = kwargs
         from app.services.vision.ingestion import IngestOutcome
 
         return IngestOutcome(
@@ -40,11 +42,13 @@ async def test_worker_processes_job_without_blocking_caller() -> None:
         image_bytes=b"\xff\xd8\xff" + b"x" * 200,
         content_type="image/jpeg",
         captured_at=datetime.now(timezone.utc),
+        run_ocr=False,
     )
     assert worker.submit(job) is True
     await asyncio.sleep(0.05)
     await worker.stop()
     assert ingestion.calls == 1
+    assert ingestion.last_kwargs["run_ocr"] is False
     assert worker.stats.processed == 1
 
 

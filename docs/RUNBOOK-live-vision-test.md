@@ -1,0 +1,103 @@
+# Live vision phone test (Windows + Android)
+
+This is the opt-in checklist for sending sampled LiveKit frames through YOLO11n ONNX,
+PaddleOCR, and OpenCLIP and displaying derived results on the dashboard. Use only
+approved model files already present outside the repository. Do not download or copy
+weights into this repository.
+
+## What the live path does
+
+1. A publisher token starts the backend `LiveKitRtcCoordinator`. It joins the session's
+   LiveKit room and `RtcVideoTrackSource` converts subscribed video frames to in-memory JPEGs.
+2. `LiveKitFrameSampler` checks room, publisher identity, active session, and camera/live-stream
+   consent. It accepts at most one frame per second and drops a frame if that session is busy.
+3. `FrameIngestWorker` hands the bounded job to `FrameIngestionService`. Detection and OpenCLIP
+   run on every accepted frame; PaddleOCR runs on the first frame and then at its configured,
+   slower cadence. All three model calls use the shared `inference_gate` lock.
+4. `VisionRuntime` selects the real local providers. Derived `FrameEvidence` is stored per
+   session in the configured session store and visual memory; raw frames are not persisted.
+5. The dashboard reads `/frames` and `/sessions/<id>/observations`. Its Evidence timeline shows
+   object labels, recognised text, and provider provenance. Viewer credentials remain scoped
+   to one session.
+
+Production code already contained the RTC subscription, real provider adapters, ingestion,
+storage/search, and dashboard rendering. Tests use fakes only. The missing live controls were
+the one-frame-per-second ceiling, drop-on-busy recovery, and reduced OCR cadence; those are now
+part of the sampler. Live vision remains off by default.
+
+## Run the test
+
+1. Complete the ordinary LAN setup in [RUNBOOK-local-demo.md](RUNBOOK-local-demo.md) through
+   the phone health check. From the repository root, synchronize LiveKit first:
+
+   ```powershell
+   python scripts/sync_backend_livekit_env.py --streaming on
+   ```
+
+   This command sets streaming and room control, but deliberately resets frame ingestion and
+   sampling to `false`.
+
+2. Edit only your local, gitignored root `.env` after running the sync command. Use paths to
+   approved models already on this laptop:
+
+   ```dotenv
+   # In this local .env only, change FRAME_INGESTION_ENABLED and
+   # LIVEKIT_FRAME_SAMPLER_ENABLED from false to true for the test.
+   FRAME_INGEST_WORKER_ENABLED=true
+   FRAME_INGEST_QUEUE_MAX=1
+   FRAME_MAX_CONCURRENT=1
+   FRAME_MIN_INTERVAL_MS=1000
+   LIVEKIT_SAMPLE_INTERVAL_MS=1000
+   LIVEKIT_SAMPLE_QUEUE_MAX=1
+   LIVEKIT_OCR_INTERVAL_MS=5000
+
+   VISION_DETECTOR=yolo_onnx
+   VISION_DETECTOR_MODEL_PATH=C:\viewsense-models\yolo11n.onnx
+   VISION_DEVICE=cpu
+   VISION_THREADS=1
+
+   VISION_OCR=paddleocr
+   VISION_OCR_LANGUAGE=en
+   VISION_OCR_DET_MODEL_DIR=C:\viewsense-models\ocr\det
+   VISION_OCR_REC_MODEL_DIR=C:\viewsense-models\ocr\rec
+   VISION_OCR_TEXTLINE_ORIENTATION_MODEL_DIR=C:\viewsense-models\ocr\textline_ori
+   VISION_OCR_ENABLE_MKLDNN=false
+
+   EMBEDDING_PROVIDER=openclip
+   EMBEDDING_MODEL_PATH=C:\viewsense-models\openclip\ViT-B-32.pt
+   EMBEDDING_DEVICE=cpu
+   OPENCLIP_MODEL_ARCH=ViT-B-32
+   EMBEDDING_DIMENSIONS=512
+   ```
+
+   For Arabic, stop the backend, change `VISION_OCR_LANGUAGE=ar` and point
+   `VISION_OCR_REC_MODEL_DIR` at the approved Arabic recognizer, then restart. One backend
+   process loads one OCR recognition language at a time.
+
+3. Start the backend, dashboard, and Flutter app exactly as in the local demo runbook. Do not
+   start the phone session until backend startup succeeds; a missing model path fails startup.
+
+4. On the phone select **Camera**, approve the requested camera and live-stream consent, start
+   the stream, then select **Share with dashboard**. Keep the phone screen on and stay in the app.
+
+5. Read the Session ID and viewer credential with the adb snippet in the local demo runbook.
+   Paste them into `http://localhost:5173` and select **Connect**. Enable **Auto-refresh every
+   5 s**, or select **Refresh** manually.
+
+6. Present an ordinary object, then an English or Arabic printed sign matching the configured
+   OCR language. Confirm the Evidence timeline receives new observations and names the real
+   providers in provenance. An OCR observation may take up to the configured five-second cadence.
+   This is a functional smoke test, not a model-accuracy assessment or mobility guidance.
+
+## Turn everything off
+
+7. End the phone session, disconnect the dashboard, stop the app/backend/dashboard terminals,
+   then restore the local streaming gates:
+
+   ```powershell
+   cd <repo-root>
+   python scripts/sync_backend_livekit_env.py --streaming off
+   ```
+
+   The sync command writes `MEDIA_STREAMING_ENABLED=false`, `FRAME_INGESTION_ENABLED=false`,
+   and `LIVEKIT_FRAME_SAMPLER_ENABLED=false`. Leave all three off after the test.

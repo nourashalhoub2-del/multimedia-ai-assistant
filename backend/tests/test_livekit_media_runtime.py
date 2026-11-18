@@ -71,8 +71,9 @@ def test_build_livekit_media_runtime_binds_worker(session_registry, memory_store
     settings = Settings(
         _env_file=None,
         livekit_frame_sampler_enabled=True,
-        livekit_sample_interval_ms=500,
+        livekit_sample_interval_ms=1000,
         livekit_sample_queue_max=4,
+        livekit_ocr_interval_ms=5000,
     )
     loop = asyncio.new_event_loop()
     try:

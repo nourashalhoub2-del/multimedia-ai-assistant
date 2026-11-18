@@ -121,6 +121,7 @@ class FrameIngestionService:
         image_bytes: bytes,
         content_type: str | None,
         captured_at: datetime,
+        run_ocr: bool = True,
     ) -> IngestOutcome:
         self._require_camera_consent(session_id)
 
@@ -168,7 +169,7 @@ class FrameIngestionService:
             previous_accepted, state.last_accepted = state.last_accepted, now
 
         try:
-            result = self._process(session_id, image_bytes, content_type, captured_at)
+            result = self._process(session_id, image_bytes, content_type, captured_at, run_ocr)
             near = self._near_duplicate_match(session_id, result)
             if near is not None:
                 self._count("near_duplicate")
@@ -336,7 +337,7 @@ class FrameIngestionService:
             return False
         return session.status == "active" and session.consent.camera
 
-    def _process(self, session_id, image_bytes, content_type, captured_at) -> VisionResult:
+    def _process(self, session_id, image_bytes, content_type, captured_at, run_ocr) -> VisionResult:
         session = self._registry.get_session(session_id)
         try:
             return process_session_frame(
@@ -348,6 +349,7 @@ class FrameIngestionService:
                 image_bytes=image_bytes,
                 declared_mime=content_type,
                 should_continue=lambda: self._still_consented(session_id),
+                run_ocr=run_ocr,
             )
         except (ConsentRequired, ProcessingCancelled) as exc:
             self._count("cancelled_consent")
