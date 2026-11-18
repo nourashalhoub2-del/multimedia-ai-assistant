@@ -6,6 +6,13 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
+# Before anything builds Settings (importing app.main creates the app):
+# never read the developer's repo-root .env or exported behaviour flags.
+from app import config as _app_config
+from tests.hermetic_env import make_hermetic
+
+make_hermetic(_app_config.Settings, _app_config._REPO_ROOT)
+
 from app.api.deps import get_memory_store, get_session_registry, reset_dependency_caches_for_tests
 from app.config import LEGACY_AUTH_ACK_VALUE, get_settings
 from app.main import create_app
