@@ -79,6 +79,25 @@ def get_frame_ingestion():
     return _FRAME_INGESTION
 
 
+# Bonus B-01: set only when PROACTIVE_ALERTS_ENABLED=true.
+_ALERT_SERVICE: object | None = None
+
+
+def init_alert_service(service: object | None) -> None:
+    global _ALERT_SERVICE
+    _ALERT_SERVICE = service
+
+
+def get_alert_service_optional() -> object | None:
+    return _ALERT_SERVICE
+
+
+def get_alert_service():
+    if _ALERT_SERVICE is None:
+        raise RuntimeError("Proactive alerts are not initialized")
+    return _ALERT_SERVICE
+
+
 _RTC_COORDINATOR: object | None = None
 
 

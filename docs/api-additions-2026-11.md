@@ -113,3 +113,50 @@ Response:
 
 - Unhandled errors return `500 {"error": "internal_error"}`. Clients **never** receive tracebacks: Starlette debug mode is always off.
 - Uvicorn access logs and application logs replace session UUIDs with `:id`, query values with `<redacted>`, and `vs_…` credentials with `vs_<redacted>` (`ACCESS_LOG_REDACTION=true`).
+
+
+## 7. Proactive change alerts — bonus B-01 (**PROPOSED, not approved**; added 2026-11-18)
+
+**Not mounted** unless `PROACTIVE_ALERTS_ENABLED=true` (default `false`). Alerts are produced only from frames the ingestion pipeline stores, so they also need frame ingestion. Clients poll; there is no push (BONUS-06 polling variant). Needs team approval before clients depend on it.
+
+### `GET /sessions/{session_id}/alerts?after_seq=0&limit=50` (owner or viewer of this session)
+
+```json
+{
+  "session_id": "…",
+  "enabled": true,
+  "alerts": [
+    {
+      "event_id": "…", "seq": 1, "session_id": "…",
+      "timestamp": "2026-11-18T12:00:02Z",
+      "alert_type": "new_text",
+      "message": "New text visible: Platform 3",
+      "frame_id": "…", "confidence": 0.92,
+      "dedup_key": "new_text:platform 3"
+    }
+  ],
+  "next_after_seq": 1
+}
+```
+
+- `alert_type`: `new_text` (OCR delta), `new_object` (detector label delta), `scene_change` (frame change score; only when no text/object alert fired for that frame).
+- Poll with `after_seq` = previous `next_after_seq`. Events are oldest first; at most 200 are kept per session in memory.
+- Another session's credential returns `403`; no credential returns `401`.
+
+### `PUT /sessions/{session_id}/alerts/preferences` (owner only)
+
+Body `{"enabled": false}` turns alerts off for this session; a viewer gets `403`. The baseline keeps updating while alerts are off, so switching back on does not replay old changes.
+
+### Policy
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ALERT_MIN_CONFIDENCE` | 0.6 | At or above: "New text visible: EXIT" / "New object in view: dog" |
+| `ALERT_POSSIBLE_MIN_CONFIDENCE` | 0.35 | Between this and the minimum: "Possibly new text visible: …"; below it, ignored |
+| `ALERT_COOLDOWN_SECONDS` | 20 | Same `dedup_key` is silent for this long (flicker and repeats) |
+| `ALERT_SCENE_CHANGE_THRESHOLD` | 0.35 | 16×16 thumbnail + histogram change score (0–1) |
+
+- The first frame of a session is a silent baseline.
+- Messages only describe evidence. They never judge safety, never say a path is clear and never give directions. OCR text is quoted as read.
+- Privacy: no images are kept; only the last 16×16 grayscale signature per session plus the event list. Both are deleted with the session's derived evidence (`DELETE /sessions/{id}`, `POST /sessions/{id}/end`, expiry sweep).
+- Evidence: `backend/tests/test_proactive_alerts.py` (static scene → 0 alerts; sign A then B → exactly 1; repeats suppressed; low confidence "Possibly"; cross-session 403; viewer read-only; purge on delete). Not verified with real detector/OCR output or on a phone.

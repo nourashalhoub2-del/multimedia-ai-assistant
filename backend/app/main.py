@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.deps import (
+    init_alert_service,
     init_app_store,
     init_frame_ingestion,
     init_speech_runtime,
@@ -112,6 +113,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         vlm_frame_cache = EphemeralVlmFrameCache()
     init_vlm_provider(create_vlm_provider(settings, image_cache=vlm_frame_cache))
+    alert_service = None
+    if settings.proactive_alerts_enabled:
+        from app.services.alerts import AlertPolicy, ProactiveAlertService
+
+        alert_service = ProactiveAlertService(
+            AlertPolicy(
+                min_confidence=settings.alert_min_confidence,
+                possible_min_confidence=settings.alert_possible_min_confidence,
+                cooldown_seconds=settings.alert_cooldown_seconds,
+                scene_change_threshold=settings.alert_scene_change_threshold,
+            )
+        )
+        logger.warning("PROACTIVE_ALERTS_ENABLED=true: proposed B-01 alert routes are mounted.")
+    init_alert_service(alert_service)
     ingestion = None
     vision_runtime = None
     if settings.frame_ingestion_enabled:
@@ -133,6 +148,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             embedding_duplicate_max_distance=settings.frame_embedding_duplicate_max_distance,
             embedding_dedup_lookback=settings.frame_embedding_dedup_lookback,
             vlm_frame_cache=vlm_frame_cache,
+            alerts=alert_service,
         )
         logger.warning(
             "FRAME_INGESTION_ENABLED=true: owner-only frame analysis route is mounted "
@@ -222,6 +238,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             pg_registry.close()
             app.state.pg_session_registry = None
         init_frame_ingestion(None)
+        init_alert_service(None)
         init_visual_memory(None)
         init_speech_runtime(None)
         init_vlm_provider(None)
@@ -328,6 +345,11 @@ def create_app() -> FastAPI:
         from app.api.v1 import voice
 
         app.include_router(voice.router, prefix="/api/v1")
+    if settings.proactive_alerts_enabled:
+        # Bonus B-01 (PROPOSED): not mounted unless explicitly enabled.
+        from app.api.v1 import alerts
+
+        app.include_router(alerts.router, prefix="/api/v1")
 
     return app
 

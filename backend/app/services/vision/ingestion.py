@@ -91,12 +91,15 @@ class FrameIngestionService:
         embedding_duplicate_max_distance: float = 0.06,
         embedding_dedup_lookback: int = 8,
         vlm_frame_cache: EphemeralVlmFrameCache | None = None,
+        alerts: object | None = None,
     ) -> None:
         self._registry = registry
         self._store = store
         self._memory = visual_memory
         self._runtime = runtime
         self._vlm_frame_cache = vlm_frame_cache
+        # Bonus B-01 (PROPOSED): ProactiveAlertService, only when PROACTIVE_ALERTS_ENABLED=true.
+        self._alerts = alerts
         self._min_interval = min_interval_ms / 1000.0
         self._limiter = SlidingWindowRateLimiter(
             max_requests=rate_limit_per_minute, window_seconds=60, clock=clock, max_tracked_keys=max_tracked_sessions
@@ -192,6 +195,11 @@ class FrameIngestionService:
             ):
                 rgb, width, height = result.preview_rgb
                 self._vlm_frame_cache.put(session_id, result.evidence.frame_id, rgb, width, height)
+            if stored and result.evidence is not None and self._alerts is not None:
+                try:
+                    self._alerts.observe(result.evidence, preview_rgb=result.preview_rgb)
+                except Exception as exc:  # noqa: BLE001 - alerts are best-effort, never block ingest
+                    logger.warning("frame ingest: alert evaluation failed (%s)", type(exc).__name__)
         except ImageValidationError:
             # A rejected (invalid/stale) frame does not use up the sampling slot,
             # so the client's next valid frame is not delayed. It still counted
@@ -236,6 +244,8 @@ class FrameIngestionService:
             self._sessions.pop(session_id, None)
         if self._vlm_frame_cache is not None:
             self._vlm_frame_cache.forget_session(session_id)
+        if self._alerts is not None:
+            self._alerts.forget_session(session_id)
         removed = self._store.delete_frames(session_id)
         removed_memory = self._memory.delete_session(session_id)
         return removed + removed_memory

@@ -1,0 +1,202 @@
+"""Bonus B-01 proactive change alerts: evidence deltas → bounded, deduplicated events.
+
+Per session the service compares each newly stored frame with the previous one:
+
+* OCR delta  — text lines not present in the previous frame → ``new_text``;
+* label delta — detector labels not present in the previous frame → ``new_object``;
+* frame change — layout/histogram change above a threshold, only when no text or
+  object alert fired for that frame → ``scene_change``.
+
+Policy: the first frame is a silent baseline; evidence below
+``possible_min_confidence`` is ignored; between that and ``min_confidence`` the
+message starts with "Possibly"; each dedup key (type + normalised value) is
+silenced for ``cooldown_seconds``; alerts can be switched off per session.
+
+Wording rule: messages only describe what the evidence shows ("New text
+visible: EXIT"). They never judge safety, never say a path is clear and never
+give directions.
+"""
+
+from __future__ import annotations
+
+import threading
+import unicodedata
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from uuid import UUID, uuid4
+
+from app.core.datetime_utils import utc_now
+from app.schemas.alerts import AlertEvent, AlertType
+from app.schemas.evidence import FrameEvidence
+from app.services.alerts.change import FrameSignature, change_score, frame_signature
+
+TEMPLATES: dict[tuple[AlertType, bool], str] = {
+    ("new_text", True): "New text visible: {value}",
+    ("new_text", False): "Possibly new text visible: {value}",
+    ("new_object", True): "New object in view: {value}",
+    ("new_object", False): "Possibly a new object in view: {value}",
+    ("scene_change", True): "The camera view changed.",
+    ("scene_change", False): "The camera view possibly changed.",
+}
+
+
+@dataclass(frozen=True)
+class AlertPolicy:
+    min_confidence: float = 0.6
+    possible_min_confidence: float = 0.35
+    cooldown_seconds: float = 20.0
+    scene_change_threshold: float = 0.35
+    max_events_per_session: int = 200
+    max_sessions: int = 10_000
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.possible_min_confidence <= self.min_confidence <= 1.0:
+            raise ValueError("need 0 <= possible_min_confidence <= min_confidence <= 1")
+        if self.cooldown_seconds < 0 or not 0.0 < self.scene_change_threshold <= 1.0:
+            raise ValueError("invalid cooldown or scene change threshold")
+        if self.max_events_per_session < 1 or self.max_sessions < 1:
+            raise ValueError("limits must be >= 1")
+
+
+def _norm(value: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
+@dataclass
+class _SessionState:
+    enabled: bool = True
+    baseline_set: bool = False
+    texts: dict[str, str] = field(default_factory=dict)  # norm -> display
+    labels: set[str] = field(default_factory=set)
+    signature: FrameSignature | None = None
+    last_alerted: dict[str, datetime] = field(default_factory=dict)
+    events: deque = field(default_factory=deque)
+    seq: int = 0
+
+
+class ProactiveAlertService:
+    def __init__(self, policy: AlertPolicy | None = None, *, clock: Callable[[], datetime] = utc_now) -> None:
+        self._policy = policy or AlertPolicy()
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._sessions: dict[UUID, _SessionState] = {}
+
+    # ----- configuration -------------------------------------------------------------
+
+    def set_enabled(self, session_id: UUID, enabled: bool) -> None:
+        with self._lock:
+            self._state(session_id).enabled = enabled
+
+    def is_enabled(self, session_id: UUID) -> bool:
+        with self._lock:
+            state = self._sessions.get(session_id)
+            return True if state is None else state.enabled
+
+    # ----- ingestion -----------------------------------------------------------------
+
+    def observe(
+        self,
+        evidence: FrameEvidence,
+        *,
+        preview_rgb: tuple[bytes, int, int] | None = None,
+    ) -> list[AlertEvent]:
+        """Compare a stored frame with the session's previous one; return new alerts."""
+        p = self._policy
+        texts = self._usable(((line.text, line.confidence) for line in evidence.ocr_lines))
+        labels = self._usable(((d.label, d.confidence) for d in evidence.detections))
+        signature = None
+        if preview_rgb is not None:
+            try:
+                signature = frame_signature(*preview_rgb)
+            except ValueError:
+                signature = None
+        now = self._clock()
+
+        with self._lock:
+            state = self._state(evidence.session_id)
+            candidates: list[tuple[AlertType, str, str, float]] = []
+            if state.baseline_set:
+                for key, (display, conf) in texts.items():
+                    if key not in state.texts:
+                        candidates.append(("new_text", key, display, conf))
+                for key, (display, conf) in labels.items():
+                    if key not in state.labels:
+                        candidates.append(("new_object", key, display, conf))
+                if not candidates and signature is not None and state.signature is not None:
+                    score = change_score(state.signature, signature)
+                    if score >= p.scene_change_threshold:
+                        candidates.append(("scene_change", "view", "", min(1.0, score)))
+
+            state.baseline_set = True
+            state.texts = {k: v[0] for k, v in texts.items()}
+            state.labels = set(labels)
+            if signature is not None:
+                state.signature = signature
+
+            if not state.enabled:
+                return []
+            emitted: list[AlertEvent] = []
+            for alert_type, key, display, conf in candidates:
+                dedup_key = f"{alert_type}:{key}"
+                last = state.last_alerted.get(dedup_key)
+                if last is not None and now - last < timedelta(seconds=p.cooldown_seconds):
+                    continue
+                confident = alert_type == "scene_change" or conf >= p.min_confidence
+                state.last_alerted[dedup_key] = now
+                state.seq += 1
+                event = AlertEvent(
+                    event_id=uuid4(),
+                    seq=state.seq,
+                    session_id=evidence.session_id,
+                    timestamp=now,
+                    alert_type=alert_type,
+                    message=TEMPLATES[(alert_type, confident)].format(value=display),
+                    frame_id=evidence.frame_id,
+                    confidence=round(conf, 4),
+                    dedup_key=dedup_key,
+                )
+                state.events.append(event)
+                while len(state.events) > p.max_events_per_session:
+                    state.events.popleft()
+                emitted.append(event)
+            return emitted
+
+    # ----- polling / lifecycle ----------------------------------------------------------
+
+    def list_alerts(self, session_id: UUID, *, after_seq: int = 0, limit: int = 50) -> tuple[list[AlertEvent], int]:
+        """Events with seq > after_seq (oldest first) and the cursor for the next poll."""
+        with self._lock:
+            state = self._sessions.get(session_id)
+            if state is None:
+                return [], after_seq
+            events = [e for e in state.events if e.seq > after_seq][: max(1, min(limit, 100))]
+            return events, (events[-1].seq if events else max(after_seq, 0))
+
+    def forget_session(self, session_id: UUID) -> int:
+        """Drop all alert state and events of a session. Returns events removed."""
+        with self._lock:
+            state = self._sessions.pop(session_id, None)
+            return len(state.events) if state else 0
+
+    # ----- helpers ----------------------------------------------------------------------
+
+    def _usable(self, items) -> dict[str, tuple[str, float]]:
+        out: dict[str, tuple[str, float]] = {}
+        for value, conf in items:
+            key = _norm(value)
+            if not key or conf < self._policy.possible_min_confidence:
+                continue
+            if key not in out or conf > out[key][1]:
+                out[key] = (" ".join(value.split()), float(conf))
+        return out
+
+    def _state(self, session_id: UUID) -> _SessionState:
+        state = self._sessions.get(session_id)
+        if state is None:
+            if len(self._sessions) >= self._policy.max_sessions:
+                self._sessions.pop(next(iter(self._sessions)))
+            state = _SessionState()
+            self._sessions[session_id] = state
+        return state
