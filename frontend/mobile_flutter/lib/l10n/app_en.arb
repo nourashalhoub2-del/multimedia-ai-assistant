@@ -43,6 +43,8 @@
   "cameraAgreeAndStart": "Agree and start local preview",
   "cameraStartingPreview": "Starting local preview…",
   "cameraStopPreview": "Stop preview and withdraw consent",
+  "cameraStopLiveStream": "Stop live stream and withdraw consent",
+  "@cameraStopLiveStream": { "description": "Stop button label while the camera is live streaming" },
   "cameraPreviewSemantics": "Live local camera preview. Not recorded, saved, or transmitted.",
   "cameraPreviewActiveTitle": "Local preview active",
   "cameraPreviewActiveBody": "The camera stays on this device. It stops when you press Stop or leave the app.",

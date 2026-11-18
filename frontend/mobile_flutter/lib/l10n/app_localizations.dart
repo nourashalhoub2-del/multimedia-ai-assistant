@@ -308,6 +308,12 @@ abstract class AppLocalizations {
   /// **'Stop preview and withdraw consent'**
   String get cameraStopPreview;
 
+  /// Stop button label while the camera is live streaming
+  ///
+  /// In en, this message translates to:
+  /// **'Stop live stream and withdraw consent'**
+  String get cameraStopLiveStream;
+
   /// No description provided for @cameraPreviewSemantics.
   ///
   /// In en, this message translates to:

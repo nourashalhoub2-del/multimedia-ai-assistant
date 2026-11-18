@@ -125,6 +125,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get cameraStopPreview => 'إيقاف المعاينة وسحب الموافقة';
 
   @override
+  String get cameraStopLiveStream => 'إيقاف البث المباشر وسحب الموافقة';
+
+  @override
   String get cameraPreviewSemantics =>
       'معاينة كاميرا محلية مباشرة. لا يتم تسجيلها أو حفظها أو إرسالها.';
 

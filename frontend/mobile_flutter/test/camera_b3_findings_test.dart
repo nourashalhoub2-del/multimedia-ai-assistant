@@ -146,6 +146,7 @@ Future<void> _pump(
   _Harness h, {
   Size size = const Size(390, 844),
   double textScale = 1.0,
+  Locale? locale,
 }) async {
   tester.view.devicePixelRatio = 3.0;
   tester.view.physicalSize = size * 3.0;
@@ -154,6 +155,7 @@ Future<void> _pump(
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.pumpWidget(
     MaterialApp(
+      locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(body: h.screen()),
@@ -370,6 +372,36 @@ void main() {
         'Live stream active',
       );
       semantics.dispose();
+    });
+  });
+
+  group('Stop button label matches the mode', () {
+    String stopLabel(WidgetTester tester) => tester
+        .widget<Text>(find.descendant(of: find.byKey(const Key('camera-stop')), matching: find.byType(Text)))
+        .data!;
+
+    testWidgets('live streaming: "Stop live stream and withdraw consent"', (tester) async {
+      final h = _Harness(streaming: true);
+      await _pump(tester, h);
+      await _startStreaming(tester);
+      expect(find.byKey(const Key('camera-live-indicator')), findsOneWidget);
+      expect(stopLabel(tester), 'Stop live stream and withdraw consent');
+      expect(find.text('Stop preview and withdraw consent'), findsNothing);
+    });
+
+    testWidgets('local preview keeps "Stop preview and withdraw consent"', (tester) async {
+      final h = _Harness(streaming: false);
+      await _pump(tester, h);
+      await _tap(tester, const Key('camera-consent-camera'));
+      await _tap(tester, const Key('camera-start'));
+      expect(stopLabel(tester), 'Stop preview and withdraw consent');
+    });
+
+    testWidgets('Arabic (DRAFT) label while streaming', (tester) async {
+      final h = _Harness(streaming: true);
+      await _pump(tester, h, locale: const Locale('ar'));
+      await _startStreaming(tester);
+      expect(stopLabel(tester), 'إيقاف البث المباشر وسحب الموافقة');
     });
   });
 

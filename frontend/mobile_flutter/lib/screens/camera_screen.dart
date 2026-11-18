@@ -463,9 +463,12 @@ class _CameraScreenState extends State<CameraScreen>
     final size = MediaQuery.sizeOf(context);
     final landscape = size.width > size.height;
     // A tall viewfinder in portrait; most of the short side in landscape.
+    // Large text makes the heading and Stop label taller, so the portrait
+    // viewfinder gives up some height to keep Stop on screen without scrolling.
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.25);
     final viewfinderHeight = landscape
         ? (size.height * 0.75).clamp(160.0, 560.0)
-        : (size.height * 0.6).clamp(240.0, 760.0);
+        : (size.height * 0.6 / textScale).clamp(240.0, 760.0);
 
     final viewfinder = SizedBox(
       key: const Key('camera-viewfinder'),
@@ -510,7 +513,10 @@ class _CameraScreenState extends State<CameraScreen>
       style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
       onPressed: _stopPreview,
       icon: const Icon(Icons.stop_circle_outlined),
-      label: Text(l10n.cameraStopPreview, textAlign: TextAlign.center),
+      label: Text(
+        streaming ? l10n.cameraStopLiveStream : l10n.cameraStopPreview,
+        textAlign: TextAlign.center,
+      ),
     );
 
     final controls = <Widget>[

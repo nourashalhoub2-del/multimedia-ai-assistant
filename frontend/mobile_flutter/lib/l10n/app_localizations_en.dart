@@ -125,6 +125,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cameraStopPreview => 'Stop preview and withdraw consent';
 
   @override
+  String get cameraStopLiveStream => 'Stop live stream and withdraw consent';
+
+  @override
   String get cameraPreviewSemantics =>
       'Live local camera preview. Not recorded, saved, or transmitted.';
 
