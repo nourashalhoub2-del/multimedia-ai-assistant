@@ -149,6 +149,8 @@ def test_benchmark_end_to_end_with_stub_model(tmp_path: Path) -> None:
     })
     assert "## Who produced the answer" in markdown
     assert "| golden | 20 |" in markdown and "| real_vision | 66 |" in markdown
+    # Generated reports are committed: no trailing whitespace (git diff --check).
+    assert all(line == line.rstrip() for line in markdown.splitlines())
 
 
 def test_missing_evidence_marks_real_vision_not_run(tmp_path: Path) -> None:

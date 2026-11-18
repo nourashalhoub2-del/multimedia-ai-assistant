@@ -464,7 +464,8 @@ def render_vlm_markdown(result: dict) -> str:
         f"> **{meta['label']}.** Real model weights on CPU. Stages or suites that could not run are "
         "marked NOT RUN; no result is fabricated.",
         "",
-        f"Command: `{meta['command']}`  ",
+        f"Command: `{meta['command']}`",
+        "",
         f"Raw JSON: `{meta['json_name']}`",
         "",
         "## Hardware and run",
