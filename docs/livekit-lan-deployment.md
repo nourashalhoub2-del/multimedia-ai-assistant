@@ -87,7 +87,9 @@ CORS: ensure `CORS_ORIGINS` includes dashboard origin (e.g. `http://localhost:51
 
 ## 4. Docker Compose steps (after approval)
 
-1. Start **Docker Desktop** (engine running — required).
+> **Shortcut (2026-11-18):** `python scripts/livekit_lan_setup.py` does steps 2–4 (auto-detects the Wi-Fi IPv4, `--lan-ip` to override, random secret; never overwrites existing files without `--force`). Then `python scripts/sync_backend_livekit_env.py` aligns the backend `.env`.
+
+1. Start **Docker Desktop** (engine running — required). It does not always start with Windows: check it again **after every reboot**.
 2. Copy templates:
 
    ```powershell
@@ -119,10 +121,32 @@ CORS: ensure `CORS_ORIGINS` includes dashboard origin (e.g. `http://localhost:51
 | Port | Protocol | Purpose |
 |------|----------|---------|
 | **7880** | TCP | WebSocket signalling (`ws://`) |
-| **7881** | TCP + UDP | RTC |
-| **7882** | UDP | TURN (if enabled) |
-| **50000–50100** | UDP | ICE media (default in **example** compose) |
-| **50200–50300** | UDP | ICE media if the host range conflicts (e.g. Teams on 50082); match `livekit.lan.yaml` `rtc.port_range_*` and compose |
+| **7881** | TCP + UDP | RTC over TCP (fallback) / UDP |
+| **7882** | UDP | WebRTC media — single-port UDP mux (`rtc.udp_port: 7882`) |
+
+Inbound rules needed: **TCP 7880, 7881; UDP 7881, 7882**, plus **TCP 8000** for the backend API.
+
+Equivalent to the rules opened for the 2026-11-18 phone test (Private profile only; rule names are suggestions):
+
+```powershell
+# Elevated PowerShell, team approval required. Private profile only (home/lab Wi-Fi).
+New-NetFirewallRule -DisplayName "ViewSense LiveKit TCP" -Direction Inbound -Action Allow `
+  -Protocol TCP -LocalPort 7880,7881 -Profile Private
+New-NetFirewallRule -DisplayName "ViewSense LiveKit UDP" -Direction Inbound -Action Allow `
+  -Protocol UDP -LocalPort 7881,7882 -Profile Private
+New-NetFirewallRule -DisplayName "ViewSense backend" -Direction Inbound -Action Allow `
+  -Protocol TCP -LocalPort 8000 -Profile Private
+
+# The Wi-Fi network itself must be "Private", or the rules do not apply:
+Get-NetConnectionProfile          # NetworkCategory : Private
+# Remove the rules after testing:
+Remove-NetFirewallRule -DisplayName "ViewSense LiveKit TCP","ViewSense LiveKit UDP","ViewSense backend"
+```
+
+*Updated 2026-11-18:* the example config no longer uses a UDP port range (`rtc.port_range_start/end`,
+compose `50000-50100:50000-50100/udp`). Windows reserves dynamic UDP ranges in that area
+(Hyper-V/WinNAT; check with `netsh int ipv4 show excludedportrange protocol=udp`), and
+`docker compose up` failed with `ports are not available: ... 50083`. All media now goes through UDP 7882.
 
 Firewall changes need **explicit team approval**. Without rules, LAN clients may connect signalling but fail ICE (no video).
 
@@ -147,7 +171,7 @@ Covers: room service, token validate, backend token route wired to real server.
 
 ### Tier B — Publisher → viewer (manual MVP)
 
-**Step-by-step:** [`docs/b3-first-real-video-test.md`](b3-first-real-video-test.md).
+**Step-by-step:** [`docs/b3-first-real-video-test.md`](b3-first-real-video-test.md) (section F also shows how to read the Session ID and viewer credential from the phone with `adb shell uiautomator dump`).
 
 1. Backend + LiveKit up; session with `camera` + `live_stream` consent.
 2. Phone: publish via Flutter LiveKit publisher.
@@ -167,10 +191,11 @@ Requires approved `livekit` Python RTC package and `LIVEKIT_FRAME_SAMPLER_ENABLE
 | Token 503 `streaming_disabled` | `MEDIA_STREAMING_ENABLED=false` | Set true (dev/test) |
 | Token 503 LiveKit not configured | Missing `LIVEKIT_*` | Fill `.env`, restart API |
 | Phone WS timeout | `LIVEKIT_URL` is loopback | Use LAN IP in backend |
-| Signalling OK, black video | `node_ip` wrong / UDP blocked | Fix `livekit.lan.yaml`, firewall UDP range |
+| Signalling OK, black video | `node_ip` wrong / UDP blocked | Re-run `scripts/livekit_lan_setup.py --force` on a new network; allow UDP 7881, 7882 |
+| `docker compose up`: `ports are not available ... 500xx/udp` | Old compose maps the reserved UDP range `50000-50100` | Use the current example (UDP 7882 only); regenerate with `scripts/livekit_lan_setup.py --force` |
 | Dashboard 403 on token | Viewer used `publisher` role | Use `viewer` only (`viewerToken.ts` enforces) |
-| Room not found | `auto_create: false` | Create room via backend/session flow first |
-| Docker pipe error | Docker Desktop stopped | Start engine, retry compose |
+| Room not found / `requested room does not exist` | `auto_create: false` and `LIVEKIT_ROOM_CONTROL=none` | Set `LIVEKIT_ROOM_CONTROL=livekit` (`scripts/sync_backend_livekit_env.py --streaming on` does this), restart uvicorn, start a new session |
+| Docker pipe error | Docker Desktop stopped (e.g. after a reboot) | Start Docker Desktop, wait for *Engine running*, retry compose |
 
 ---
 

@@ -13,6 +13,9 @@ enum SessionDataFailure {
   unavailable,
   sessionMismatch,
   invalidResponse,
+
+  /// `409 viewer_grant_limit` from `POST /sessions/{id}/viewer-grants`.
+  viewerGrantLimit,
 }
 
 class SessionDataException implements Exception {

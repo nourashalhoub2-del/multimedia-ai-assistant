@@ -280,3 +280,33 @@ CPU only, not tuned.
 Task **64** is unchanged: this selected-stage run does not evaluate a real VLM
 or answer model. Default backend suite after implementation: **1042 passed, 57
 skipped**. Real-model stages remain opt-in and skipped by default.
+## B3 result 2026-11-18 — first real phone → LiveKit → dashboard video
+
+*Appended 2026-11-18. Earlier sections are unchanged. Numbers are as reported by the tester from the live run; they were not re-measured by an automated test.*
+
+| Item | Result |
+|------|--------|
+| Phone | Samsung A51, Android 13, Flutter app, LAN `192.168.10.210` |
+| Publish | **Worked.** 720p, VP8 with simulcast |
+| Frame rate | ~12 fps received (publisher configured for 24 fps) |
+| Packet loss | 0.36% |
+| Dashboard | Microsoft Edge, Session Viewer, subscribed with a **viewer** credential — video visible |
+| Operator message → phone | **NOT verified.** Messages only show on the History tab, and switching tabs ended the session (fix on branch `fix/flutter-b3-findings`) |
+
+### Problems found during the run
+
+| Problem | Fix |
+|---------|-----|
+| `docker compose up` failed: UDP `50000-50100` reserved by Windows | Single UDP port 7882 (`fix/lan-setup-hardening`) |
+| LiveKit `requested room does not exist` | `LIVEKIT_ROOM_CONTROL=livekit`, set by `sync_backend_livekit_env.py --streaming on` (`fix/lan-room-control`) |
+| Hard-coded LAN IP in scripts/docs | IP auto-detection + `<LAN_IP>` docs (`fix/lan-setup-hardening`) |
+| Front camera published, back camera previewed | Publish the back camera (`fix/flutter-b3-findings`) |
+| Consent text said nothing is streamed while streaming | Mode-dependent text (`fix/flutter-b3-findings`) |
+| LiveKit connect failure shown as a camera error | Distinct "could not connect to the live stream server" (`fix/flutter-b3-findings`) |
+| Screen timeout ended the session | Wake lock while streaming, `wakelock_plus` pending team approval (`fix/flutter-b3-findings`) |
+
+### Still open
+
+- Operator message delivery to the phone while streaming (re-test after `fix/flutter-b3-findings`).
+- Why ~12 fps arrives instead of the configured 24 fps (device encoder, simulcast layer or network; not investigated).
+- Roll the streaming gate back to `false` after testing (`sync_backend_livekit_env.py --streaming off`, B3 section G); not confirmed here.
