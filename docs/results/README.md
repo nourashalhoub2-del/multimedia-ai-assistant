@@ -7,6 +7,8 @@ Do not edit them by hand. Re-run the harness instead.
 |---|---|
 | `benchmark-mock-baseline.md` / `.json` | **MOCK BASELINE — not real model results.** Checks that the harness works and shows pipeline overhead. |
 | `benchmark-real-<date>.md` / `.json` | Real-provider runs (none committed yet). |
+| `real-vision-baseline-<date>.md` / `.json` | Real detection / OCR / embedding stages on `fixtures/real` (CPU, not tuned). |
+| `real-vlm-baseline-<date>.md` / `.json` | Real VLM answer accuracy, latency and RAM on the golden + real-vision sets (CPU, not tuned). |
 
 ## Re-run the mock baseline
 

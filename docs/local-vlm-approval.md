@@ -11,3 +11,5 @@
 **Recommendation for this laptop:** start with **SmolVLM-256M-Instruct** (quantized, CPU), integrated via existing `VlmProvider` + `QuestionService`, with honest high-uncertainty when evidence is weak.
 
 Setup after approval: **`docs/smolvlm-model-setup.md`** (directory layout, env vars, opt-in pytest). Task **42** stays **PARTIAL** until `VIEWSENSE_REAL_SMOL_VLM=1` test passes.
+
+**Selected and verified 2026-11-18:** the official, unquantized checkpoint `HuggingFaceTB/SmolVLM-256M-Instruct` at revision `d039ab0d4b9311b617e8ffec1d06c8464364aeb3` (BF16 weights, run as float32 on CPU). The pin, SHA-256 and measured results are in `docs/smolvlm-model-setup.md` and `docs/results/real-vlm-baseline-2026-11-18.md`. Measured peak RSS was 1.8 GB for the whole benchmark process; a model answer took 3–5 s on the i7-1255U. Quantized variants were not evaluated.

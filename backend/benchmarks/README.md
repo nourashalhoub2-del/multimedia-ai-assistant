@@ -59,3 +59,28 @@ selected production vision providers over the labelled dataset. It reports:
 
 The committed `fixtures/real` set contains 30 synthetic/self-made images with no
 people or faces. Missing runtimes or weights remain `NOT RUN: <reason>`.
+
+### Real VLM answer baseline
+
+```bash
+cd backend
+# once, in the vision environment (real YOLO + PaddleOCR; no image data is written):
+python -m benchmarks.vision_evidence --dataset fixtures/real --out benchmarks/data/real_vision_evidence.json
+# with VLM_PROVIDER=local_smol and SMOL_VLM_MODEL_PATH set:
+python -m benchmarks.run --providers real --stages vlm --dataset fixtures/real
+```
+
+Every question goes through `QuestionService` with the configured real VLM. It runs two suites:
+
+- **golden:** the 20 structured golden items. The VLM sees a rendered evidence card, because these items have no photographs.
+- **real_vision:** the 30 fixture images with the committed real detector/OCR evidence, giving 66 questions:
+  - read the sign / what is in front of me;
+  - an absent object;
+  - a safety question for each clean image.
+
+The report gives:
+- **Verdicts:** grounded-correct, correctly-uncertain, wrong, missed, hallucinated, overconfident and unsafe wording.
+- **Answer source:** which component produced each answer (model kept, model rejected by verification, evidence gate, safety refusal, model failed).
+- **Speed and memory:** p50/p95 for model calls and for all answers, model load time and peak RSS.
+
+Missing weights, runtime or evidence are reported as `NOT RUN: <reason>`. The output is `docs/results/real-vlm-baseline-<date>.md/.json`.
