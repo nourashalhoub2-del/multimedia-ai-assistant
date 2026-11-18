@@ -15,6 +15,7 @@ from benchmarks.metrics import summarize_latencies
 from benchmarks.providers import build_mock, build_real
 from benchmarks.report import render_markdown
 from benchmarks.retrieval import run_retrieval, run_time_retrieval
+from benchmarks.real_vision import model_asset_inventory, render_real_vision_markdown, run_real_vision
 from benchmarks.speed import run_speed
 from benchmarks.sysinfo import git_commit, machine_info, peak_rss_bytes, to_mb
 
@@ -97,15 +98,95 @@ def run(providers_mode: str, out_dir: Path, iterations: int) -> tuple[Path, Path
     return md_path, json_path, result
 
 
+def run_real_vision_baseline(out_dir: Path, dataset: Path, stages: set[str]) -> tuple[Path, Path, dict]:
+    """Run only the requested real vision stages over a labelled image dataset."""
+    if {"ocr", "embedding"} <= stages:
+        # On Windows, Paddle may load an Intel runtime DLL that prevents a later
+        # PyTorch import (WinError 127). Preloading PyTorch is safe and lets the
+        # two documented CPU providers coexist in this benchmark process.
+        try:
+            import torch  # noqa: F401
+        except ImportError:
+            pass  # the embedding stage will report NOT RUN through its provider
+    providers = build_real()
+    try:
+        result = run_real_vision(providers, dataset, stages)
+        models = [stage.describe() for stage in (providers.detector, providers.ocr, providers.embedding)]
+        assets = model_asset_inventory(providers.settings)
+        ocr = result.get("ocr", {})
+        if ocr.get("status") == "RUN" and ocr.get("model_versions"):
+            models[1]["model_version"] = "; ".join(ocr["model_versions"])
+    finally:
+        providers.close()
+
+    now = datetime.now(timezone.utc)
+    date = now.strftime("%Y-%m-%d")
+    stem = f"real-vision-baseline-{date}"
+    result.update(
+        meta={
+            "providers": "real",
+            "label": "CPU, not tuned",
+            "date": date,
+            "timestamp_utc": now.isoformat(timespec="seconds"),
+            "git_commit": git_commit(REPO_ROOT),
+            "peak_rss_mb": to_mb(peak_rss_bytes()),
+            "json_name": f"{stem}.json",
+            "command": "python -m benchmarks.run --providers real --stages detection,ocr,embedding --dataset fixtures/real",
+        },
+        machine=machine_info(),
+        models=models,
+        model_assets=assets,
+        caveats=[
+            "CPU, not tuned: one process, no concurrent load, and no throughput claim.",
+            "The 30-image set is deliberately small and synthetic/self-made; it contains no people or faces.",
+            "Detection uses image-level label presence, not bounding-box IoU, because the fixture labels are class-level.",
+            "Embedding relevance is scene-group relevance across clean and degraded variants.",
+            "OCR preprocessing measures the production orientation/resize plan, not unimplemented enhancement algorithms.",
+        ],
+    )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    json_path = out_dir / f"{stem}.json"
+    md_path = out_dir / f"{stem}.md"
+    json_path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    md_path.write_text(render_real_vision_markdown(result), encoding="utf-8")
+    return md_path, json_path, result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ViewSense speed / search quality / answer accuracy harness")
     parser.add_argument("--providers", choices=("mock", "real"), default="mock")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="output directory (default: docs/results)")
     parser.add_argument("--iterations", type=int, default=10, help="speed loops over the image/audio set")
+    parser.add_argument(
+        "--stages",
+        help="comma-separated real vision stages: detection,ocr,embedding",
+    )
+    parser.add_argument(
+        "--dataset",
+        type=Path,
+        help="labelled real-vision dataset directory (for example fixtures/real)",
+    )
     args = parser.parse_args(argv)
     if args.iterations < 1:
         parser.error("--iterations must be >= 1")
     logging.basicConfig(level=logging.WARNING)
+
+    if args.stages or args.dataset:
+        if args.providers != "real" or not args.stages or args.dataset is None:
+            parser.error("--stages and --dataset must be used together with --providers real")
+        stages = {item.strip() for item in args.stages.split(",") if item.strip()}
+        unknown = stages - {"detection", "ocr", "embedding"}
+        if unknown:
+            parser.error(f"unknown vision stages: {','.join(sorted(unknown))}")
+        md_path, json_path, result = run_real_vision_baseline(args.out, args.dataset, stages)
+        print(f"report: {md_path}")
+        print(f"raw:    {json_path}")
+        for row in result["speed"]:
+            if row["status"] == "RUN":
+                print(f"  {row['stage']:<20} p50={row['p50_ms']}ms p95={row['p95_ms']}ms max={row['max_ms']}ms")
+            else:
+                print(f"  {row['stage']:<20} NOT RUN: {row.get('reason')}")
+        return 0
 
     md_path, json_path, result = run(args.providers, args.out, args.iterations)
     print(f"report: {md_path}")

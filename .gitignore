@@ -74,6 +74,11 @@ key.properties
 *.pdparams
 *.pdiparams
 /models/
+/backend/.models/
+/backend/.runtime/
+/backend/.ocr-venv/
+/backend/.fixture-tools/
+/backend/.benchmark-smoke/
 
 # Audio and device captures (no recordings in the repo; AGENTS rule 7)
 *.wav

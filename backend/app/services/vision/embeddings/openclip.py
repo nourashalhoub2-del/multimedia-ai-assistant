@@ -58,10 +58,23 @@ class OpenClipEmbeddingProvider:
         checkpoint_path = path if path.is_file() else path / "open_clip_pytorch_model.bin"
         if not checkpoint_path.is_file():
             raise EmbeddingUnavailable(f"OpenCLIP checkpoint not found: {checkpoint_path}")
-        state = torch.load(checkpoint_path, map_location=self._device, weights_only=True)
-        if isinstance(state, dict) and "state_dict" in state:
-            state = state["state_dict"]
-        model.load_state_dict(state)
+        # ``open_clip.load_checkpoint`` supports both plain state dictionaries
+        # and the official OpenAI TorchScript ``ViT-B-32.pt`` archive.  Calling
+        # ``torch.load(..., weights_only=True)`` directly rejects the latter.
+        try:
+            open_clip.load_checkpoint(model, str(checkpoint_path))
+        except RuntimeError as exc:
+            # PyTorch >=2.6 defaults ``torch.load`` to ``weights_only=True``;
+            # OpenCLIP 2.26 therefore rejects the official OpenAI TorchScript
+            # archive before it can extract its state dict.  Limit the fallback
+            # to that exact failure and keep every other load error fail-closed.
+            if "TorchScript archives" not in str(exc) or "weights_only" not in str(exc):
+                raise
+            scripted = torch.jit.load(str(checkpoint_path), map_location=self._device)
+            state = scripted.state_dict()
+            for metadata_key in ("input_resolution", "context_length", "vocab_size"):
+                state.pop(metadata_key, None)
+            model.load_state_dict(state)
         model.eval()
         self._model = model
         self._preprocess = preprocess

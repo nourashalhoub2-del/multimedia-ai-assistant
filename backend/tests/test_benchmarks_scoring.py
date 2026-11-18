@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -160,3 +161,25 @@ def test_time_retrieval_suite_runs_and_respects_windows() -> None:
     # A question whose window excludes every matching observation must return nothing.
     empties = [d for d in result["items"] if "correct_empty" in d]
     assert empties and all(d["correct_empty"] for d in empties)
+
+
+def test_real_fixture_manifest_is_people_free_and_complete() -> None:
+    from benchmarks.real_vision import load_real_dataset
+
+    root, images = load_real_dataset(Path(__file__).resolve().parents[1] / "benchmarks" / "fixtures" / "real")
+    assert root.is_dir() and len(images) == 30
+    assert {item["degradation"] for item in images} == {"clean", "blur", "dark", "overexposed", "rotated"}
+    assert {item["language"] for item in images if item["expected_text"]} == {"en", "ar"}
+    assert all("person" not in item["expected_objects"] for item in images)
+
+
+def test_detection_presence_metrics_count_false_positives_and_misses() -> None:
+    from benchmarks.real_vision import _presence_metrics
+
+    result = _presence_metrics(
+        {"a": {"chair"}, "b": {"door"}, "c": set()},
+        {"a": {"chair", "door"}, "b": set(), "c": {"cup"}},
+    )
+    assert result["chair"] == {"tp": 1, "fp": 0, "fn": 0, "precision": 1.0, "recall": 1.0}
+    assert result["door"] == {"tp": 0, "fp": 1, "fn": 1, "precision": 0.0, "recall": 0.0}
+    assert result["cup"]["precision"] == 0.0 and result["cup"]["recall"] is None
