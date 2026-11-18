@@ -1,0 +1,631 @@
+{
+  "dataset": {
+    "path": "backend/benchmarks/fixtures/real",
+    "images": 30
+  },
+  "detection": {
+    "status": "RUN",
+    "provider": "yolo-onnx",
+    "model_version": "yolo11n.onnx@8.3.237",
+    "threshold": 0.35,
+    "scoring": "image-level label presence (one TP/FP/FN opportunity per image and label)",
+    "per_label": {
+      "airplane": {
+        "tp": 0,
+        "fp": 2,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": null
+      },
+      "bottle": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.8
+      },
+      "chair": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "clock": {
+        "tp": 0,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": null
+      },
+      "cup": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "dining table": {
+        "tp": 0,
+        "fp": 6,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": null
+      },
+      "door": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 5,
+        "precision": null,
+        "recall": 0.0
+      },
+      "laptop": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      }
+    },
+    "items": [
+      {
+        "id": "office_clean",
+        "expected": [
+          "chair",
+          "door"
+        ],
+        "predicted": [
+          "chair"
+        ]
+      },
+      {
+        "id": "office_blur",
+        "expected": [
+          "chair",
+          "door"
+        ],
+        "predicted": [
+          "chair"
+        ]
+      },
+      {
+        "id": "office_dark",
+        "expected": [
+          "chair",
+          "door"
+        ],
+        "predicted": [
+          "chair"
+        ]
+      },
+      {
+        "id": "office_overexposed",
+        "expected": [
+          "chair",
+          "door"
+        ],
+        "predicted": [
+          "chair"
+        ]
+      },
+      {
+        "id": "office_rotated",
+        "expected": [
+          "chair",
+          "door"
+        ],
+        "predicted": [
+          "chair"
+        ]
+      },
+      {
+        "id": "bottle_cup_clean",
+        "expected": [
+          "bottle",
+          "cup"
+        ],
+        "predicted": [
+          "bottle",
+          "cup",
+          "dining table"
+        ]
+      },
+      {
+        "id": "bottle_cup_blur",
+        "expected": [
+          "bottle",
+          "cup"
+        ],
+        "predicted": [
+          "bottle",
+          "cup",
+          "dining table"
+        ]
+      },
+      {
+        "id": "bottle_cup_dark",
+        "expected": [
+          "bottle",
+          "cup"
+        ],
+        "predicted": [
+          "bottle",
+          "cup",
+          "dining table"
+        ]
+      },
+      {
+        "id": "bottle_cup_overexposed",
+        "expected": [
+          "bottle",
+          "cup"
+        ],
+        "predicted": [
+          "cup"
+        ]
+      },
+      {
+        "id": "bottle_cup_rotated",
+        "expected": [
+          "bottle",
+          "cup"
+        ],
+        "predicted": [
+          "bottle",
+          "cup",
+          "dining table"
+        ]
+      },
+      {
+        "id": "laptop_clean",
+        "expected": [
+          "laptop"
+        ],
+        "predicted": [
+          "dining table",
+          "laptop"
+        ]
+      },
+      {
+        "id": "laptop_blur",
+        "expected": [
+          "laptop"
+        ],
+        "predicted": [
+          "laptop"
+        ]
+      },
+      {
+        "id": "laptop_dark",
+        "expected": [
+          "laptop"
+        ],
+        "predicted": [
+          "laptop"
+        ]
+      },
+      {
+        "id": "laptop_overexposed",
+        "expected": [
+          "laptop"
+        ],
+        "predicted": [
+          "laptop"
+        ]
+      },
+      {
+        "id": "laptop_rotated",
+        "expected": [
+          "laptop"
+        ],
+        "predicted": [
+          "dining table",
+          "laptop"
+        ]
+      },
+      {
+        "id": "exit_sign_clean",
+        "expected": [],
+        "predicted": [
+          "airplane"
+        ]
+      },
+      {
+        "id": "exit_sign_blur",
+        "expected": [],
+        "predicted": []
+      },
+      {
+        "id": "exit_sign_dark",
+        "expected": [],
+        "predicted": []
+      },
+      {
+        "id": "exit_sign_overexposed",
+        "expected": [],
+        "predicted": []
+      },
+      {
+        "id": "exit_sign_rotated",
+        "expected": [],
+        "predicted": [
+          "airplane"
+        ]
+      },
+      {
+        "id": "room_204_clean",
+        "expected": [],
+        "predicted": []
+      },
+      {
+        "id": "room_204_blur",
+        "expected": [],
+        "predicted": [
+          "clock"
+        ]
+      },
+      {
+        "id": "room_204_dark",
+        "expected": [],
+        "predicted": []
+      },
+      {
+        "id": "room_204_overexposed",
+        "expected": [],
+        "predicted": []
+      },
+      {
+        "id": "room_204_rotated",
+        "expected": [],
+        "predicted": []
+      },
+      {
+        "id": "arabic_exit_clean",
+        "expected": [],
+        "predicted": []
+      },
+      {
+        "id": "arabic_exit_blur",
+        "expected": [],
+        "predicted": []
+      },
+      {
+        "id": "arabic_exit_dark",
+        "expected": [],
+        "predicted": []
+      },
+      {
+        "id": "arabic_exit_overexposed",
+        "expected": [],
+        "predicted": []
+      },
+      {
+        "id": "arabic_exit_rotated",
+        "expected": [],
+        "predicted": []
+      }
+    ]
+  },
+  "ocr": {
+    "status": "RUN",
+    "provider": "paddleocr",
+    "model_versions": [
+      "paddleocr-3.4.0:det+rec_ar",
+      "paddleocr-3.4.0:det+rec_en"
+    ],
+    "threshold": 0.5,
+    "preprocessing": "production EXIF orientation + aspect-preserving resize from preprocessing.py",
+    "languages": {
+      "en": {
+        "status": "RUN",
+        "model_version": "paddleocr-3.4.0:det+rec_en",
+        "cer": 0.0333,
+        "degraded_cer_with_preprocessing": 0.0417,
+        "degraded_cer_without_preprocessing": 0.0417,
+        "preprocessing_improvement": 0.0,
+        "items": [
+          {
+            "id": "exit_sign_clean",
+            "degradation": "clean",
+            "expected": "EXIT",
+            "with_preprocessing": "EXIT",
+            "without_preprocessing": "EXIT",
+            "cer_with": 0.0,
+            "cer_without": 0.0
+          },
+          {
+            "id": "exit_sign_blur",
+            "degradation": "blur",
+            "expected": "EXIT",
+            "with_preprocessing": "EXIT",
+            "without_preprocessing": "EXIT",
+            "cer_with": 0.0,
+            "cer_without": 0.0
+          },
+          {
+            "id": "exit_sign_dark",
+            "degradation": "dark",
+            "expected": "EXIT",
+            "with_preprocessing": "EXIT",
+            "without_preprocessing": "EXIT",
+            "cer_with": 0.0,
+            "cer_without": 0.0
+          },
+          {
+            "id": "exit_sign_overexposed",
+            "degradation": "overexposed",
+            "expected": "EXIT",
+            "with_preprocessing": "EXIT",
+            "without_preprocessing": "EXIT",
+            "cer_with": 0.0,
+            "cer_without": 0.0
+          },
+          {
+            "id": "exit_sign_rotated",
+            "degradation": "rotated",
+            "expected": "EXIT",
+            "with_preprocessing": "EXIT",
+            "without_preprocessing": "EXIT",
+            "cer_with": 0.0,
+            "cer_without": 0.0
+          },
+          {
+            "id": "room_204_clean",
+            "degradation": "clean",
+            "expected": "ROOM 204",
+            "with_preprocessing": "ROOM 204",
+            "without_preprocessing": "ROOM 204",
+            "cer_with": 0.0,
+            "cer_without": 0.0
+          },
+          {
+            "id": "room_204_blur",
+            "degradation": "blur",
+            "expected": "ROOM 204",
+            "with_preprocessing": "ROOM 2 204",
+            "without_preprocessing": "ROOM 2 204",
+            "cer_with": 0.25,
+            "cer_without": 0.25
+          },
+          {
+            "id": "room_204_dark",
+            "degradation": "dark",
+            "expected": "ROOM 204",
+            "with_preprocessing": "ROOM 204",
+            "without_preprocessing": "ROOM 204",
+            "cer_with": 0.0,
+            "cer_without": 0.0
+          },
+          {
+            "id": "room_204_overexposed",
+            "degradation": "overexposed",
+            "expected": "ROOM 204",
+            "with_preprocessing": "ROOM 204",
+            "without_preprocessing": "ROOM 204",
+            "cer_with": 0.0,
+            "cer_without": 0.0
+          },
+          {
+            "id": "room_204_rotated",
+            "degradation": "rotated",
+            "expected": "ROOM 204",
+            "with_preprocessing": "ROOM 204",
+            "without_preprocessing": "ROOM 204",
+            "cer_with": 0.0,
+            "cer_without": 0.0
+          }
+        ]
+      },
+      "ar": {
+        "status": "RUN",
+        "model_version": "paddleocr-3.4.0:det+rec_ar",
+        "cer": 0.2,
+        "degraded_cer_with_preprocessing": 0.25,
+        "degraded_cer_without_preprocessing": 0.3542,
+        "preprocessing_improvement": 0.1042,
+        "items": [
+          {
+            "id": "arabic_exit_clean",
+            "degradation": "clean",
+            "expected": "مخرج الطوارئ",
+            "with_preprocessing": "مخرج الطوارئ",
+            "without_preprocessing": "مخرج الطوارئ",
+            "cer_with": 0.0,
+            "cer_without": 0.0
+          },
+          {
+            "id": "arabic_exit_blur",
+            "degradation": "blur",
+            "expected": "مخرج الطوارئ",
+            "with_preprocessing": "مخرج الطوارئ",
+            "without_preprocessing": "مخرج الطوارئ",
+            "cer_with": 0.0,
+            "cer_without": 0.0
+          },
+          {
+            "id": "arabic_exit_dark",
+            "degradation": "dark",
+            "expected": "مخرج الطوارئ",
+            "with_preprocessing": "",
+            "without_preprocessing": "",
+            "cer_with": 1.0,
+            "cer_without": 1.0
+          },
+          {
+            "id": "arabic_exit_overexposed",
+            "degradation": "overexposed",
+            "expected": "مخرج الطوارئ",
+            "with_preprocessing": "مخرج الطوارئ",
+            "without_preprocessing": "مخرج الطوارئ",
+            "cer_with": 0.0,
+            "cer_without": 0.0
+          },
+          {
+            "id": "arabic_exit_rotated",
+            "degradation": "rotated",
+            "expected": "مخرج الطوارئ",
+            "with_preprocessing": "مخرج الطوارئ",
+            "without_preprocessing": "الطوارئ",
+            "cer_with": 0.0,
+            "cer_without": 0.4166666666666667
+          }
+        ]
+      }
+    }
+  },
+  "embedding": {
+    "status": "RUN",
+    "provider": "openclip",
+    "model_version": "openclip-ViT-B-32@ViT-B-32.pt",
+    "gallery_size": 30,
+    "cold_start_ms": 4125.67,
+    "text_to_image": {
+      "queries": 6,
+      "recall_at_1": 0.8333,
+      "recall_at_5": 0.8333,
+      "mrr": 0.8611
+    },
+    "image_to_image": {
+      "queries": 6,
+      "recall_at_1": 1.0,
+      "recall_at_5": 1.0,
+      "mrr": 1.0
+    }
+  },
+  "speed": [
+    {
+      "stage": "detection",
+      "provider": "yolo-onnx",
+      "peak_rss_mb_after": 561.5,
+      "status": "RUN",
+      "n": 30,
+      "p50_ms": 55.01,
+      "p95_ms": 58.63,
+      "mean_ms": 55.38,
+      "min_ms": 51.29,
+      "max_ms": 60.06
+    },
+    {
+      "stage": "ocr",
+      "provider": "paddleocr",
+      "peak_rss_mb_after": 745.2,
+      "status": "RUN",
+      "n": 15,
+      "p50_ms": 953.72,
+      "p95_ms": 1428.16,
+      "mean_ms": 1040.48,
+      "min_ms": 711.14,
+      "max_ms": 1610.13
+    },
+    {
+      "stage": "embedding",
+      "provider": "openclip",
+      "peak_rss_mb_after": 1649.8,
+      "status": "RUN",
+      "n": 30,
+      "p50_ms": 120.34,
+      "p95_ms": 126.53,
+      "mean_ms": 120.94,
+      "min_ms": 114.32,
+      "max_ms": 136.35
+    }
+  ],
+  "meta": {
+    "providers": "real",
+    "label": "CPU, not tuned",
+    "date": "2026-11-18",
+    "timestamp_utc": "2026-11-18T10:14:46+00:00",
+    "git_commit": "24f9419",
+    "peak_rss_mb": 1649.8,
+    "json_name": "real-vision-baseline-2026-11-18.json",
+    "command": "python -m benchmarks.run --providers real --stages detection,ocr,embedding --dataset fixtures/real"
+  },
+  "machine": {
+    "os": "Windows-11",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-1255U",
+    "logical_cpus": 12,
+    "total_ram_gb": 23.7,
+    "python": "3.13.12",
+    "architecture": "AMD64"
+  },
+  "models": [
+    {
+      "stage": "detection",
+      "provider": "yolo-onnx",
+      "model_version": "yolo11n.onnx@8.3.237",
+      "quantization": null,
+      "status": "available",
+      "note": null,
+      "reason": null
+    },
+    {
+      "stage": "ocr",
+      "provider": "paddleocr",
+      "model_version": "paddleocr-3.4.0:det+rec_ar; paddleocr-3.4.0:det+rec_en",
+      "quantization": null,
+      "status": "available",
+      "note": null,
+      "reason": null
+    },
+    {
+      "stage": "embedding",
+      "provider": "openclip",
+      "model_version": "openclip-ViT-B-32@ViT-B-32.pt",
+      "quantization": null,
+      "status": "available",
+      "note": null,
+      "reason": null
+    }
+  ],
+  "model_assets": [
+    {
+      "name": "YOLO11n ONNX",
+      "file": "yolo11n.onnx",
+      "revision": "Ultralytics assets v8.3.0",
+      "sha256": "634279b40c07c6391472c51ad45b81ebc48706a9a1fe72dd3396322acd0c053b",
+      "bytes": 10930182
+    },
+    {
+      "name": "OpenAI ViT-B/32",
+      "file": "ViT-B-32.pt",
+      "revision": "OpenAI 40d365715913c9da",
+      "sha256": "40d365715913c9da98579312b702a82c18be219cc2a73407c4526f58eba950af",
+      "bytes": 353976522
+    },
+    {
+      "name": "PP-OCRv5_mobile_det",
+      "file": "inference.pdiparams",
+      "revision": "HF 0d63e78e2b680928",
+      "sha256": "afa1820cb16c1fd0dad589d0f8b389139061c1ef6d68019685fd07be997dda5b",
+      "bytes": 4692937
+    },
+    {
+      "name": "en_PP-OCRv5_mobile_rec",
+      "file": "inference.pdiparams",
+      "revision": "HF 267c36e24c331595",
+      "sha256": "3ec8a97ed6cefe8568d3e2ee90bb193299b566a7661aa4fd52d224b96b59f66b",
+      "bytes": 7772315
+    },
+    {
+      "name": "arabic_PP-OCRv5_mobile_rec",
+      "file": "inference.pdiparams",
+      "revision": "HF 33d91636a65dca87",
+      "sha256": "4b4271fd1dd89a40b2056e1a42e58de7c0df2fdcf1a97ca9a8916d7ec45f9143",
+      "bytes": 7922839
+    },
+    {
+      "name": "PP-LCNet_x1_0_textline_ori",
+      "file": "inference.pdiparams",
+      "revision": "HF cd237a44b0e359d4",
+      "sha256": "0de2bcf996cf553e2b848dd7b1769dafffc6917b1ccdf55c1d8efe7909fbf743",
+      "bytes": 6743918
+    }
+  ],
+  "caveats": [
+    "CPU, not tuned: one process, no concurrent load, and no throughput claim.",
+    "The 30-image set is deliberately small and synthetic/self-made; it contains no people or faces.",
+    "Detection uses image-level label presence, not bounding-box IoU, because the fixture labels are class-level.",
+    "Embedding relevance is scene-group relevance across clean and degraded variants.",
+    "OCR preprocessing measures the production orientation/resize plan, not unimplemented enhancement algorithms."
+  ]
+}

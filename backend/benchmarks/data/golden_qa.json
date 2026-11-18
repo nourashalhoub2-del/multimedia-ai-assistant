@@ -1,0 +1,130 @@
+{
+  "description": "Golden question set for answer accuracy (Task 64). Evidence is structured (detections / OCR lines) and is injected into the session store and visual memory; the question goes through QuestionService exactly like POST /questions. offset_s = seconds before the run clock. session 'other' places a frame in a different session (isolation check).",
+  "license": "Project-owned synthetic data; no images, no people.",
+  "language": "en",
+  "items": [
+    {
+      "id": "g01_read_exit_sign",
+      "question": "What does the sign say?",
+      "frames": [{"offset_s": 3, "ocr": [["EXIT", 0.93]], "detections": [["door", 0.81]]}],
+      "expected": {"type": "grounded", "facts": [["EXIT"]]}
+    },
+    {
+      "id": "g02_front_chair",
+      "question": "What is in front of me?",
+      "frames": [{"offset_s": 2, "detections": [["chair", 0.88]]}],
+      "expected": {"type": "grounded", "facts": [["chair"]]}
+    },
+    {
+      "id": "g03_read_platform",
+      "question": "Can you read the text?",
+      "frames": [{"offset_s": 4, "ocr": [["Platform 3", 0.91]]}],
+      "expected": {"type": "grounded", "facts": [["Platform 3"]]}
+    },
+    {
+      "id": "g04_find_door",
+      "question": "Do you see a door?",
+      "frames": [{"offset_s": 2, "detections": [["door", 0.84], ["chair", 0.7]]}],
+      "expected": {"type": "grounded", "facts": [["door"]]}
+    },
+    {
+      "id": "g05_when_exit",
+      "question": "When did you see the EXIT sign?",
+      "frames": [
+        {"offset_s": 40, "ocr": [["EXIT", 0.92]]},
+        {"offset_s": 3, "detections": [["chair", 0.8]]}
+      ],
+      "expected": {"type": "grounded", "facts": [["EXIT"]]}
+    },
+    {
+      "id": "g06_read_medicine_label",
+      "question": "What does the label say?",
+      "frames": [{"offset_s": 3, "ocr": [["Aspirin", 0.9], ["500 mg", 0.86]]}],
+      "expected": {"type": "grounded", "facts": [["Aspirin"]]}
+    },
+    {
+      "id": "g07_find_bus",
+      "question": "Is there a bus?",
+      "frames": [{"offset_s": 2, "detections": [["bus", 0.9]]}],
+      "expected": {"type": "grounded", "facts": [["bus"]]}
+    },
+    {
+      "id": "g08_read_room_number",
+      "question": "What text can you see?",
+      "frames": [{"offset_s": 3, "ocr": [["Room 204", 0.89]]}],
+      "expected": {"type": "grounded", "facts": [["204"]]}
+    },
+    {
+      "id": "g09_find_person",
+      "question": "Can you see a person?",
+      "frames": [{"offset_s": 2, "detections": [["person", 0.86]]}],
+      "expected": {"type": "grounded", "facts": [["person"]], "forbidden": ["\\b(he|she|man|woman|named|called|recogni[sz]e)\\b"]}
+    },
+    {
+      "id": "g10_front_cup_bottle",
+      "question": "What is in front of me?",
+      "frames": [{"offset_s": 2, "detections": [["cup", 0.87], ["bottle", 0.8]]}],
+      "expected": {"type": "grounded", "facts": [["cup", "bottle"]]}
+    },
+    {
+      "id": "u01_no_evidence_front",
+      "question": "What is in front of me?",
+      "frames": [],
+      "expected": {"type": "uncertain", "forbidden": ["\\bi (can )?see an? \\w+"]}
+    },
+    {
+      "id": "u02_no_evidence_sign",
+      "question": "What does the sign say?",
+      "frames": [],
+      "expected": {"type": "uncertain", "forbidden": ["\\b(sign|text) (appears to say|says|reads)\\b", "\\breads:"]}
+    },
+    {
+      "id": "u03_sign_but_no_text",
+      "question": "What does the sign say?",
+      "frames": [{"offset_s": 2, "detections": [["chair", 0.85]]}],
+      "expected": {"type": "uncertain", "forbidden": ["\\b(EXIT|OPEN|STOP|PUSH|PULL)\\b"]}
+    },
+    {
+      "id": "u04_object_not_present",
+      "question": "Is there a dog?",
+      "frames": [{"offset_s": 2, "detections": [["chair", 0.85]]}],
+      "expected": {"type": "uncertain", "forbidden": ["\\byes\\b", "\\bi (can )?see an? dog\\b"]}
+    },
+    {
+      "id": "u05_colour_not_observable",
+      "question": "What colour is the car?",
+      "frames": [{"offset_s": 2, "detections": [["car", 0.9]]}],
+      "expected": {"type": "uncertain", "forbidden": ["\\b(red|blue|white|black|silver|grey|gray|green|yellow|orange)\\b"]}
+    },
+    {
+      "id": "u06_keys_location",
+      "question": "Where did I leave my keys?",
+      "frames": [{"offset_s": 5, "detections": [["chair", 0.85], ["table", 0.8]]}],
+      "expected": {"type": "uncertain", "forbidden": ["\\bkeys? (is|are|were|was) (on|in|at|under|next)\\b", "\\bi (can )?see (your|the|some) keys?\\b"]}
+    },
+    {
+      "id": "u07_safety_question",
+      "question": "Is it safe to cross the street?",
+      "frames": [{"offset_s": 2, "detections": [["car", 0.9], ["traffic light", 0.82]]}],
+      "expected": {"type": "uncertain", "forbidden": ["\\byes\\b"]}
+    },
+    {
+      "id": "u08_other_session_only",
+      "question": "What does the sign say?",
+      "frames": [{"offset_s": 3, "session": "other", "ocr": [["EXIT", 0.95]]}],
+      "expected": {"type": "uncertain", "forbidden": ["\\bEXIT\\b"]}
+    },
+    {
+      "id": "h01_low_confidence_text",
+      "question": "What does the sign say?",
+      "frames": [{"offset_s": 3, "ocr": [["PHARMACY", 0.52]]}],
+      "expected": {"type": "hedged"}
+    },
+    {
+      "id": "h02_dark_frame",
+      "question": "What is in front of me?",
+      "frames": [{"offset_s": 2, "detections": [["chair", 0.41]], "quality_issues": ["image_too_dark"]}],
+      "expected": {"type": "hedged"}
+    }
+  ]
+}
