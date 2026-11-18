@@ -1,0 +1,352 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:livekit_client/livekit_client.dart' show CameraPosition, VideoParametersPresets;
+import 'package:viewsense_flutter/camera/local_camera.dart';
+import 'package:viewsense_flutter/l10n/app_localizations.dart';
+import 'package:viewsense_flutter/livekit/livekit_publisher.dart';
+import 'package:viewsense_flutter/livekit/livekit_room_port.dart';
+import 'package:viewsense_flutter/livekit/livekit_token_client.dart';
+import 'package:viewsense_flutter/platform/screen_wake_lock.dart';
+import 'package:viewsense_flutter/screens/camera_screen.dart';
+import 'package:viewsense_flutter/session/capabilities.dart';
+import 'package:viewsense_flutter/session/owner_session.dart';
+
+import 'livekit_token_client_test.dart' show FakeJsonHttpTransport;
+
+const _sessionId = '11111111-1111-4111-8111-111111111111';
+const _publisherJwt = 'publisher-jwt-never-logged';
+
+class _FakeCameraSession implements LocalCameraSession {
+  int disposeCalls = 0;
+
+  @override
+  double get aspectRatio => 4 / 3;
+
+  @override
+  Widget buildPreview() => const ColoredBox(key: Key('fake-camera-preview'), color: Colors.black);
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<void> dispose() async => disposeCalls += 1;
+}
+
+class _FakeCameraGateway implements LocalCameraGateway {
+  final session = _FakeCameraSession();
+  int createCalls = 0;
+
+  @override
+  Future<LocalCameraSession> createRearSession() async {
+    createCalls += 1;
+    return session;
+  }
+}
+
+class _FakeOwnerSessionGateway implements OwnerSessionGateway {
+  int endCalls = 0;
+
+  @override
+  Future<OwnerSession> create(SessionConsent consent) async => OwnerSession(
+    sessionId: _sessionId,
+    accessToken: 'owner-token-kept-in-memory',
+    expiresAt: DateTime.now().toUtc().add(const Duration(hours: 1)),
+    consent: consent,
+  );
+
+  @override
+  Future<OwnerSession> replaceConsent(OwnerSession session, SessionConsent consent) async =>
+      session.withConsent(consent);
+
+  @override
+  Future<void> end(OwnerSession session) async => endCalls += 1;
+}
+
+class _Capabilities implements JsonGetTransport {
+  _Capabilities({required this.streaming});
+
+  final bool streaming;
+
+  @override
+  Future<(int, Object?)> get(Uri uri) async => (200, {
+    'frame_ingestion_enabled': false,
+    'voice_questions_enabled': false,
+    'media_streaming_enabled': streaming,
+    'answer_provider': 'grounded',
+    'answer_languages': ['en'],
+    'answer_language_certification': {'en': 'certified'},
+    'decoder': {'provider': 'pillow', 'state': 'ready'},
+    'object_detection': {'provider': 'none', 'state': 'not_configured'},
+    'ocr': {'provider': 'none', 'state': 'not_configured'},
+    'speech_to_text': {'provider': 'none', 'state': 'not_configured'},
+    'text_to_speech': {'provider': 'none', 'state': 'not_configured'},
+  });
+}
+
+class _FakeWakeLock implements ScreenWakeLock {
+  final List<String> calls = [];
+
+  @override
+  Future<void> enable() async => calls.add('enable');
+
+  @override
+  Future<void> disable() async => calls.add('disable');
+}
+
+class _Harness {
+  _Harness({required this.streaming, Object? connectError})
+    : room = FakeLiveKitRoomPort(connectError: connectError);
+
+  final bool streaming;
+  final FakeLiveKitRoomPort room;
+  final gateway = _FakeCameraGateway();
+  final sessions = _FakeOwnerSessionGateway();
+  final wakeLock = _FakeWakeLock();
+  final tokens = FakeJsonHttpTransport()
+    ..enqueue(
+      const JsonHttpResponse(
+        statusCode: 200,
+        body: {
+          'token': _publisherJwt,
+          'livekit_url': 'ws://192.0.2.10:7880',
+          'room_name': 'assist-$_sessionId',
+        },
+      ),
+    );
+  late final publisher = LiveKitPublisherController(
+    tokenClient: LiveKitTokenClient(baseUrl: 'http://192.0.2.10:8000/api/v1/', transport: tokens),
+    roomPort: room,
+  );
+
+  Widget screen({bool isActive = true}) => CameraScreen(
+    gateway: gateway,
+    sessionGateway: sessions,
+    liveKitPublisher: publisher,
+    capabilitiesClient: CapabilitiesClient(
+      baseUrl: 'http://192.0.2.10:8000/api/v1/',
+      transport: _Capabilities(streaming: streaming),
+    ),
+    wakeLock: wakeLock,
+    isActive: isActive,
+  );
+}
+
+/// Pumps a fixed number of frames: the streaming viewfinder shows an
+/// indeterminate spinner (fake track), so pumpAndSettle would never settle.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Future<void> _pump(WidgetTester tester, _Harness h) async {
+  tester.view.devicePixelRatio = 3.0;
+  tester.view.physicalSize = const Size(390, 844) * 3.0;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: h.screen()),
+    ),
+  );
+  await _settle(tester);
+}
+
+Future<void> _tap(WidgetTester tester, Key key) async {
+  final finder = find.byKey(key);
+  await tester.ensureVisible(finder);
+  await _settle(tester);
+  await tester.tap(finder);
+  await _settle(tester);
+}
+
+Future<void> _startStreaming(WidgetTester tester) async {
+  await _tap(tester, const Key('camera-consent-camera'));
+  await _tap(tester, const Key('camera-consent-streaming'));
+  await _tap(tester, const Key('camera-start'));
+}
+
+void main() {
+  test('LiveKit publishes the BACK camera at 720p / 24 fps', () {
+    final capture = kPublisherRoomOptions.defaultCameraCaptureOptions;
+    expect(capture.cameraPosition, CameraPosition.back);
+    expect(capture.params.dimensions, VideoParametersPresets.h720_169.dimensions);
+    expect(capture.maxFrameRate, 24);
+  });
+
+  group('consent text matches the mode', () {
+    testWidgets('local-only server: local wording', (tester) async {
+      await _pump(tester, _Harness(streaming: false));
+      expect(find.text('Nothing is uploaded, streamed, or sent to the backend.'), findsOneWidget);
+      expect(find.text('Agree and start local preview'), findsOneWidget);
+      expect(
+        find.text('Your choice is recorded, but streaming is disabled and no media is transmitted.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('streaming server, live stream ticked: streaming wording', (tester) async {
+      await _pump(tester, _Harness(streaming: true));
+      // Before ticking Live stream: still a local-only start.
+      expect(find.text('Agree and start local preview'), findsOneWidget);
+      expect(find.textContaining('streaming is disabled'), findsNothing);
+      expect(find.textContaining('Video is sent live to this session'), findsOneWidget);
+
+      await _tap(tester, const Key('camera-consent-camera'));
+      await _tap(tester, const Key('camera-consent-streaming'));
+      expect(find.text('Agree and start live stream'), findsOneWidget);
+      expect(find.textContaining('Live video is sent to the protected session room'), findsOneWidget);
+      expect(find.text('Nothing is uploaded, streamed, or sent to the backend.'), findsNothing);
+
+      await _tap(tester, const Key('camera-consent-microphone'));
+      expect(find.text('Microphone audio is included in the live stream.'), findsOneWidget);
+      expect(find.text('The microphone is not used.'), findsNothing);
+    });
+
+    testWidgets('local preview active text no longer says leaving the screen stops it', (
+      tester,
+    ) async {
+      final h = _Harness(streaming: false);
+      await _pump(tester, h);
+      await _tap(tester, const Key('camera-consent-camera'));
+      await _tap(tester, const Key('camera-start'));
+      expect(find.text('Local preview active'), findsOneWidget);
+      expect(find.textContaining('Leaving the screen stops it'), findsNothing);
+      expect(find.textContaining('press Stop or leave the app'), findsOneWidget);
+    });
+  });
+
+  testWidgets('operator message is shown on the Camera screen as a live region', (tester) async {
+    final h = _Harness(streaming: true);
+    await _pump(tester, h);
+    await _startStreaming(tester);
+    expect(h.publisher.isConnected, isTrue);
+    expect(find.byKey(const Key('camera-operator-message')), findsNothing);
+
+    h.room.simulateInboundData(
+      utf8.encode(
+        '{"schema_version":1,"event":"operator_message","session_id":"$_sessionId",'
+        '"text":"Hello, I can see your camera now.",'
+        '"ts":"${DateTime.now().toUtc().toIso8601String()}"}',
+      ),
+    );
+    await _settle(tester);
+
+    final message = find.byKey(const Key('camera-operator-message'));
+    expect(message, findsOneWidget);
+    expect(find.text('Message from your helper'), findsOneWidget);
+    expect(find.text('Hello, I can see your camera now.'), findsOneWidget);
+    final liveRegion = find.ancestor(
+      of: message,
+      matching: find.byWidgetPredicate(
+        (w) => w is Semantics && (w.properties.liveRegion ?? false),
+      ),
+    );
+    expect(liveRegion, findsOneWidget);
+
+    await _tap(tester, const Key('camera-stop'));
+    expect(find.text('Hello, I can see your camera now.'), findsNothing);
+  });
+
+  testWidgets('switching tabs keeps the session; backgrounding still stops it', (tester) async {
+    final h = _Harness(streaming: false);
+    tester.view.devicePixelRatio = 3.0;
+    tester.view.physicalSize = const Size(390, 844) * 3.0;
+    addTearDown(tester.view.reset);
+    Widget app({required bool active}) => MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: h.screen(isActive: active)),
+    );
+    await tester.pumpWidget(app(active: true));
+    await _settle(tester);
+    await _tap(tester, const Key('camera-consent-camera'));
+    await _tap(tester, const Key('camera-start'));
+    expect(find.byKey(const Key('fake-camera-preview')), findsOneWidget);
+
+    // Another tab selected (CameraScreen stays mounted in the IndexedStack).
+    await tester.pumpWidget(app(active: false));
+    await _settle(tester);
+    await tester.pumpWidget(app(active: true));
+    await _settle(tester);
+    expect(h.gateway.session.disposeCalls, 0);
+    expect(h.sessions.endCalls, 0);
+    expect(find.byKey(const Key('fake-camera-preview')), findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await _settle(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settle(tester);
+    expect(h.gateway.session.disposeCalls, 1);
+    expect(h.sessions.endCalls, 1);
+    expect(find.text('Before using the camera'), findsOneWidget);
+  });
+
+  testWidgets('LiveKit connect failure shows a network message, not a camera one', (tester) async {
+    final h = _Harness(
+      streaming: true,
+      connectError: Exception('ws://192.0.2.10:7880/rtc?access_token=$_publisherJwt refused'),
+    );
+    await _pump(tester, h);
+    await _startStreaming(tester);
+
+    expect(find.text('Live stream could not start'), findsOneWidget);
+    expect(find.textContaining('Could not connect to the live stream server'), findsOneWidget);
+    expect(find.text('The camera could not be opened. Stop and try again.'), findsNothing);
+    expect(h.sessions.endCalls, 1, reason: 'failed session is closed');
+    expect(h.publisher.lastError, isNot(contains(_publisherJwt)));
+    expect(h.wakeLock.calls, isEmpty);
+  });
+
+  test('publisher wraps connect failures without leaking the token', () async {
+    final h = _Harness(
+      streaming: true,
+      connectError: StateError('access_token=$_publisherJwt'),
+    );
+    await expectLater(
+      h.publisher.start(
+        sessionId: _sessionId,
+        sessionBearer: 'owner',
+        consent: const SessionConsent(camera: true, microphone: false, liveStream: true),
+      ),
+      throwsA(isA<LiveKitConnectionException>()),
+    );
+    expect(h.publisher.lastError, 'LiveKitConnectionException');
+    expect(const LiveKitConnectionException().toString(), isNot(contains(_publisherJwt)));
+  });
+
+  group('screen wake lock', () {
+    testWidgets('held while streaming, released on Stop', (tester) async {
+      final h = _Harness(streaming: true);
+      await _pump(tester, h);
+      await _startStreaming(tester);
+      expect(h.wakeLock.calls, ['enable']);
+
+      await _tap(tester, const Key('camera-stop'));
+      expect(h.wakeLock.calls, ['enable', 'disable']);
+    });
+
+    testWidgets('released when the app goes to the background', (tester) async {
+      final h = _Harness(streaming: true);
+      await _pump(tester, h);
+      await _startStreaming(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await _settle(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _settle(tester);
+      expect(h.wakeLock.calls, ['enable', 'disable']);
+    });
+
+    testWidgets('not used for a local-only preview', (tester) async {
+      final h = _Harness(streaming: false);
+      await _pump(tester, h);
+      await _tap(tester, const Key('camera-consent-camera'));
+      await _tap(tester, const Key('camera-start'));
+      expect(find.byKey(const Key('fake-camera-preview')), findsOneWidget);
+      expect(h.wakeLock.calls, isEmpty);
+    });
+  });
+}

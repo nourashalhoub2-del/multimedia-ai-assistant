@@ -8,7 +8,9 @@ import '../camera/local_camera.dart';
 import '../l10n/app_localizations.dart';
 import '../livekit/livekit_publisher.dart';
 import '../livekit/livekit_token_client.dart';
+import '../livekit/operator_messages.dart';
 import '../livekit/publisher_consent.dart';
+import '../platform/screen_wake_lock.dart';
 import '../session/capabilities.dart';
 import '../session/owner_session.dart';
 import '../theme/app_colors.dart';
@@ -26,10 +28,12 @@ enum _CameraPhase {
   restricted,
   unavailable,
   sessionError,
+  streamConnectError,
   error,
 }
 
-/// Consent-gated, local-only preview. This screen has no media output API.
+/// Consent-gated camera: local preview, or LiveKit publishing when the server
+/// enables streaming and the user consents to a live stream.
 class CameraScreen extends StatefulWidget {
   const CameraScreen({
     super.key,
@@ -38,6 +42,7 @@ class CameraScreen extends StatefulWidget {
     this.liveKitPublisher,
     this.capabilitiesClient,
     this.viewerGrantClient,
+    this.wakeLock,
     this.onOwnerSessionChanged,
     this.isActive = true,
   });
@@ -47,6 +52,7 @@ class CameraScreen extends StatefulWidget {
   final LiveKitPublisherController? liveKitPublisher;
   final CapabilitiesClient? capabilitiesClient;
   final ViewerGrantClient? viewerGrantClient;
+  final ScreenWakeLock? wakeLock;
   final ValueChanged<OwnerSession?>? onOwnerSessionChanged;
   final bool isActive;
 
@@ -66,6 +72,9 @@ class _CameraScreenState extends State<CameraScreen>
       widget.capabilitiesClient ?? CapabilitiesClient();
   late final ViewerGrantClient _viewerGrantClient =
       widget.viewerGrantClient ?? ViewerGrantClient();
+  late final ScreenWakeLock _wakeLock =
+      widget.wakeLock ?? const PluginScreenWakeLock();
+  bool _wakeLockHeld = false;
   bool _shareInFlight = false;
   SessionDataException? _shareFailure;
   /// After the first capabilities fetch: `true` only when the backend enables streaming.
@@ -123,16 +132,8 @@ class _CameraScreenState extends State<CameraScreen>
     }
   }
 
-  @override
-  void didUpdateWidget(covariant CameraScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.isActive && !widget.isActive) {
-      // Session notifications must run outside the current widget build.
-      scheduleMicrotask(() {
-        if (mounted) unawaited(_stopPreview());
-      });
-    }
-  }
+  // Switching tabs keeps the session (B3: operator messages and History need
+  // it while streaming). Backgrounding and screen lock still stop it below.
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -212,7 +213,18 @@ class _CameraScreenState extends State<CameraScreen>
         return;
       }
       setState(() => _phase = _CameraPhase.active);
+      if (streamViaLiveKit) _holdWakeLock();
       _revealViewfinder();
+    } on LiveKitConnectionException {
+      await _disposeCandidateIfOwned(candidate);
+      await _liveKitPublisher.stop();
+      if (owner != null) await _closeOwnerSession(owner);
+      if (_isCurrent(operation)) {
+        setState(() {
+          _setOwnerSession(null);
+          _phase = _CameraPhase.streamConnectError;
+        });
+      }
     } on LiveKitTokenException catch (error) {
       await _disposeCandidateIfOwned(candidate);
       await _liveKitPublisher.stop();
@@ -279,8 +291,19 @@ class _CameraScreenState extends State<CameraScreen>
     });
   }
 
-  bool _isCurrent(int operation) =>
-      mounted && widget.isActive && operation == _operation;
+  bool _isCurrent(int operation) => mounted && operation == _operation;
+
+  void _holdWakeLock() {
+    if (_wakeLockHeld) return;
+    _wakeLockHeld = true;
+    unawaited(_wakeLock.enable());
+  }
+
+  void _releaseWakeLock() {
+    if (!_wakeLockHeld) return;
+    _wakeLockHeld = false;
+    unawaited(_wakeLock.disable());
+  }
 
   Future<void> _disposeCandidateIfOwned(LocalCameraSession? candidate) async {
     if (candidate != null && identical(_session, candidate)) {
@@ -301,6 +324,7 @@ class _CameraScreenState extends State<CameraScreen>
 
   (LocalCameraSession?, OwnerSession?) _detachSessions() {
     _operation += 1;
+    _releaseWakeLock();
     _expiryTimer?.cancel();
     _expiryTimer = null;
     final session = _session;
@@ -415,7 +439,12 @@ class _CameraScreenState extends State<CameraScreen>
     final l10n = AppLocalizations.of(context);
     return ScreenLayout(
       children: [
-        ScreenHeading(l10n.cameraTitle, description: l10n.cameraDescription),
+        ScreenHeading(
+          l10n.cameraTitle,
+          description: _canOfferLiveStreaming
+              ? l10n.cameraDescriptionStreaming
+              : l10n.cameraDescription,
+        ),
         const SizedBox(height: 20),
         if (_phase == _CameraPhase.active &&
             (_session != null || _liveKitPublisher.isConnected))
@@ -516,6 +545,24 @@ class _CameraScreenState extends State<CameraScreen>
               ? l10n.cameraLiveStreamActiveBody
               : l10n.cameraPreviewActiveBody,
         ),
+        ValueListenableBuilder<OperatorMessage?>(
+          valueListenable: _liveKitPublisher.operatorInboxMessage,
+          builder: (context, message, _) {
+            if (message == null || !streaming) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsetsDirectional.only(top: 16),
+              child: Semantics(
+                liveRegion: true,
+                child: _StatusMessage(
+                  key: const Key('camera-operator-message'),
+                  icon: Icons.chat_bubble_outline,
+                  title: l10n.cameraOperatorMessageTitle,
+                  body: message.text,
+                ),
+              ),
+            );
+          },
+        ),
         if (_ownerSession != null) ...[
           const SizedBox(height: 16),
           Semantics(
@@ -599,11 +646,14 @@ class _CameraScreenState extends State<CameraScreen>
   Widget _buildConsentPanel(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    // Streaming mode: the server allows it and the user ticked Live stream.
+    final streamingMode = _canOfferLiveStreaming && _streamingConsent;
     final errorMessage = switch (_phase) {
       _CameraPhase.denied => l10n.cameraPermissionDenied,
       _CameraPhase.restricted => l10n.cameraPermissionRestricted,
       _CameraPhase.unavailable => l10n.cameraUnavailable,
       _CameraPhase.sessionError => _sessionErrorMessage(l10n),
+      _CameraPhase.streamConnectError => l10n.cameraStreamConnectError,
       _CameraPhase.error => l10n.cameraStartError,
       _ => null,
     };
@@ -628,7 +678,13 @@ class _CameraScreenState extends State<CameraScreen>
               ),
             ),
             const SizedBox(height: 8),
-            Text(l10n.cameraConsentBody, style: theme.textTheme.bodyLarge),
+            Text(
+              _canOfferLiveStreaming
+                  ? l10n.cameraConsentBodyStreaming
+                  : l10n.cameraConsentBody,
+              key: const Key('camera-consent-body'),
+              style: theme.textTheme.bodyLarge,
+            ),
             const SizedBox(height: 8),
             Text(
               l10n.cameraConsentPolicyDraft,
@@ -641,14 +697,26 @@ class _CameraScreenState extends State<CameraScreen>
               icon: Icons.no_photography_outlined,
               text: l10n.cameraNoCapture,
             ),
-            _PrivacyPoint(
-              icon: Icons.cloud_off_outlined,
-              text: l10n.cameraNoTransfer,
-            ),
-            _PrivacyPoint(
-              icon: Icons.mic_off_outlined,
-              text: l10n.cameraNoAudio,
-            ),
+            if (streamingMode)
+              _PrivacyPoint(
+                icon: Icons.sensors,
+                text: l10n.cameraStreamingTransfer,
+              )
+            else
+              _PrivacyPoint(
+                icon: Icons.cloud_off_outlined,
+                text: l10n.cameraNoTransfer,
+              ),
+            if (streamingMode && _microphoneConsent)
+              _PrivacyPoint(
+                icon: Icons.mic_none_outlined,
+                text: l10n.cameraStreamingAudio,
+              )
+            else
+              _PrivacyPoint(
+                icon: Icons.mic_off_outlined,
+                text: l10n.cameraNoAudio,
+              ),
             const SizedBox(height: 8),
             CheckboxListTile(
               key: const Key('camera-consent-camera'),
@@ -670,7 +738,11 @@ class _CameraScreenState extends State<CameraScreen>
                         setState(() => _microphoneConsent = value ?? false),
               controlAffinity: ListTileControlAffinity.leading,
               title: Text(l10n.cameraConsentMicrophone),
-              subtitle: Text(l10n.cameraConsentMicrophoneUnavailable),
+              subtitle: Text(
+                _canOfferLiveStreaming
+                    ? l10n.cameraConsentMicrophoneStreaming
+                    : l10n.cameraConsentMicrophoneUnavailable,
+              ),
             ),
             CheckboxListTile(
               key: const Key('camera-consent-streaming'),
@@ -682,13 +754,19 @@ class _CameraScreenState extends State<CameraScreen>
                         setState(() => _streamingConsent = value ?? false),
               controlAffinity: ListTileControlAffinity.leading,
               title: Text(l10n.cameraConsentStreaming),
-              subtitle: Text(l10n.cameraConsentStreamingUnavailable),
+              subtitle: Text(
+                _canOfferLiveStreaming
+                    ? l10n.cameraConsentStreamingAvailable
+                    : l10n.cameraConsentStreamingUnavailable,
+              ),
             ),
             if (errorMessage != null) ...[
               const SizedBox(height: 8),
               _StatusMessage(
                 icon: Icons.error_outline,
-                title: l10n.cameraCouldNotStart,
+                title: _phase == _CameraPhase.streamConnectError
+                    ? l10n.cameraStreamConnectErrorTitle
+                    : l10n.cameraCouldNotStart,
                 body: errorMessage,
               ),
             ],
@@ -707,6 +785,8 @@ class _CameraScreenState extends State<CameraScreen>
               label: Text(
                 _phase == _CameraPhase.starting
                     ? l10n.cameraStartingPreview
+                    : streamingMode
+                    ? l10n.cameraAgreeAndStartStream
                     : l10n.cameraAgreeAndStart,
               ),
             ),

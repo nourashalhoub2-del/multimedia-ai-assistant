@@ -321,7 +321,7 @@ void main() {
     expect(find.byKey(const Key('fake-camera-preview')), findsNothing);
   });
 
-  testWidgets('leaving the Camera tab stops preview and withdraws consent', (
+  testWidgets('leaving the Camera tab keeps the session and preview', (
     tester,
   ) async {
     final session = _FakeCameraSession();
@@ -331,16 +331,12 @@ void main() {
     await _consentAndStart(tester);
 
     await tapTab(tester, 'nav-home');
-    expect(session.disposeCalls, 1);
+    expect(session.disposeCalls, 0);
+    expect(sessions.endCalls, 0);
 
     await tapTab(tester, 'nav-camera');
-    expect(find.text('Before using the camera'), findsOneWidget);
-    expect(find.byKey(const Key('fake-camera-preview')), findsNothing);
-    expect(
-      gateway.createCalls,
-      1,
-      reason: 'tab return must not restart the camera',
-    );
+    expect(find.byKey(const Key('fake-camera-preview')), findsOneWidget);
+    expect(gateway.createCalls, 1, reason: 'the same session continues');
   });
 
   for (final background in [
@@ -771,7 +767,7 @@ void main() {
       expect(gateway.createCalls, 1);
     });
 
-    testWidgets('leaving during session creation never opens the camera', (
+    testWidgets('leaving the tab during session creation still completes it', (
       tester,
     ) async {
       final createGate = Completer<void>();
@@ -790,9 +786,10 @@ void main() {
       createGate.complete();
       await tester.pumpAndSettle();
 
-      expect(gateway.createCalls, 0, reason: 'camera never opened');
-      expect(sessions.endCalls, 1, reason: 'late session is closed');
-      expect(sessions.replacementConsents.single.camera, isFalse);
+      expect(gateway.createCalls, 1, reason: 'tab switches keep the session');
+      expect(sessions.endCalls, 0);
+      await tapTab(tester, 'nav-camera');
+      expect(find.byKey(const Key('fake-camera-preview')), findsOneWidget);
     });
 
     testWidgets('backgrounding during session creation closes it', (
