@@ -170,6 +170,7 @@ class VisionPipeline:
         image_bytes: bytes,
         declared_mime: str | None = None,
         should_continue: Callable[[], bool] | None = None,
+        run_ocr: bool = True,
     ) -> VisionResult:
         if not session_active:
             raise ConsentRequired("Session is not active.")
@@ -205,7 +206,16 @@ class VisionPipeline:
         detections, detection_run = self._detect(decoded, issues)
         timings["detection"] = detection_run.latency_ms or 0.0
         checkpoint()
-        ocr_lines, ocr_run = self._read(decoded, issues)
+        if run_ocr:
+            ocr_lines, ocr_run = self._read(decoded, issues)
+        else:
+            ocr_lines = []
+            ocr_run = AnalysisRun(
+                provider=self.ocr.name if self.ocr is not None else "none",
+                model_version=self.ocr.model_version if self.ocr is not None else None,
+                status="unavailable",
+                issue="sampling_policy",
+            )
         timings["ocr"] = ocr_run.latency_ms or 0.0
         checkpoint()
         clip_embedding, embedding_run = self._embed(decoded, issues)

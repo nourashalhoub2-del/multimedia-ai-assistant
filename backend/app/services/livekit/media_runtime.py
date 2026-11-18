@@ -49,6 +49,7 @@ def build_livekit_media_runtime(
     limits = SamplerLimits(
         sample_interval_ms=settings.livekit_sample_interval_ms,
         queue_max=settings.livekit_sample_queue_max,
+        ocr_interval_ms=settings.livekit_ocr_interval_ms,
     )
     sampler = LiveKitFrameSampler(
         registry=registry,

@@ -28,9 +28,13 @@ def validate_livekit_frame_sampler(settings: Settings) -> None:
             "and LIVEKIT_API_SECRET."
         )
     interval = settings.livekit_sample_interval_ms
-    if not (333 <= interval <= 1000):
+    if not (1000 <= interval <= 60_000):
         raise RuntimeError(
-            "LIVEKIT_SAMPLE_INTERVAL_MS must be between 333 and 1000 (1–3 FPS)."
+            "LIVEKIT_SAMPLE_INTERVAL_MS must be between 1000 and 60000 (at most 1 FPS)."
         )
     if settings.livekit_sample_queue_max < 1 or settings.livekit_sample_queue_max > 32:
         raise RuntimeError("LIVEKIT_SAMPLE_QUEUE_MAX must be between 1 and 32.")
+    if not (interval <= settings.livekit_ocr_interval_ms <= 60_000):
+        raise RuntimeError(
+            "LIVEKIT_OCR_INTERVAL_MS must be between LIVEKIT_SAMPLE_INTERVAL_MS and 60000."
+        )

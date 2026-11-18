@@ -9,7 +9,8 @@ Architecture:
   * **RTC subscription path:** ``room_subscriber.py`` joins assist rooms and feeds frames
     through ``RtcVideoTrackSource`` when ``livekit`` is installed and the coordinator is active.
 
-Sampling defaults to ~2 FPS (500 ms); safe range 333–1000 ms (3–1 FPS).
+Sampling defaults to 1 FPS. OCR uses a slower cadence so CPU inference cannot
+build an unbounded live-video backlog.
 """
 
 from __future__ import annotations
@@ -64,14 +65,17 @@ class VideoTrackSource:
 
 @dataclass
 class SamplerLimits:
-    sample_interval_ms: int = 500
-    queue_max: int = 4
+    sample_interval_ms: int = 1000
+    queue_max: int = 1
+    ocr_interval_ms: int = 5000
 
     def __post_init__(self) -> None:
-        if not (333 <= self.sample_interval_ms <= 1000):
-            raise ValueError("sample_interval_ms must be between 333 and 1000 (1–3 FPS).")
+        if not (1000 <= self.sample_interval_ms <= 60_000):
+            raise ValueError("sample_interval_ms must be between 1000 and 60000 (at most 1 FPS).")
         if self.queue_max < 1 or self.queue_max > 32:
             raise ValueError("queue_max must be between 1 and 32")
+        if not (self.sample_interval_ms <= self.ocr_interval_ms <= 60_000):
+            raise ValueError("ocr_interval_ms must be between sample_interval_ms and 60000")
 
 
 @dataclass
@@ -88,6 +92,7 @@ class SamplerMetrics:
 class _SessionSamplerState:
     subscription: StreamSubscription | None = None
     last_sample_monotonic: float = 0.0
+    last_ocr_monotonic: float | None = None
     pending: int = 0
 
 
@@ -169,6 +174,13 @@ class LiveKitFrameSampler:
                 self.metrics.dropped_queue_full += 1
                 return
             state.last_sample_monotonic = now
+            previous_ocr_monotonic = state.last_ocr_monotonic
+            run_ocr = (
+                state.last_ocr_monotonic is None
+                or now - state.last_ocr_monotonic >= self._limits.ocr_interval_ms / 1000.0
+            )
+            if run_ocr:
+                state.last_ocr_monotonic = now
             state.pending += 1
         self.metrics.sampled += 1
         if self._worker is not None:
@@ -177,28 +189,35 @@ class LiveKitFrameSampler:
                 image_bytes=packet.image_bytes,
                 content_type=packet.content_type,
                 captured_at=packet.captured_at,
+                run_ocr=run_ocr,
             )
             if not self._worker.submit(job):
                 self.metrics.processed_failed += 1
+                self.metrics.dropped_queue_full += 1
                 with self._lock:
                     st = self._sessions.get(session_id)
                     if st is not None:
                         st.pending = max(0, st.pending - 1)
+                        if run_ocr and st.last_ocr_monotonic == now:
+                            st.last_ocr_monotonic = previous_ocr_monotonic
             return
         threading.Thread(
             target=self._ingest_frame,
-            args=(session_id, packet),
+            args=(session_id, packet, run_ocr),
             name=f"lk-sampler-{session_id}",
             daemon=True,
         ).start()
 
-    def _ingest_frame(self, session_id: UUID, packet: VideoFramePacket) -> None:
+    def _ingest_frame(
+        self, session_id: UUID, packet: VideoFramePacket, run_ocr: bool
+    ) -> None:
         try:
             outcome = self._ingestion.ingest(
                 session_id=session_id,
                 image_bytes=packet.image_bytes,
                 content_type=packet.content_type,
                 captured_at=packet.captured_at,
+                run_ocr=run_ocr,
             )
             if outcome.stored:
                 self.metrics.processed_ok += 1
@@ -220,6 +239,10 @@ class LiveKitFrameSampler:
             self.metrics.processed_ok += 1
         else:
             self.metrics.processed_failed += 1
+        with self._lock:
+            state = self._sessions.get(job.session_id)
+            if state is not None:
+                state.pending = max(0, state.pending - 1)
 
 
 class InMemoryVideoTrackSource(VideoTrackSource):
