@@ -1,5 +1,6 @@
 import '../network/retrying_json_transport.dart';
 import '../session/owner_session.dart';
+import 'live_detections.dart';
 
 /// Task 31 — owner-authenticated `/frames`, `/history`, `/questions`.
 enum SessionDataFailure {
@@ -110,7 +111,10 @@ class QuestionAnswer {
   final int evidenceCount;
   final DateTime createdAt;
 
-  factory QuestionAnswer.fromJson(Map<String, Object?> json, String expectedSessionId) {
+  factory QuestionAnswer.fromJson(
+    Map<String, Object?> json,
+    String expectedSessionId,
+  ) {
     final sessionId = json['session_id']! as String;
     if (sessionId != expectedSessionId) {
       throw const FormatException('session_id mismatch');
@@ -133,39 +137,63 @@ class QuestionAnswer {
   }
 }
 
-List<String> _stringList(Object? value) =>
-    value is List ? value.whereType<String>().toList(growable: false) : const [];
+List<String> _stringList(Object? value) => value is List
+    ? value.whereType<String>().toList(growable: false)
+    : const [];
 
 class SessionDataClient {
   SessionDataClient({
     String baseUrl = kApiBaseUrl,
     JsonHttpTransport? transport,
   }) : _base = _parseApiBase(baseUrl),
-       _transport = transport ??
-           RetryingJsonHttpTransport(DartIoJsonHttpTransport());
+       _transport =
+           transport ?? RetryingJsonHttpTransport(DartIoJsonHttpTransport());
 
   final Uri? _base;
   final JsonHttpTransport _transport;
 
   static final _questionLanguagePattern = RegExp(r'^[a-z]{2}$');
 
+  Future<LiveObservation?> latestObservation(OwnerSession session) async {
+    final page = await _getAuthorized(
+      session,
+      'sessions/${session.sessionId}/observations',
+      {'session_id': session.sessionId, 'limit': '1', 'order': 'desc'},
+    );
+    _expectSessionId(page['session_id'], session.sessionId);
+    final observations = page['observations'];
+    if (observations is! List) {
+      throw const SessionDataException(SessionDataFailure.invalidResponse);
+    }
+    if (observations.isEmpty) return null;
+    final item = observations.first;
+    if (item is! Map<String, Object?>) {
+      throw const SessionDataException(SessionDataFailure.invalidResponse);
+    }
+    try {
+      return LiveObservation.fromJson(item);
+    } on FormatException {
+      throw const SessionDataException(SessionDataFailure.invalidResponse);
+    } on TypeError {
+      throw const SessionDataException(SessionDataFailure.invalidResponse);
+    }
+  }
+
   Future<List<FramePreview>> listFrames(
     OwnerSession session, {
     int limit = 20,
     String? cursor,
   }) async {
-    final page = await _getAuthorized(
-      session,
-      'frames',
-      {
-        'session_id': session.sessionId,
-        'limit': '${_clampLimit(limit)}',
-        'cursor': ?cursor,
-      },
-    );
+    final page = await _getAuthorized(session, 'frames', {
+      'session_id': session.sessionId,
+      'limit': '${_clampLimit(limit)}',
+      'cursor': ?cursor,
+    });
     _expectSessionId(page['session_id'], session.sessionId);
     final frames = page['frames'];
-    if (frames is! List) throw const SessionDataException(SessionDataFailure.invalidResponse);
+    if (frames is! List) {
+      throw const SessionDataException(SessionDataFailure.invalidResponse);
+    }
     if (frames.isEmpty) return const [];
     final out = <FramePreview>[];
     for (final item in frames) {
@@ -188,18 +216,16 @@ class SessionDataClient {
     int limit = 20,
     String? cursor,
   }) async {
-    final page = await _getAuthorized(
-      session,
-      'history',
-      {
-        'session_id': session.sessionId,
-        'limit': '${_clampLimit(limit)}',
-        'cursor': ?cursor,
-      },
-    );
+    final page = await _getAuthorized(session, 'history', {
+      'session_id': session.sessionId,
+      'limit': '${_clampLimit(limit)}',
+      'cursor': ?cursor,
+    });
     _expectSessionId(page['session_id'], session.sessionId);
     final items = page['items'];
-    if (items is! List) throw const SessionDataException(SessionDataFailure.invalidResponse);
+    if (items is! List) {
+      throw const SessionDataException(SessionDataFailure.invalidResponse);
+    }
     if (items.isEmpty) return const [];
     final out = <HistoryEntry>[];
     for (final item in items) {
@@ -325,7 +351,9 @@ class SessionDataClient {
     if (response.statusCode == 422 || response.statusCode == 400) {
       final err = response.body['error'];
       if (err == 'unsupported_language') {
-        throw const SessionDataException(SessionDataFailure.unsupportedLanguage);
+        throw const SessionDataException(
+          SessionDataFailure.unsupportedLanguage,
+        );
       }
       throw const SessionDataException(SessionDataFailure.validationError);
     }
@@ -354,7 +382,10 @@ class SessionDataClient {
 
   static Uri? _parseApiBase(String value) {
     final uri = Uri.tryParse(value.trim());
-    if (value.trim().isEmpty || uri == null || !uri.hasScheme || uri.host.isEmpty) {
+    if (value.trim().isEmpty ||
+        uri == null ||
+        !uri.hasScheme ||
+        uri.host.isEmpty) {
       return null;
     }
     final path = uri.path.endsWith('/') ? uri.path : '${uri.path}/';

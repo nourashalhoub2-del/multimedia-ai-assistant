@@ -11,6 +11,8 @@ import {
 import { SessionEventDedupe } from "../livekit/sessionEventDedupe";
 import { parseSessionEvent, type SessionDataNotification } from "../livekit/sessionEvents";
 import { fetchLiveKitViewerToken, type LiveKitTokenBundle } from "../livekit/viewerToken";
+import type { Observation, ViewerClient } from "../api/client";
+import { containedVideoRect, isFreshObservation, scaleBoundingBox, type DisplayRect } from "./detectionOverlay";
 
 export type LiveStreamPhase = "idle" | "fetching_token" | "connecting" | "connected" | "error" | "disconnected";
 
@@ -27,6 +29,7 @@ export interface LiveStreamPanelProps {
   onPhaseChange?: (phase: LiveStreamPhase) => void;
   liveKitRole?: "viewer" | "operator";
   onOperatorSendReady?: (send: (text: string) => Promise<{ ok: boolean; error?: string }>) => void;
+  client?: ViewerClient;
 }
 
 function attachVideo(track: RemoteTrack, element: HTMLVideoElement | null) {
@@ -45,6 +48,7 @@ export function LiveStreamPanel({
   onPhaseChange,
   liveKitRole = "viewer",
   onOperatorSendReady,
+  client,
 }: LiveStreamPanelProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -52,6 +56,8 @@ export function LiveStreamPanel({
   const [phase, setPhase] = useState<LiveStreamPhase>("idle");
   const [detail, setDetail] = useState<string | null>(null);
   const [publisherIdentity, setPublisherIdentity] = useState<string | null>(null);
+  const [observation, setObservation] = useState<Observation | null>(null);
+  const [videoRect, setVideoRect] = useState<DisplayRect | null>(null);
   const dedupeRef = useRef(new SessionEventDedupe());
 
   useEffect(() => {
@@ -163,6 +169,72 @@ export function LiveStreamPanel({
     };
   }, [enabled, apiBase, sessionId, viewerBearer, roomFactory, tokenFetcher, onSessionEvent, liveKitRole]);
 
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || phase !== "connected") {
+      setVideoRect(null);
+      return;
+    }
+    const update = () => {
+      setVideoRect(
+        containedVideoRect(
+          { width: video.clientWidth, height: video.clientHeight },
+          { width: video.videoWidth, height: video.videoHeight },
+        ),
+      );
+    };
+    update();
+    video.addEventListener("loadedmetadata", update);
+    video.addEventListener("resize", update);
+    const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    resizeObserver?.observe(video);
+    return () => {
+      video.removeEventListener("loadedmetadata", update);
+      video.removeEventListener("resize", update);
+      resizeObserver?.disconnect();
+    };
+  }, [phase]);
+
+  useEffect(() => {
+    if (!client || phase !== "connected") {
+      setObservation(null);
+      return;
+    }
+    let cancelled = false;
+    let request: AbortController | null = null;
+    const poll = async () => {
+      request?.abort();
+      request = new AbortController();
+      try {
+        const page = await client.listObservations({ order: "desc", limit: 1 }, request.signal);
+        if (cancelled) return;
+        const latest = page.observations[0] ?? null;
+        setObservation(latest && isFreshObservation(latest) ? latest : null);
+      } catch {
+        if (!cancelled) setObservation(null);
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 1_000);
+    return () => {
+      cancelled = true;
+      request?.abort();
+      window.clearInterval(timer);
+      setObservation(null);
+    };
+  }, [client, phase]);
+
+  useEffect(() => {
+    if (!observation) return;
+    const capturedMs = Date.parse(observation.captured_at);
+    const remaining = Math.max(0, capturedMs + 2_000 - Date.now());
+    const timer = window.setTimeout(
+      () => setObservation((current) => current?.observation_id === observation.observation_id ? null : current),
+      remaining,
+    );
+    return () => window.clearTimeout(timer);
+  }, [observation]);
+
   const publishOperatorText = useCallback(
     async (text: string): Promise<{ ok: boolean; error?: string }> => {
       const room = roomRef.current;
@@ -206,6 +278,22 @@ export function LiveStreamPanel({
       </p>
       <div className="live-video-shell">
         <video ref={videoRef} className="live-video" playsInline autoPlay muted aria-label="Remote camera preview" />
+        {observation && videoRect && (
+          <div className="detection-overlay" aria-label="Recent object detections">
+            {observation.detections.map((detection, index) => {
+              const box = scaleBoundingBox(detection.bbox, videoRect);
+              return (
+                <div
+                  className="detection-box"
+                  key={`${detection.label}-${index}`}
+                  style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
+                >
+                  <span>{detection.label} {detection.confidence.toFixed(2)}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
         <audio ref={audioRef} autoPlay className="visually-hidden" aria-label="Remote microphone audio" />
         {phase !== "connected" && (
           <p className="live-video-placeholder">
@@ -215,6 +303,7 @@ export function LiveStreamPanel({
           </p>
         )}
       </div>
+      <p className="hint">Boxes may lag 1–2 s behind the video.</p>
       <p className="hint">
         This panel subscribes only. The dashboard cannot publish camera or microphone tracks (viewer token).
       </p>

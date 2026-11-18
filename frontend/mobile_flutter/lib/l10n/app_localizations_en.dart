@@ -604,4 +604,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cameraOperatorMessageTitle => 'Message from your helper';
+
+  @override
+  String cameraDetectedObjects(String objects) {
+    return 'Detected: $objects';
+  }
+
+  @override
+  String get cameraAnnounceObjects => 'Announce objects';
+
+  @override
+  String get cameraAnnounceObjectsHint => 'Speak newly detected object names.';
+
+  @override
+  String cameraAnnounceObjectsMessage(String objects) {
+    return 'I can see: $objects';
+  }
 }
