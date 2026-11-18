@@ -283,6 +283,11 @@ h1 {
   background: #fdecee;
   color: #6d0b1c;
 }
+.field-error {
+  margin: calc(var(--space-2) * -1) 0 0;
+  color: #a3122a;
+  font-weight: 600;
+}
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-3); }
 .facts div { padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-small); }
 .facts dt { color: var(--color-muted); font-size: 0.9rem; }

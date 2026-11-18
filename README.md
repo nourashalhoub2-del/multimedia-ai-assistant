@@ -102,6 +102,8 @@ npm run build                     # type-check + production build
 
 To view a session, the phone user creates a **viewer credential**. You paste the backend address, session ID and that credential into the dashboard. The credential stays in the tab's memory only. Add the dashboard origin to `CORS_ORIGINS` in `.env` if it is not `http://localhost:5173`. More: [`frontend/dashboard/README.md`](frontend/dashboard/README.md).
 
+For the Windows laptop + Android live demo, follow [`docs/RUNBOOK-local-demo.md`](docs/RUNBOOK-local-demo.md).
+
 ---
 
 ## 5. Environment configuration
