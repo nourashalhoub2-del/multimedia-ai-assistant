@@ -116,3 +116,10 @@ cd backend
 .venv\Scripts\activate
 pytest -v
 ```
+
+The suite is hermetic (`tests/hermetic_env.py`):
+
+- it reads `.env.example` only, never your repo-root `.env`;
+- it clears settings variables exported in your shell, except model paths and directories.
+
+So your local streaming/LiveKit setup cannot change test results. Set `VIEWSENSE_TEST_USE_DOTENV=1` to read the root `.env` for the local B3 cross-stack checks.
