@@ -1,0 +1,36 @@
+"""Bonus B-01 proactive change alerts (PROPOSED API; off by default)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+AlertType = Literal["new_text", "new_object", "scene_change"]
+
+
+class AlertEvent(BaseModel):
+    """One evidence-based change alert. Messages describe evidence only."""
+
+    event_id: UUID
+    seq: int = Field(ge=1, description="Per-session increasing number; poll with after_seq.")
+    session_id: UUID
+    timestamp: datetime
+    alert_type: AlertType
+    message: str
+    frame_id: UUID
+    confidence: float = Field(ge=0.0, le=1.0)
+    dedup_key: str
+
+
+class AlertListResponse(BaseModel):
+    session_id: UUID
+    enabled: bool
+    alerts: list[AlertEvent]
+    next_after_seq: int = Field(ge=0, description="Pass as after_seq on the next poll.")
+
+
+class AlertPreferences(BaseModel):
+    enabled: bool
