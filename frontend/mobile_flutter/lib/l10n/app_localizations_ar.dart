@@ -490,4 +490,70 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get historyQuestionQueued =>
       'تم حفظ السؤال. سيُرسل عند استعادة الاتصال (لم يُسلَّم بعد).';
+
+  @override
+  String get shareDashboardButton => 'مشاركة مع لوحة المتابعة';
+
+  @override
+  String get shareDashboardButtonHint =>
+      'ينشئ بيانات اعتماد للعرض فقط ليتمكن المساعد من متابعة هذه الجلسة على لوحة المتابعة.';
+
+  @override
+  String get shareDashboardCreating => 'جارٍ إنشاء صلاحية العرض…';
+
+  @override
+  String get shareDialogTitle => 'صلاحية العرض على لوحة المتابعة';
+
+  @override
+  String get shareDialogWarning =>
+      'يمكن لأي شخص يملك بيانات الاعتماد هذه مشاهدة الجلسة المباشرة حتى انتهاء صلاحيتها. شاركها فقط مع شخص تثق به.';
+
+  @override
+  String get shareSessionIdLabel => 'معرّف الجلسة';
+
+  @override
+  String get shareCredentialLabel => 'بيانات اعتماد العرض';
+
+  @override
+  String shareExpiresAt(String dateTime) {
+    return 'تنتهي في $dateTime';
+  }
+
+  @override
+  String get shareCopy => 'نسخ';
+
+  @override
+  String get shareCopied => 'تم النسخ';
+
+  @override
+  String get shareCopySessionId => 'نسخ معرّف الجلسة';
+
+  @override
+  String get shareCopyCredential => 'نسخ بيانات اعتماد العرض';
+
+  @override
+  String get shareClose => 'إغلاق';
+
+  @override
+  String get shareErrorTitle => 'تعذّرت المشاركة مع لوحة المتابعة';
+
+  @override
+  String get shareErrorLimit =>
+      'وصلت هذه الجلسة إلى الحد الأقصى لعدد مشاهدي لوحة المتابعة.';
+
+  @override
+  String get shareErrorExpired =>
+      'انتهت صلاحية هذه الجلسة. أوقف الكاميرا وابدأ من جديد.';
+
+  @override
+  String get shareErrorForbidden =>
+      'لا تسمح هذه الجلسة بإنشاء مشاهدين للوحة المتابعة.';
+
+  @override
+  String get shareErrorRateLimited =>
+      'طلبات كثيرة جدًا. حاول مرة أخرى بعد قليل.';
+
+  @override
+  String get shareErrorUnavailable =>
+      'تعذّر الوصول إلى الخادم. تحقّق من الاتصال وحاول مرة أخرى.';
 }

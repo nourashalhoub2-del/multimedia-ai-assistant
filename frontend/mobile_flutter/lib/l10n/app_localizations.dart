@@ -937,6 +937,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Question saved. It will send when the connection recovers (not delivered yet).'**
   String get historyQuestionQueued;
+
+  /// No description provided for @shareDashboardButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Share with dashboard'**
+  String get shareDashboardButton;
+
+  /// No description provided for @shareDashboardButtonHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Creates a view-only credential so a helper can watch this session on the dashboard.'**
+  String get shareDashboardButtonHint;
+
+  /// No description provided for @shareDashboardCreating.
+  ///
+  /// In en, this message translates to:
+  /// **'Creating viewer access…'**
+  String get shareDashboardCreating;
+
+  /// No description provided for @shareDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dashboard viewer access'**
+  String get shareDialogTitle;
+
+  /// No description provided for @shareDialogWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone with this credential can view the live session until it expires. Share it only with someone you trust.'**
+  String get shareDialogWarning;
+
+  /// No description provided for @shareSessionIdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Session ID'**
+  String get shareSessionIdLabel;
+
+  /// No description provided for @shareCredentialLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Viewer credential'**
+  String get shareCredentialLabel;
+
+  /// No description provided for @shareExpiresAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires {dateTime}'**
+  String shareExpiresAt(String dateTime);
+
+  /// No description provided for @shareCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get shareCopy;
+
+  /// No description provided for @shareCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get shareCopied;
+
+  /// No description provided for @shareCopySessionId.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy session ID'**
+  String get shareCopySessionId;
+
+  /// No description provided for @shareCopyCredential.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy viewer credential'**
+  String get shareCopyCredential;
+
+  /// No description provided for @shareClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get shareClose;
+
+  /// No description provided for @shareErrorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share with dashboard'**
+  String get shareErrorTitle;
+
+  /// No description provided for @shareErrorLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'This session already has the maximum number of dashboard viewers.'**
+  String get shareErrorLimit;
+
+  /// No description provided for @shareErrorExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'This session has expired. Stop the camera and start again.'**
+  String get shareErrorExpired;
+
+  /// No description provided for @shareErrorForbidden.
+  ///
+  /// In en, this message translates to:
+  /// **'This session does not allow creating dashboard viewers.'**
+  String get shareErrorForbidden;
+
+  /// No description provided for @shareErrorRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests. Try again in a moment.'**
+  String get shareErrorRateLimited;
+
+  /// No description provided for @shareErrorUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The server could not be reached. Check the connection and try again.'**
+  String get shareErrorUnavailable;
 }
 
 class _AppLocalizationsDelegate

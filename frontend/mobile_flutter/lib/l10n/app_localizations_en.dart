@@ -498,4 +498,70 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get historyQuestionQueued =>
       'Question saved. It will send when the connection recovers (not delivered yet).';
+
+  @override
+  String get shareDashboardButton => 'Share with dashboard';
+
+  @override
+  String get shareDashboardButtonHint =>
+      'Creates a view-only credential so a helper can watch this session on the dashboard.';
+
+  @override
+  String get shareDashboardCreating => 'Creating viewer access…';
+
+  @override
+  String get shareDialogTitle => 'Dashboard viewer access';
+
+  @override
+  String get shareDialogWarning =>
+      'Anyone with this credential can view the live session until it expires. Share it only with someone you trust.';
+
+  @override
+  String get shareSessionIdLabel => 'Session ID';
+
+  @override
+  String get shareCredentialLabel => 'Viewer credential';
+
+  @override
+  String shareExpiresAt(String dateTime) {
+    return 'Expires $dateTime';
+  }
+
+  @override
+  String get shareCopy => 'Copy';
+
+  @override
+  String get shareCopied => 'Copied';
+
+  @override
+  String get shareCopySessionId => 'Copy session ID';
+
+  @override
+  String get shareCopyCredential => 'Copy viewer credential';
+
+  @override
+  String get shareClose => 'Close';
+
+  @override
+  String get shareErrorTitle => 'Could not share with dashboard';
+
+  @override
+  String get shareErrorLimit =>
+      'This session already has the maximum number of dashboard viewers.';
+
+  @override
+  String get shareErrorExpired =>
+      'This session has expired. Stop the camera and start again.';
+
+  @override
+  String get shareErrorForbidden =>
+      'This session does not allow creating dashboard viewers.';
+
+  @override
+  String get shareErrorRateLimited =>
+      'Too many requests. Try again in a moment.';
+
+  @override
+  String get shareErrorUnavailable =>
+      'The server could not be reached. Check the connection and try again.';
 }

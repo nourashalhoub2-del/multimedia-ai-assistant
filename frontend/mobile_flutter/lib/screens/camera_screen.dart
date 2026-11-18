@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../api/session_data_client.dart';
+import '../api/viewer_grant_client.dart';
 import '../camera/local_camera.dart';
 import '../l10n/app_localizations.dart';
 import '../livekit/livekit_publisher.dart';
@@ -11,6 +13,7 @@ import '../session/capabilities.dart';
 import '../session/owner_session.dart';
 import '../theme/app_colors.dart';
 import '../widgets/screen_layout.dart';
+import '../widgets/viewer_grant_dialog.dart';
 
 /// Layout width given to the plugin preview before BoxFit.cover scales it.
 const double _kPreviewLayoutWidth = 1000;
@@ -34,6 +37,7 @@ class CameraScreen extends StatefulWidget {
     this.sessionGateway,
     this.liveKitPublisher,
     this.capabilitiesClient,
+    this.viewerGrantClient,
     this.onOwnerSessionChanged,
     this.isActive = true,
   });
@@ -42,6 +46,7 @@ class CameraScreen extends StatefulWidget {
   final OwnerSessionGateway? sessionGateway;
   final LiveKitPublisherController? liveKitPublisher;
   final CapabilitiesClient? capabilitiesClient;
+  final ViewerGrantClient? viewerGrantClient;
   final ValueChanged<OwnerSession?>? onOwnerSessionChanged;
   final bool isActive;
 
@@ -59,6 +64,10 @@ class _CameraScreenState extends State<CameraScreen>
       widget.liveKitPublisher ?? LiveKitPublisherController();
   late final CapabilitiesClient _capabilitiesClient =
       widget.capabilitiesClient ?? CapabilitiesClient();
+  late final ViewerGrantClient _viewerGrantClient =
+      widget.viewerGrantClient ?? ViewerGrantClient();
+  bool _shareInFlight = false;
+  SessionDataException? _shareFailure;
   /// After the first capabilities fetch: `true` only when the backend enables streaming.
   /// Until then, and on failure, treat streaming as off (local-only).
   bool? _serverMediaStreamingEnabled;
@@ -303,8 +312,51 @@ class _CameraScreenState extends State<CameraScreen>
     _streamingConsent = false;
     _sessionFailure = null;
     _retryAfter = null;
+    _shareInFlight = false;
+    _shareFailure = null;
     _phase = _CameraPhase.consent;
     return (session, owner);
+  }
+
+  Future<void> _shareWithDashboard() async {
+    final owner = _ownerSession;
+    if (owner == null || _shareInFlight) return;
+    final operation = _operation;
+    setState(() {
+      _shareInFlight = true;
+      _shareFailure = null;
+    });
+    try {
+      final grant = await _viewerGrantClient.createViewerGrant(owner);
+      // The session may have stopped or changed while the request was open.
+      if (!mounted || operation != _operation || !identical(_ownerSession, owner)) {
+        return;
+      }
+      setState(() => _shareInFlight = false);
+      await showViewerGrantDialog(context, grant);
+    } on SessionDataException catch (error) {
+      if (!mounted || operation != _operation) return;
+      setState(() {
+        _shareInFlight = false;
+        _shareFailure = error;
+      });
+    }
+  }
+
+  String _shareErrorMessage(AppLocalizations l10n, SessionDataException error) {
+    return switch (error.failure) {
+      SessionDataFailure.viewerGrantLimit => l10n.shareErrorLimit,
+      SessionDataFailure.unauthorized => l10n.shareErrorExpired,
+      SessionDataFailure.forbidden ||
+      SessionDataFailure.notFound => l10n.shareErrorForbidden,
+      SessionDataFailure.rateLimited =>
+        error.retryAfter == null
+            ? l10n.shareErrorRateLimited
+            : l10n.sessionRateLimitedSeconds(error.retryAfter!.inSeconds),
+      SessionDataFailure.notConfigured => l10n.sessionNotConfigured,
+      SessionDataFailure.unavailable => l10n.shareErrorUnavailable,
+      _ => l10n.sessionInvalidResponse,
+    };
   }
 
   void _scheduleExpiry(OwnerSession owner) {
@@ -464,6 +516,40 @@ class _CameraScreenState extends State<CameraScreen>
               ? l10n.cameraLiveStreamActiveBody
               : l10n.cameraPreviewActiveBody,
         ),
+        if (_ownerSession != null) ...[
+          const SizedBox(height: 16),
+          Semantics(
+            hint: l10n.shareDashboardButtonHint,
+            child: FilledButton.tonalIcon(
+              key: const Key('camera-share-dashboard'),
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+              onPressed: _shareInFlight ? null : _shareWithDashboard,
+              icon: _shareInFlight
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.share_outlined),
+              label: Text(
+                _shareInFlight
+                    ? l10n.shareDashboardCreating
+                    : l10n.shareDashboardButton,
+              ),
+            ),
+          ),
+          if (_shareFailure case final failure?) ...[
+            const SizedBox(height: 12),
+            Semantics(
+              liveRegion: true,
+              child: _StatusMessage(
+                key: const Key('camera-share-error'),
+                icon: Icons.error_outline,
+                title: l10n.shareErrorTitle,
+                body: _shareErrorMessage(l10n, failure),
+              ),
+            ),
+          ],
+        ],
       ],
     );
   }
@@ -673,6 +759,7 @@ class _PrivacyPoint extends StatelessWidget {
 
 class _StatusMessage extends StatelessWidget {
   const _StatusMessage({
+    super.key,
     required this.icon,
     required this.title,
     required this.body,

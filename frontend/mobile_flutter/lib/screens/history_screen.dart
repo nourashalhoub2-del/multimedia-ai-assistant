@@ -371,7 +371,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
       SessionDataFailure.notFound => l10n.historyErrorNotFound,
       SessionDataFailure.validationError => l10n.historyErrorValidation,
       SessionDataFailure.unsupportedLanguage => l10n.historyErrorUnsupportedLanguage,
-      SessionDataFailure.invalidResponse => l10n.sessionInvalidResponse,
+      SessionDataFailure.invalidResponse ||
+      SessionDataFailure.viewerGrantLimit => l10n.sessionInvalidResponse,
     };
   }
 }
