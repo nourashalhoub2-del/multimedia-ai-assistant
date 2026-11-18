@@ -33,7 +33,6 @@ class _FakeCameraSession implements LocalCameraSession {
   @override
   Future<void> dispose() async => disposeCalls += 1;
 }
-
 class _FakeCameraGateway implements LocalCameraGateway {
   final session = _FakeCameraSession();
   int createCalls = 0;
@@ -46,13 +45,16 @@ class _FakeCameraGateway implements LocalCameraGateway {
 }
 
 class _FakeOwnerSessionGateway implements OwnerSessionGateway {
+  _FakeOwnerSessionGateway({this.lifetime = const Duration(hours: 1)});
+
+  final Duration lifetime;
   int endCalls = 0;
 
   @override
   Future<OwnerSession> create(SessionConsent consent) async => OwnerSession(
     sessionId: _sessionId,
     accessToken: 'owner-token-kept-in-memory',
-    expiresAt: DateTime.now().toUtc().add(const Duration(hours: 1)),
+    expiresAt: DateTime.now().toUtc().add(lifetime),
     consent: consent,
   );
 
@@ -96,13 +98,17 @@ class _FakeWakeLock implements ScreenWakeLock {
 }
 
 class _Harness {
-  _Harness({required this.streaming, Object? connectError})
-    : room = FakeLiveKitRoomPort(connectError: connectError);
+  _Harness({
+    required this.streaming,
+    Object? connectError,
+    Duration sessionLifetime = const Duration(hours: 1),
+  }) : room = FakeLiveKitRoomPort(connectError: connectError),
+       sessions = _FakeOwnerSessionGateway(lifetime: sessionLifetime);
 
   final bool streaming;
   final FakeLiveKitRoomPort room;
   final gateway = _FakeCameraGateway();
-  final sessions = _FakeOwnerSessionGateway();
+  final _FakeOwnerSessionGateway sessions;
   final wakeLock = _FakeWakeLock();
   final tokens = FakeJsonHttpTransport()
     ..enqueue(
@@ -423,6 +429,31 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await _settle(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _settle(tester);
+      expect(h.wakeLock.calls, ['enable', 'disable']);
+    });
+
+    testWidgets('released when the session expires', (tester) async {
+      final h = _Harness(
+        streaming: true,
+        sessionLifetime: const Duration(seconds: 2),
+      );
+      await _pump(tester, h);
+      await _startStreaming(tester);
+      expect(h.wakeLock.calls, ['enable']);
+
+      await tester.pump(const Duration(seconds: 3));
+      await _settle(tester);
+      expect(h.wakeLock.calls, ['enable', 'disable']);
+    });
+
+    testWidgets('released when the streaming screen is disposed', (tester) async {
+      final h = _Harness(streaming: true);
+      await _pump(tester, h);
+      await _startStreaming(tester);
+      expect(h.wakeLock.calls, ['enable']);
+
+      await tester.pumpWidget(const SizedBox.shrink());
       await _settle(tester);
       expect(h.wakeLock.calls, ['enable', 'disable']);
     });
