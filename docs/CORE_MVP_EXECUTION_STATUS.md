@@ -255,3 +255,28 @@ Tasks **71–74**: deferred (STAR).
 5. Roadmap check: Flutter HTTP frame upload vs LiveKit-only (Tasks 26/29).
 6. Task **68** demo script refresh after live path exists.
 7. Do not commit until user approves (B2 ready to stage with user approval).
+
+---
+
+### 2026-11-18 — real vision CPU baseline (`feat/real-vision-baseline`)
+
+Real YOLO11n ONNX, PaddleOCR 3.4.0 / PaddlePaddle 3.3.1 (English and Arabic),
+and OpenCLIP ViT-B/32 ran through the existing providers on the committed
+30-image synthetic/self-made set (`backend/benchmarks/fixtures/real`). The set
+contains no people or faces. Report: `docs/results/real-vision-baseline-2026-11-18.md`
+plus raw JSON. Hardware: 12th Gen Intel Core i7-1255U, 23.7 GB RAM, Windows 11,
+CPU only, not tuned.
+
+| Task | Previous | New | Evidence / scope |
+|---|---|---|---|
+| **19** YOLO / ONNX | IMPLEMENTED — NOT VERIFIED | **VERIFIED** | Official YOLO11n ONNX loaded through `OnnxYoloDetector`; opt-in integration passed; 30-image p50/p95/max **55.01/58.63/60.06 ms** at threshold 0.35. Fixture-label recall: chair/cup/laptop 1.00, bottle 0.80, door 0.00 (door is not a COCO class). |
+| **20** PaddleOCR EN | IMPLEMENTED — NOT VERIFIED | **VERIFIED** | Real English OCR integration passed; baseline-set CER **0.0333** (degraded CER 0.0417). |
+| **21** PaddleOCR AR | IMPLEMENTED — NOT VERIFIED | **PARTIALLY VERIFIED** | Real Arabic integration baseline passed at 0/35 CER; expanded degraded set CER **0.2000**, with the dark case missed. Camera-photo and native-speaker review remain pending. |
+| **22** OpenCLIP | IMPLEMENTED — NOT VERIFIED | **VERIFIED** | Official OpenAI ViT-B/32 checkpoint produced real 512-d image/text vectors. Text→image recall@1/@5 **0.8333/0.8333**, MRR **0.8611**; image→image recall@1/@5 and MRR **1.0000** on this fixture set. |
+| **41** Image similarity | PARTIALLY VERIFIED | **VERIFIED** | Real OpenCLIP image→image search ran over all 30 images; six clean-image queries ranked a same-scene degraded variant first in every case. |
+| **57** OCR/YOLO regression | IN PROGRESS | **PARTIALLY VERIFIED** | Opt-in real integration file: **7 passed, 1 skipped** (external scene photo not supplied). Committed set covers clean, blur, dark, overexposed, and EXIF-rotated variants; camera regression remains pending. |
+| **63** CPU/RAM profiling | NOT STARTED | **PARTIALLY VERIFIED** | Vision stages profiled: detection **55.01/58.63/60.06 ms**, OCR **953.72/1428.16/1610.13 ms**, embedding steady-state **120.34/126.53/136.35 ms** (p50/p95/max); OpenCLIP cold start **4125.67 ms**; whole-run peak RSS **1649.8 MB**. Non-vision stages are not covered by this run. |
+
+Task **64** is unchanged: this selected-stage run does not evaluate a real VLM
+or answer model. Default backend suite after implementation: **1042 passed, 57
+skipped**. Real-model stages remain opt-in and skipped by default.
