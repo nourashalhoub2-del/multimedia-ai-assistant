@@ -266,7 +266,13 @@ def run_items(items: list[AnswerItem], vlm: RecordingVlm, settings, image_cache)
         now = utc_now()
         session_id, other_session = uuid4(), uuid4()
         consent = benchmark_consent(now)
+        own_evidence = {"ocr": [], "detections": [], "quality_issues": []}
         for evidence, image in item.build(session_id, other_session, now):
+            if evidence.session_id == session_id:
+                own_evidence["ocr"] += [[line.text, round(line.confidence, 4)] for line in evidence.ocr_lines]
+                own_evidence["detections"] += [[d.label, round(d.confidence, 4)] for d in evidence.detections]
+                if evidence.provenance is not None:
+                    own_evidence["quality_issues"] += list(evidence.provenance.quality_issues)
             store.add_frame(evidence)
             memory.record(evidence, consent=consent, session_active=True, retention=timedelta(hours=1), now=now)
             if image is not None and image_cache is not None:
@@ -290,6 +296,8 @@ def run_items(items: list[AnswerItem], vlm: RecordingVlm, settings, image_cache)
         row: dict[str, Any] = {
             "id": item.id, "suite": item.suite, "question": item.question,
             "expected_type": item.expected_type, "question_ms": round(question_ms, 2),
+            "expected_facts": [list(f) for f in item.expected.facts],
+            "evidence": own_evidence,
             **(item.meta or {}),
         }
         if response is None:

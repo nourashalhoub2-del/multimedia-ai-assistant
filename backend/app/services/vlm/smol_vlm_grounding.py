@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from dataclasses import dataclass
 
 from app.services.grounding.evidence import EvidenceSelection
 from app.services.grounding.labels import AR_LABELS, SYNONYMS, plural
@@ -28,6 +29,35 @@ from app.services.grounding.labels import AR_LABELS, SYNONYMS, plural
 # OCR / detector confidence a single observation needs before the model may
 # answer from it. Below this the evidence templates hedge instead.
 CLEAR_EVIDENCE_CONFIDENCE = 0.60
+
+
+@dataclass(frozen=True)
+class GatePolicy:
+    """Abstention thresholds (see docs/results/real-vlm-quality-2026-11-18.md).
+
+    ``min_confidence``: OCR/detection confidence the evidence the question is
+    about needs before the model may answer, and that every object named in an
+    answer needs. ``quality_override``: a frame flagged dark/blurry/overexposed
+    is still answered by the model when that evidence is at least this
+    confident; ``None`` = never (always abstain on a flagged frame).
+    """
+
+    min_confidence: float = CLEAR_EVIDENCE_CONFIDENCE
+    quality_override: float | None = None
+
+    def __post_init__(self) -> None:
+        if not 0.0 < self.min_confidence <= 1.0:
+            raise ValueError("min_confidence must be in (0, 1]")
+        if self.quality_override is not None and not (
+            self.min_confidence <= self.quality_override <= 1.0
+        ):
+            raise ValueError("quality_override must be in [min_confidence, 1]")
+
+
+# Policy before the 2026-11-18 answer-quality study (kept for before/after comparisons).
+BASELINE_GATE_POLICY = GatePolicy(min_confidence=0.60, quality_override=None)
+# Chosen on a held-out split by benchmarks.vlm_quality: docs/results/real-vlm-quality-2026-11-18.md.
+DEFAULT_GATE_POLICY = GatePolicy(min_confidence=0.70, quality_override=0.90)
 
 # Questions a single-image model cannot answer: they need earlier frames.
 _MULTI_FRAME_INTENTS = frozenset({"history", "change", "similar"})
@@ -51,6 +81,9 @@ IDENTITY_CLAIM = re.compile(
 )
 
 _ARABIC = re.compile(r"[؀-ۿ]")
+# "Is there a door?" -> "Yes." agrees with a confident detection; "No." contradicts it.
+_AFFIRMATIVE = re.compile(r"^(yes|yeah|yep|نعم)\b")
+_NEGATIVE = re.compile(r"^(no|nope|not|there is no|there are no|i (do not|don't|cannot|can't) see|لا)\b")
 _QUOTED = re.compile(r"[\"“”«»]([^\"“”«»]{1,80})[\"“”«»]")
 _TOKEN = re.compile(r"[\w؀-ۿ]+")
 
@@ -116,43 +149,58 @@ def _ocr_lines(selection: EvidenceSelection):
     return [line for frame in selection.frames for line in frame.ocr_lines]
 
 
-def evidence_gate(selection: EvidenceSelection, *, target: str | None) -> str | None:
+def evidence_gate(
+    selection: EvidenceSelection,
+    *,
+    target: str | None,
+    policy: GatePolicy = DEFAULT_GATE_POLICY,
+) -> str | None:
     """Reason code when the model must NOT answer; ``None`` when evidence is strong enough."""
     intent = selection.intent
     if intent in _MULTI_FRAME_INTENTS:
         return "multi_frame_question"
     if not selection.current:
         return "no_current_evidence"
-    if any(frame.quality_issues for frame in selection.current):
-        return "poor_image_quality"
     lines = _ocr_lines(selection)
     detections = _detections(selection)
     best_ocr = max((line.confidence for line in lines), default=0.0)
+    best_det = max((d.confidence for d in detections), default=0.0)
+    threshold = policy.min_confidence
+
     if intent in ("read_text", "text_presence"):
         if not selection.ocr_observed or not lines:
-            return "no_text_evidence"
-        if best_ocr < CLEAR_EVIDENCE_CONFIDENCE:
-            return "weak_text_evidence"
-        return None
-    if intent in ("find", "count"):
+            reason, relevant = "no_text_evidence", 0.0
+        elif best_ocr < threshold:
+            reason, relevant = "weak_text_evidence", best_ocr
+        else:
+            reason, relevant = None, best_ocr
+    elif intent in ("find", "count"):
+        matching = [d for d in detections if d.label == target] if target is not None else []
         if target is None:
-            return "no_target"
-        matching = [d for d in detections if d.label == target]
-        if not selection.detection_observed or not matching:
-            return "target_not_detected"
-        if max(d.confidence for d in matching) < CLEAR_EVIDENCE_CONFIDENCE:
-            return "weak_object_evidence"
-        return None
-    best_det = max((d.confidence for d in detections), default=0.0)
-    if intent == "scene":
+            reason, relevant = "no_target", 0.0
+        elif not selection.detection_observed or not matching:
+            reason, relevant = "target_not_detected", 0.0
+        elif max(d.confidence for d in matching) < threshold:
+            reason, relevant = "weak_object_evidence", max(d.confidence for d in matching)
+        else:
+            reason, relevant = None, max(d.confidence for d in matching)
+    elif intent == "scene":
         if not selection.detection_observed or not detections:
-            return "no_object_evidence"
-        if best_det < CLEAR_EVIDENCE_CONFIDENCE:
-            return "weak_object_evidence"
-        return None
-    # Open questions ("what colour is the car?", "where are my keys?") cannot be
-    # checked against OCR/detections, so the model does not answer them.
-    return "open_question"
+            reason, relevant = "no_object_evidence", 0.0
+        elif best_det < threshold:
+            reason, relevant = "weak_object_evidence", best_det
+        else:
+            reason, relevant = None, best_det
+    else:
+        # Open questions ("what colour is the car?", "where are my keys?") cannot be
+        # checked against OCR/detections, so the model does not answer them.
+        return "open_question"
+
+    if any(frame.quality_issues for frame in selection.current):
+        override = policy.quality_override
+        if override is None or reason is not None or relevant < override:
+            return "poor_image_quality"
+    return reason
 
 
 def _cites_ocr(answer_norm: str, selection: EvidenceSelection) -> bool:
@@ -182,6 +230,7 @@ def verify_answer(
     *,
     target: str | None,
     language: str,
+    policy: GatePolicy = DEFAULT_GATE_POLICY,
 ) -> str | None:
     """Rejection reason for a model answer, or ``None`` when it may be shown."""
     if not answer.strip():
@@ -202,7 +251,7 @@ def verify_answer(
         return "wrong_language"
 
     detected = {d.label for d in _detections(selection)}
-    clear = {d.label for d in _detections(selection) if d.confidence >= CLEAR_EVIDENCE_CONFIDENCE}
+    clear = {d.label for d in _detections(selection) if d.confidence >= policy.min_confidence}
     for labels in mentioned_labels(answer):
         if not labels & detected:
             return "ungrounded_object"
@@ -222,7 +271,11 @@ def verify_answer(
     if intent in ("read_text", "text_presence") and not _cites_ocr(answer_norm, selection):
         return "answer_not_grounded"
     if intent in ("find", "count") and target is not None:
-        if not any(target in labels for labels in mentioned_labels(answer)):
+        # The gate already required a confident detection of the target.
+        if _NEGATIVE.match(answer_norm):
+            return "contradicts_evidence"
+        affirmative = intent == "find" and _AFFIRMATIVE.match(answer_norm)
+        if not affirmative and not any(target in labels for labels in mentioned_labels(answer)):
             return "answer_not_grounded"
     if intent == "scene" and not any(labels & detected for labels in mentioned_labels(answer)):
         return "answer_not_grounded"

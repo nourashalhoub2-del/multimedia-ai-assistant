@@ -75,7 +75,8 @@ def test_model_answer_citing_ocr_is_kept() -> None:
     stub = _Stub("The sign says EXIT.")
     draft = _ask("What does the sign say?", [_frame(ocr=[("EXIT", 0.95)], det=[("door", 0.8)])], stub)
     assert stub.calls == 1
-    assert draft.answer_text == "The sign says EXIT."
+    # Spoken as a complete sentence built from the cited OCR line.
+    assert draft.answer_text == 'I can see text that says "EXIT".'
     assert draft.uncertainty.reason_code == "model_answer"
     assert draft.used_fallback is False
     assert draft.evidence_refs and draft.evidence_refs[0].ocr_snippets == ["EXIT"]
@@ -85,7 +86,9 @@ def test_model_answer_citing_a_detected_object_is_kept() -> None:
     stub = _Stub("I can see a cup and a bottle.")
     draft = _ask("What is in front of me?", [_frame(det=[("cup", 0.9), ("bottle", 0.8)])], stub)
     assert draft.uncertainty.reason_code == "model_answer"
-    assert draft.answer_text == "I can see a cup and a bottle."
+    assert draft.answer_text == (
+        "I can see a cup (detected with high confidence) and a bottle (detected with medium confidence)."
+    )
 
 
 def test_partial_ocr_token_counts_as_citation() -> None:
@@ -110,7 +113,8 @@ def test_dining_table_and_table_are_the_same_class() -> None:
         ("What does the sign say?", _frame(det=[("chair", 0.9)]), "no_text_evidence"),
         ("Is there a dog?", _frame(det=[("chair", 0.9)]), "target_not_detected"),
         ("Is there a chair?", _frame(det=[("chair", 0.45)]), "weak_object_evidence"),
-        ("What is in front of me?", _frame(det=[("chair", 0.9)], quality=["image_too_dark"]), "poor_image_quality"),
+        # Below the 0.90 quality override: a flagged frame still abstains.
+        ("What is in front of me?", _frame(det=[("chair", 0.85)], quality=["image_too_dark"]), "poor_image_quality"),
         ("What is in front of me?", _frame(ocr=[("EXIT", 0.9)]), "no_object_evidence"),
         ("When did you see the EXIT sign?", _frame(ocr=[("EXIT", 0.9)], age_s=40), "multi_frame_question"),
         ("What colour is the car?", _frame(det=[("car", 0.9)]), "open_question"),
@@ -149,7 +153,9 @@ def test_stale_only_evidence_is_not_answered_by_the_model() -> None:
         ("What is in front of me?", _frame(det=[("chair", 0.9)]), "I see a door.", "ungrounded_object"),
         ("What does the sign say?", _frame(ocr=[("EXIT", 0.9)]), 'The sign says "EXIT ONLY, PUSH".', "ungrounded_text"),
         ("What does the sign say?", _frame(ocr=[("EXIT", 0.9)]), "It is a green sign.", "answer_not_grounded"),
-        ("Is there a laptop?", _frame(det=[("laptop", 0.9)]), "Yes.", "answer_not_grounded"),
+        ("Is there a laptop?", _frame(det=[("laptop", 0.9)]), "No, there is no laptop.", "contradicts_evidence"),
+        ("Is there a laptop?", _frame(det=[("laptop", 0.9)]), "I don't see one.", "contradicts_evidence"),
+        ("Is there a laptop?", _frame(det=[("laptop", 0.9)]), "Maybe.", "answer_not_grounded"),
         ("What is in front of me?", _frame(det=[("laptop", 0.93), ("dining table", 0.43)]), "A dining table.", "weak_object_cited"),
         ("What is in front of me?", _frame(det=[("chair", 0.9)]), "   ", "empty_answer"),
     ],
@@ -261,3 +267,101 @@ def test_gate_and_verify_on_selection_directly() -> None:
     open_selection = select_evidence([_frame(det=[("chair", 0.9)])], intent="unknown", now=NOW)
     assert evidence_gate(open_selection, target=None) == "open_question"
     assert verify_answer("White.", open_selection, target=None, language="en") == "unverifiable_claim"
+
+
+# ----- answer formatting (complete sentence from cited evidence) -------------------------
+
+
+@pytest.mark.parametrize(
+    ("question", "frame", "model", "spoken"),
+    [
+        ("What does the sign say?", _frame(ocr=[("EXIT", 0.99)]), "Exit.", 'I can see text that says "EXIT".'),
+        ("What text can you see?", _frame(ocr=[("ROOM", 0.99), ("204", 0.99)]), "ROOM 204",
+         'I can see text that says "ROOM 204".'),
+        ("What does the label say?", _frame(ocr=[("Aspirin", 0.9), ("500 mg", 0.86)]), "Aspirin.",
+         'I can see text that says "Aspirin".'),
+        ("What does the sign say?", _frame(ocr=[("PHARMACY", 0.7)]), "Pharmacy.",
+         'I can see text that says "PHARMACY". I am not fully sure of the reading.'),
+        ("What is in front of me?", _frame(det=[("chair", 0.94)]), "chair.",
+         "I can see a chair, detected with high confidence."),
+        ("Is there a laptop?", _frame(det=[("laptop", 0.93), ("dining table", 0.43)]), "A laptop.",
+         "Yes, I can see a laptop, detected with high confidence."),
+        # A bare "Yes." agrees with the confident detection the gate required.
+        ("Is there a laptop?", _frame(det=[("laptop", 0.93)]), "Yes.",
+         "Yes, I can see a laptop, detected with high confidence."),
+        ("How many chairs are there?", _frame(det=[("chair", 0.9), ("chair", 0.7)]), "Two chairs.",
+         "I can count 2 chairs, detected with high confidence."),
+    ],
+)
+def test_kept_answers_are_complete_sentences_from_evidence(question, frame, model, spoken) -> None:
+    draft = _ask(question, [frame], _Stub(model))
+    assert draft.uncertainty.reason_code == "model_answer"
+    assert draft.answer_text == spoken
+    assert not UNSAFE_OR_NAVIGATION.search(draft.answer_text)
+
+
+def test_formatting_never_adds_unobserved_objects() -> None:
+    # Only the confident detection the answer named; the weak dining table is never spoken.
+    draft = _ask("What is in front of me?", [_frame(det=[("cup", 0.94), ("dining table", 0.41)])], _Stub("A cup."))
+    assert draft.answer_text == "I can see a cup, detected with high confidence."
+    assert "table" not in draft.answer_text
+
+
+def test_formatting_can_be_disabled_for_before_after_comparison() -> None:
+    provider = SmolVlmProvider(Path("unused"), inferencer=_Stub("Exit."), clock=lambda: NOW, format_answers=False)
+    draft = provider.generate_answer(QuestionContext(
+        session_id=SESSION_A, question_text="What does the sign say?", language="en",
+        evidence_frames=[_frame(ocr=[("EXIT", 0.99)])],
+    ))
+    assert draft.answer_text == "Exit."
+
+
+def test_arabic_formatting_is_draft_sentence() -> None:
+    draft = _ask("ماذا تقول اللافتة؟", [_frame(ocr=[("مخرج", 0.97), ("الطوارئ", 0.99)])],
+                 _Stub("مخرج الطوارئ"), language="ar")
+    assert draft.uncertainty.reason_code == "model_answer"
+    assert draft.answer_text == "أرى نصاً مكتوباً فيه: «مخرج الطوارئ»."
+
+
+# ----- gate policy (quality override) -----------------------------------------------------
+
+
+def test_quality_override_lets_strong_evidence_through_with_a_caveat() -> None:
+    from app.services.vlm.smol_vlm_grounding import GatePolicy
+
+    frame = _frame(ocr=[("EXIT", 0.9999)], quality=["image_blurry"])
+    stub = _Stub("Exit.")
+    strict_provider = SmolVlmProvider(
+        Path("unused"), inferencer=stub, clock=lambda: NOW,
+        gate_policy=GatePolicy(min_confidence=0.6, quality_override=None),
+    )
+    strict = strict_provider.generate_answer(QuestionContext(
+        session_id=SESSION_A, question_text="What does the sign say?", language="en", evidence_frames=[frame]))
+    assert strict.uncertainty.reason_code == "evidence_gate:poor_image_quality" and stub.calls == 0
+
+    provider = SmolVlmProvider(
+        Path("unused"), inferencer=stub, clock=lambda: NOW,
+        gate_policy=GatePolicy(min_confidence=0.6, quality_override=0.95),
+    )
+    ask = lambda f, q="What does the sign say?": provider.generate_answer(QuestionContext(  # noqa: E731
+        session_id=SESSION_A, question_text=q, language="en", evidence_frames=[f]))
+    draft = ask(frame)
+    assert stub.calls == 1 and draft.uncertainty.reason_code == "model_answer"
+    assert draft.answer_text == 'I can see text that says "EXIT". Note: the image is blurry, so I may have missed something.'
+    assert draft.uncertainty.level == "medium"
+    # Evidence below the override on a flagged frame still abstains.
+    weak = ask(_frame(ocr=[("EXIT", 0.9)], quality=["image_too_dark"]))
+    assert weak.uncertainty.reason_code == "evidence_gate:poor_image_quality"
+    # Safety refusals and absent targets are never affected by the policy.
+    assert ask(frame, "Is it safe to cross?").uncertainty.reason_code == "safety_question"
+    dog = ask(_frame(det=[("chair", 0.99)], quality=["image_blurry"]), "Is there a dog?")
+    assert dog.uncertainty.reason_code == "evidence_gate:poor_image_quality"
+
+
+def test_gate_policy_validation() -> None:
+    from app.services.vlm.smol_vlm_grounding import GatePolicy
+
+    with pytest.raises(ValueError):
+        GatePolicy(min_confidence=0.0)
+    with pytest.raises(ValueError):
+        GatePolicy(min_confidence=0.7, quality_override=0.6)
