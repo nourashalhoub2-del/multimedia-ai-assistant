@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     # VLM_PROVIDER=local_smol (Task 42): local SmolVLM-256M weights; never auto-downloaded.
     smol_vlm_model_path: str = Field(default="", alias="SMOL_VLM_MODEL_PATH")
     smol_vlm_max_new_tokens: int = Field(default=96, alias="SMOL_VLM_MAX_NEW_TOKENS", ge=16, le=256)
+    # VLM_PROVIDER=local_qwen (optional, OFF by default): local Qwen3-VL-2B-Instruct weights.
+    qwen_vl_model_path: str = Field(default="", alias="QWEN_VL_MODEL_PATH")
+    qwen_vl_max_new_tokens: int = Field(default=64, alias="QWEN_VL_MAX_NEW_TOKENS", ge=16, le=256)
     mock_ocr_confidence_threshold: float = Field(
         default=0.75,
         alias="MOCK_OCR_CONFIDENCE_THRESHOLD",

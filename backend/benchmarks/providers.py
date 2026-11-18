@@ -278,7 +278,7 @@ def build_real() -> ProviderSet:
         vlm = Stage("vlm", None, "mock", reason="VLM_PROVIDER=mock (no real answer model configured)")
     else:
         try:
-            if vlm_key == "local_smol":
+            if vlm_key in ("local_smol", "local_qwen"):
                 from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
 
                 # Same wiring as app.main: the image VLM reads previews from this cache.
@@ -289,6 +289,7 @@ def build_real() -> ProviderSet:
             model = {
                 "local_llm": settings.local_llm_model or None,
                 "local_smol": _basename(settings.smol_vlm_model_path),
+                "local_qwen": _basename(settings.qwen_vl_model_path),
             }.get(vlm_key)
             note = "evidence templates, not a model" if vlm_key == "grounded" else None
             vlm = Stage(

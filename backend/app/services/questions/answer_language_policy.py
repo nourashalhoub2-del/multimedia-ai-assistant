@@ -12,7 +12,7 @@ from __future__ import annotations
 from app.config import Settings
 from app.core.exceptions import UnsupportedLanguageError
 
-_DRAFT_PROVIDERS = frozenset({"grounded", "local_llm", "local_smol"})
+_DRAFT_PROVIDERS = frozenset({"grounded", "local_llm", "local_smol", "local_qwen"})
 
 
 def certified_answer_languages(settings: Settings) -> frozenset[str]:

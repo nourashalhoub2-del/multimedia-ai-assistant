@@ -64,6 +64,11 @@ KNOWN_WEIGHTS = {
         "revision": "d039ab0d4b9311b617e8ffec1d06c8464364aeb3",
         "license": "Apache-2.0",
     },
+    "7de1838c87a5349b016c26a1c3f7d2bc400a3d485f95ef39a7059ffd734977a0": {
+        "model": "Qwen/Qwen3-VL-2B-Instruct",
+        "revision": "89644892e4d85e24eaac8bacfd4f463576704203",
+        "license": "Apache-2.0",
+    },
 }
 
 SOURCES = ("model", "model_rejected", "evidence_gate", "safety_refusal", "no_evidence", "model_failed", "other")
@@ -355,8 +360,10 @@ def _sha256(path: Path) -> str:
 
 def model_info(settings) -> dict:
     """Model identity without local paths: checkpoint dir name, weight hash, dtype, runtime."""
-    info: dict[str, Any] = {"provider": settings.vlm_provider}
-    raw = (settings.smol_vlm_model_path or "").strip()
+    provider = settings.vlm_provider.strip().lower()
+    info: dict[str, Any] = {"provider": provider}
+    qwen = provider == "local_qwen"
+    raw = ((settings.qwen_vl_model_path if qwen else settings.smol_vlm_model_path) or "").strip()
     if raw:
         directory = Path(raw)
         if directory.is_file():
@@ -371,11 +378,20 @@ def model_info(settings) -> dict:
         if config.is_file():
             meta = json.loads(config.read_text(encoding="utf-8"))
             info["architecture"] = (meta.get("architectures") or [None])[0]
-            info["checkpoint_dtype"] = meta.get("torch_dtype")
+            text_config = meta.get("text_config") or {}
+            info["checkpoint_dtype"] = (
+                meta.get("torch_dtype") or meta.get("dtype") or text_config.get("dtype") or text_config.get("torch_dtype")
+            )
     info["runtime_dtype"] = "float32"
     info["device"] = "cpu"
-    info["image_splitting"] = False
-    info["max_new_tokens"] = settings.smol_vlm_max_new_tokens
+    if qwen:
+        from app.services.vlm.qwen_vl_runtime import MAX_IMAGE_PIXELS
+
+        info["max_image_pixels"] = MAX_IMAGE_PIXELS
+        info["max_new_tokens"] = settings.qwen_vl_max_new_tokens
+    else:
+        info["image_splitting"] = False
+        info["max_new_tokens"] = settings.smol_vlm_max_new_tokens
     info["timeout_seconds"] = settings.vlm_timeout_seconds
     try:
         import torch
@@ -495,7 +511,8 @@ def render_vlm_markdown(result: dict) -> str:
     ]
     for key in (
         "model", "revision", "license", "architecture", "checkpoint_dir", "weights_file", "weights_sha256",
-        "weights_bytes", "checkpoint_dtype", "runtime_dtype", "device", "image_splitting", "max_new_tokens",
+        "weights_bytes", "checkpoint_dtype", "runtime_dtype", "device", "image_splitting", "max_image_pixels",
+        "max_new_tokens",
         "timeout_seconds", "torch", "transformers", "torch_threads",
     ):
         if key in model:

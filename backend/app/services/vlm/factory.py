@@ -5,6 +5,8 @@ grounded  : deterministic evidence templates, English + draft Arabic (opt-in). N
 local_llm : local OpenAI-compatible LLM over structured evidence (opt-in; NOT VERIFIED),
             with grounded fallback.
 local_smol: local SmolVLM-256M vision provider (Task 42; NOT VERIFIED without weights).
+local_qwen: optional local Qwen3-VL-2B-Instruct vision provider (OFF by default; same
+            grounding/format/abstention rules as local_smol).
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from app.services.vlm.local_llm_provider import LocalLlmProvider
 from app.services.vlm.mock_provider import MockVlmProvider
 from app.services.vlm.protocol import VlmProvider
 from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
+from app.services.vlm.qwen_vl_provider import QwenVlProvider, validate_qwen_vl_model_path
 from app.services.vlm.smol_vlm_provider import SmolVlmProvider, validate_smol_vlm_model_path
 
 
@@ -78,8 +81,22 @@ def create_vlm_provider(
             max_new_tokens=settings.smol_vlm_max_new_tokens,
             image_cache=image_cache,
         )
+    if provider_key == "local_qwen":
+        try:
+            path = validate_qwen_vl_model_path(settings.qwen_vl_model_path)
+        except ValueError as exc:
+            raise AppError(
+                f"VLM provider 'local_qwen' is misconfigured: {exc}",
+                error="vlm_provider_unavailable",
+            ) from exc
+        return QwenVlProvider(
+            path,
+            timeout_seconds=float(settings.vlm_timeout_seconds),
+            max_new_tokens=settings.qwen_vl_max_new_tokens,
+            image_cache=image_cache,
+        )
     raise AppError(
         f"VLM provider '{settings.vlm_provider}' is not available. "
-        "Use VLM_PROVIDER=mock (default), grounded, local_llm, or local_smol.",
+        "Use VLM_PROVIDER=mock (default), grounded, local_llm, local_smol, or local_qwen.",
         error="vlm_provider_unavailable",
     )

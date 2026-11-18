@@ -169,8 +169,8 @@ def get_vlm_provider(settings: Annotated[Settings, Depends(get_settings)]) -> Vl
         _VLM_PROVIDER = create_vlm_provider(settings)
         return _VLM_PROVIDER
     if current != desired:
-        # Lifespan initializes local_smol with a shared image cache; tests may swap other providers.
-        if current == "local_smol" and desired == "local_smol":
+        # Lifespan initializes image VLMs with a shared image cache; tests may swap other providers.
+        if current in ("local_smol", "local_qwen") and desired == current:
             return _VLM_PROVIDER
         if hasattr(_VLM_PROVIDER, "close"):
             try:

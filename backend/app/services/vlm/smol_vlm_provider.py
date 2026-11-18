@@ -117,13 +117,15 @@ def _refs_for_frames(frames: list[EvidenceFrame], cited: list[UUID]) -> list[Evi
     return out
 
 
-def _unavailable_draft(context: QuestionContext, *, reason: str, message: str) -> VlmAnswerDraft:
+def _unavailable_draft(
+    context: QuestionContext, *, reason: str, message: str, provider_name: str = "local_smol"
+) -> VlmAnswerDraft:
     return VlmAnswerDraft(
         answer_text=message,
         language=context.language,
         uncertainty=Uncertainty(level="high", reason_code=reason, message=message),
         evidence_refs=[],
-        provider_name="local_smol",
+        provider_name=provider_name,
         used_fallback=False,
     )
 
@@ -272,6 +274,7 @@ class SmolVlmProvider:
         except ValueError as exc:
             return _unavailable_draft(
                 context,
+                provider_name=self.provider_name,
                 reason="invalid_question",
                 message=str(exc),
             )
@@ -290,12 +293,14 @@ class SmolVlmProvider:
         if intent == "safety":
             return _unavailable_draft(
                 context,
+                provider_name=self.provider_name,
                 reason="safety_question",
                 message=_SAFETY_MESSAGE.get(context.language, _SAFETY_MESSAGE["en"]),
             )
         if not selection.frames:
             return _unavailable_draft(
                 context,
+                provider_name=self.provider_name,
                 reason="no_evidence",
                 message="I don't have enough visual evidence to answer that question yet.",
             )
@@ -312,6 +317,7 @@ class SmolVlmProvider:
             logger.warning("local_smol unavailable: %s", exc)
             return _unavailable_draft(
                 context,
+                provider_name=self.provider_name,
                 reason="vlm_unavailable",
                 message=(
                     "The local vision model is not available right now, so I cannot "
@@ -322,6 +328,7 @@ class SmolVlmProvider:
             logger.warning("local_smol inference exceeded %.0f s", self._timeout)
             return _unavailable_draft(
                 context,
+                provider_name=self.provider_name,
                 reason="inference_timeout",
                 message="The local vision model took too long to answer from the image.",
             )
@@ -329,6 +336,7 @@ class SmolVlmProvider:
             logger.warning("local_smol inference failed: %s", type(exc).__name__)
             return _unavailable_draft(
                 context,
+                provider_name=self.provider_name,
                 reason="inference_failed",
                 message="The local vision model could not answer from the image.",
             )
@@ -337,6 +345,7 @@ class SmolVlmProvider:
         if not set(cited) <= selection.frame_ids:
             return _unavailable_draft(
                 context,
+                provider_name=self.provider_name,
                 reason="model_rejected",
                 message="The vision model returned an invalid answer.",
             )
