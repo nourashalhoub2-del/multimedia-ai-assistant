@@ -1,6 +1,8 @@
-# ViewSense — self-hosted LiveKit on LAN (copy and edit NODE IP before use).
-# Mount this file in docker-compose (see livekit/docker-compose.example.yml).
-# Credentials: LIVEKIT_KEYS="<key>: <secret>" — never commit secrets.
+# ViewSense — self-hosted LiveKit on LAN.
+# Do not edit by hand: `python scripts/livekit_lan_setup.py` copies this to
+# config/livekit.lan.yaml (gitignored) and fills in rtc.node_ip.
+# Mount it in docker-compose (see livekit/docker-compose.example.yml).
+# Credentials: LIVEKIT_KEYS="<key>: <secret>" from livekit/.env — never commit secrets.
 
 port: 7880
 bind_addresses:
@@ -8,10 +10,12 @@ bind_addresses:
 
 rtc:
   tcp_port: 7881
-  port_range_start: 50000
-  port_range_end: 50100
-  # REQUIRED for phone on Wi‑Fi: set to the LAN IPv4 of the Docker host (not 127.0.0.1).
-  # Example: 192.168.1.119
+  # Single-port UDP mux for all WebRTC media. Windows reserves dynamic UDP
+  # ranges around 50000-50100 (Hyper-V/WinNAT), so mapping a UDP port range
+  # makes `docker compose up` fail with "ports are not available".
+  udp_port: 7882
+  # REQUIRED for a phone on Wi-Fi: the LAN IPv4 of the Docker host (not 127.0.0.1).
+  # Set by livekit_lan_setup.py (--lan-ip to override auto-detection).
   node_ip: "REPLACE_WITH_LAN_IPV4"
   use_external_ip: false
 

@@ -1,5 +1,10 @@
 # ViewSense Project Status
 
+> **Note (2026-11-18):** This file is a **historical audit** from 2026-11-09 and is no longer
+> maintained. Statements such as "course brief missing" or "capabilities unknown" describe that
+> date only. The current tracker is [`docs/CORE_MVP_EXECUTION_STATUS.md`](docs/CORE_MVP_EXECUTION_STATUS.md).
+> The body below is unchanged.
+
 **Audit date:** 2026-11-09 (Asia/Beirut)  
 **Audited branch:** `feature/mobile-dashboard` at `6a60af1`  
 **Purpose:** Evidence-based baseline before further application development

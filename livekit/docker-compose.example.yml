@@ -1,11 +1,15 @@
-# Example only — copy to docker-compose.yml and set secrets before use.
+# Example only. Create the local copy with:
+#   python scripts/livekit_lan_setup.py      (writes docker-compose.yml, config/livekit.lan.yaml, .env)
 # Do NOT run `docker compose pull` without team approval.
 #
 # LAN checklist (Task 14): see docs/livekit-lan-deployment.md
-# 1. Set LIVEKIT_NODE_IP to the host Wi‑Fi IPv4 (ipconfig) — NOT 127.0.0.1
-# 2. Set LIVEKIT_URL=ws://<same-ip>:7880 in backend .env (returned to Flutter/dashboard)
-# 3. Open Windows Firewall for TCP 7880,7881 and UDP 50000-50100 (team approval)
+# 1. livekit_lan_setup.py sets rtc.node_ip to the host Wi-Fi IPv4 (NOT 127.0.0.1)
+# 2. sync_backend_livekit_env.py sets LIVEKIT_URL=ws://<same-ip>:7880 in the backend .env
+# 3. Windows Firewall (team approval): TCP 7880, 7881; UDP 7881, 7882
 # 4. docker compose up -d  (after Docker Desktop is running + image approved)
+#
+# Media uses the single UDP port 7882 (rtc.udp_port). Do not map a UDP range such as
+# 50000-50100: Windows reserves ports there and compose fails with "ports are not available".
 
 services:
   livekit:
@@ -16,8 +20,7 @@ services:
       - "7880:7880"
       - "7881:7881"
       - "7881:7881/udp"
-      - "7882:7882/udp"
-      - "50000-50100:50000-50100/udp"
+      - "7882:7882/udp"   # WebRTC media (single-port UDP mux)
     environment:
       LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
     volumes:

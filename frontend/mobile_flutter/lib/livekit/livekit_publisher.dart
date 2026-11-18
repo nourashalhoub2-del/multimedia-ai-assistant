@@ -10,6 +10,17 @@ import 'operator_message_receiver.dart';
 import 'operator_messages.dart';
 import 'publisher_consent.dart';
 
+/// The LiveKit room/signalling connection failed (network, wrong URL, server down).
+///
+/// Distinct from camera failures so the UI can tell them apart. Carries no
+/// error text: underlying messages can include the signalling URL and token.
+class LiveKitConnectionException implements Exception {
+  const LiveKitConnectionException();
+
+  @override
+  String toString() => 'LiveKitConnectionException';
+}
+
 enum LiveKitPublisherPhase {
   idle,
   fetchingToken,
@@ -27,7 +38,7 @@ class LiveKitPublisherController {
     this._roomPort,
     Room Function()? roomFactory,
   }) : _tokenClient = tokenClient ?? LiveKitTokenClient(),
-       _roomFactory = roomFactory ?? Room.new;
+       _roomFactory = roomFactory ?? _defaultRoom;
 
   final LiveKitTokenClient _tokenClient;
   final LiveKitRoomPort? _roomPort;
@@ -75,8 +86,12 @@ class LiveKitPublisherController {
     final publishAudio = LiveKitPublishPlan.publishAudio(consent);
     final port = _roomPort ?? _NativeRoomAdapter(_roomFactory());
     _activePort = port;
-  try {
-      await port.connect(url: token.livekitUrl, token: token.jwt);
+      try {
+      try {
+        await port.connect(url: token.livekitUrl, token: token.jwt);
+      } on Object {
+        throw const LiveKitConnectionException();
+      }
       if (publishVideo) {
         await port.setCameraEnabled(true);
       }
@@ -88,8 +103,13 @@ class LiveKitPublisherController {
       _bindOperatorInbox(sessionId, port);
     } on Object catch (error) {
       _phase = LiveKitPublisherPhase.error;
-      _lastError = error.toString();
-      await port.disconnect();
+      // Type name only: error text may contain the signalling URL/token.
+      _lastError = error.runtimeType.toString();
+      try {
+        await port.disconnect();
+      } on Object {
+        // Best effort; the original failure is what matters.
+      }
       _activePort = null;
       rethrow;
     }
@@ -157,10 +177,12 @@ class LiveKitPublisherController {
           return false;
         }
       } on Object catch (error) {
-        _lastError = error.toString();
+        _lastError = error.runtimeType.toString();
       }
       final backoffMs = 400 * (1 << attempt);
-      await Future<void>.delayed(Duration(milliseconds: backoffMs > 8000 ? 8000 : backoffMs));
+      await Future<void>.delayed(
+        Duration(milliseconds: backoffMs > 8000 ? 8000 : backoffMs),
+      );
     }
     _phase = LiveKitPublisherPhase.error;
     return false;
@@ -201,6 +223,18 @@ class LiveKitPublisherController {
   }
 }
 
+/// Publisher room options: 720p 16:9 camera capture at up to 24 fps.
+const RoomOptions kPublisherRoomOptions = RoomOptions(
+  defaultCameraCaptureOptions: CameraCaptureOptions(
+    // Back camera, matching the local preview (B3 finding: front camera was published).
+    cameraPosition: CameraPosition.back,
+    params: VideoParametersPresets.h720_169,
+    maxFrameRate: 24,
+  ),
+);
+
+Room _defaultRoom() => Room(roomOptions: kPublisherRoomOptions);
+
 class _NativeRoomAdapter implements LiveKitRoomPort {
   _NativeRoomAdapter(this._room);
 
@@ -211,16 +245,9 @@ class _NativeRoomAdapter implements LiveKitRoomPort {
 
   @override
   Future<void> connect({required String url, required String token}) async {
-    await _room.connect(
-      url,
-      token,
-      roomOptions: const RoomOptions(
-        defaultCameraCaptureOptions: CameraCaptureOptions(
-          params: VideoParametersPresets.h720_169,
-          maxFrameRate: 24,
-        ),
-      ),
-    );
+    // Room options (camera capture defaults) are set when the Room is
+    // constructed; passing them to connect() is deprecated in livekit_client.
+    await _room.connect(url, token);
     _listener?.dispose();
     _listener = _room.createListener()
       ..on<DataReceivedEvent>((event) {
@@ -258,10 +285,7 @@ class _NativeRoomAdapter implements LiveKitRoomPort {
   Future<void> publishData(List<int> payload, {bool reliable = true}) async {
     final participant = _room.localParticipant;
     if (participant == null) return;
-    await participant.publishData(
-      payload,
-      reliable: reliable,
-    );
+    await participant.publishData(payload, reliable: reliable);
   }
 
   @override

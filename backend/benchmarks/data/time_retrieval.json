@@ -1,0 +1,30 @@
+{
+  "description": "Labelled session timeline for time/label retrieval (Task 46 router -> VisualMemory.query). minutes_ago = when the observation was captured relative to the run clock. A query's relevant set = observations whose labels match and that fall inside the question's time window; 'expect_empty' queries must return nothing matching.",
+  "license": "Project-owned synthetic data.",
+  "timeline": [
+    {"id": "t01", "minutes_ago": 0.2, "detections": ["chair", "table"]},
+    {"id": "t02", "minutes_ago": 1.0, "detections": ["door"]},
+    {"id": "t03", "minutes_ago": 2.5, "detections": ["person", "bench"]},
+    {"id": "t04", "minutes_ago": 4.0, "detections": ["bus"]},
+    {"id": "t05", "minutes_ago": 6.0, "detections": ["car", "traffic light"]},
+    {"id": "t06", "minutes_ago": 9.0, "detections": ["bicycle"]},
+    {"id": "t07", "minutes_ago": 12.0, "detections": ["bus", "person"]},
+    {"id": "t08", "minutes_ago": 18.0, "detections": ["dog"]},
+    {"id": "t09", "minutes_ago": 25.0, "detections": ["bottle", "cup"]},
+    {"id": "t10", "minutes_ago": 40.0, "detections": ["laptop"]},
+    {"id": "t11", "minutes_ago": 70.0, "detections": ["bicycle", "car"]},
+    {"id": "t12", "minutes_ago": 150.0, "detections": ["umbrella"]}
+  ],
+  "queries": [
+    {"id": "q01", "question": "Did I see a bus in the last 5 minutes?", "relevant": ["t04"]},
+    {"id": "q02", "question": "Did I see a bus in the last 15 minutes?", "relevant": ["t04", "t07"]},
+    {"id": "q03", "question": "When did I see a dog?", "relevant": ["t08"]},
+    {"id": "q04", "question": "Did I pass a bicycle in the last 10 minutes?", "relevant": ["t06"]},
+    {"id": "q05", "question": "Did I see a bicycle in the last 2 hours?", "relevant": ["t06", "t11"]},
+    {"id": "q06", "question": "Was there a laptop in the last hour?", "relevant": ["t10"]},
+    {"id": "q07", "question": "Did I see a person in the last 3 minutes?", "relevant": ["t03"]},
+    {"id": "q08", "question": "Have you seen a cup earlier?", "relevant": ["t09"]},
+    {"id": "q09", "question": "Did I see a dog in the last 5 minutes?", "expect_empty": true},
+    {"id": "q10", "question": "Did I see an umbrella in the last 30 minutes?", "expect_empty": true}
+  ]
+}

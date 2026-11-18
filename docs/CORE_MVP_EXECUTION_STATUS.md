@@ -273,3 +273,55 @@ Base: `develop` @ `ce1900f` (991 passed / 57 skipped). After this branch: **1094
 Statuses are not upgraded to VERIFIED: these prove the offline contract only. Still open: real-model RAM under the gate (Task 63 real run), PostgreSQL purge (B5), and LiveKit role isolation on a real server.
 
 Decision recorded: Q&A history is **kept** on session delete/end, per D9 (`docs/api-additions-2026-11.md`). The overnight request asked for history deletion; that conflicts with D9, so it was not changed and needs a team decision.
+### 2026-11-18 — real vision CPU baseline (`feat/real-vision-baseline`)
+
+Real YOLO11n ONNX, PaddleOCR 3.4.0 / PaddlePaddle 3.3.1 (English and Arabic),
+and OpenCLIP ViT-B/32 ran through the existing providers on the committed
+30-image synthetic/self-made set (`backend/benchmarks/fixtures/real`). The set
+contains no people or faces. Report: `docs/results/real-vision-baseline-2026-11-18.md`
+plus raw JSON. Hardware: 12th Gen Intel Core i7-1255U, 23.7 GB RAM, Windows 11,
+CPU only, not tuned.
+
+| Task | Previous | New | Evidence / scope |
+|---|---|---|---|
+| **19** YOLO / ONNX | IMPLEMENTED — NOT VERIFIED | **VERIFIED** | Official YOLO11n ONNX loaded through `OnnxYoloDetector`; opt-in integration passed; 30-image p50/p95/max **55.01/58.63/60.06 ms** at threshold 0.35. Fixture-label recall: chair/cup/laptop 1.00, bottle 0.80, door 0.00 (door is not a COCO class). |
+| **20** PaddleOCR EN | IMPLEMENTED — NOT VERIFIED | **VERIFIED** | Real English OCR integration passed; baseline-set CER **0.0333** (degraded CER 0.0417). |
+| **21** PaddleOCR AR | IMPLEMENTED — NOT VERIFIED | **PARTIALLY VERIFIED** | Real Arabic integration baseline passed at 0/35 CER; expanded degraded set CER **0.2000**, with the dark case missed. Camera-photo and native-speaker review remain pending. |
+| **22** OpenCLIP | IMPLEMENTED — NOT VERIFIED | **VERIFIED** | Official OpenAI ViT-B/32 checkpoint produced real 512-d image/text vectors. Text→image recall@1/@5 **0.8333/0.8333**, MRR **0.8611**; image→image recall@1/@5 and MRR **1.0000** on this fixture set. |
+| **41** Image similarity | PARTIALLY VERIFIED | **VERIFIED** | Real OpenCLIP image→image search ran over all 30 images; six clean-image queries ranked a same-scene degraded variant first in every case. |
+| **57** OCR/YOLO regression | IN PROGRESS | **PARTIALLY VERIFIED** | Opt-in real integration file: **7 passed, 1 skipped** (external scene photo not supplied). Committed set covers clean, blur, dark, overexposed, and EXIF-rotated variants; camera regression remains pending. |
+| **63** CPU/RAM profiling | NOT STARTED | **PARTIALLY VERIFIED** | Vision stages profiled: detection **55.01/58.63/60.06 ms**, OCR **953.72/1428.16/1610.13 ms**, embedding steady-state **120.34/126.53/136.35 ms** (p50/p95/max); OpenCLIP cold start **4125.67 ms**; whole-run peak RSS **1649.8 MB**. Non-vision stages are not covered by this run. |
+
+Task **64** is unchanged: this selected-stage run does not evaluate a real VLM
+or answer model. Default backend suite after implementation: **1042 passed, 57
+skipped**. Real-model stages remain opt-in and skipped by default.
+## B3 result 2026-11-18 — first real phone → LiveKit → dashboard video
+
+*Appended 2026-11-18. Earlier sections are unchanged. Numbers are as reported by the tester from the live run; they were not re-measured by an automated test.*
+
+| Item | Result |
+|------|--------|
+| Phone | Samsung A51, Android 13, Flutter app, LAN `192.168.10.210` |
+| Publish | **Worked.** 720p, VP8 with simulcast |
+| Frame rate | ~12 fps received (publisher configured for 24 fps) |
+| Packet loss | 0.36% |
+| Dashboard | Microsoft Edge, Session Viewer, subscribed with a **viewer** credential — video visible |
+| Operator message → phone | **NOT verified.** Messages only show on the History tab, and switching tabs ended the session (fix on branch `fix/flutter-b3-findings`) |
+
+### Problems found during the run
+
+| Problem | Fix |
+|---------|-----|
+| `docker compose up` failed: UDP `50000-50100` reserved by Windows | Single UDP port 7882 (`fix/lan-setup-hardening`) |
+| LiveKit `requested room does not exist` | `LIVEKIT_ROOM_CONTROL=livekit`, set by `sync_backend_livekit_env.py --streaming on` (`fix/lan-room-control`) |
+| Hard-coded LAN IP in scripts/docs | IP auto-detection + `<LAN_IP>` docs (`fix/lan-setup-hardening`) |
+| Front camera published, back camera previewed | Publish the back camera (`fix/flutter-b3-findings`) |
+| Consent text said nothing is streamed while streaming | Mode-dependent text (`fix/flutter-b3-findings`) |
+| LiveKit connect failure shown as a camera error | Distinct "could not connect to the live stream server" (`fix/flutter-b3-findings`) |
+| Screen timeout ended the session | Wake lock while streaming, `wakelock_plus` pending team approval (`fix/flutter-b3-findings`) |
+
+### Still open
+
+- Operator message delivery to the phone while streaming (re-test after `fix/flutter-b3-findings`).
+- Why ~12 fps arrives instead of the configured 24 fps (device encoder, simulcast layer or network; not investigated).
+- Roll the streaming gate back to `false` after testing (`sync_backend_livekit_env.py --streaming off`, B3 section G); not confirmed here.

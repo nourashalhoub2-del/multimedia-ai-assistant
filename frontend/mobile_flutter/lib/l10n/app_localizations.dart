@@ -323,7 +323,7 @@ abstract class AppLocalizations {
   /// No description provided for @cameraPreviewActiveBody.
   ///
   /// In en, this message translates to:
-  /// **'The camera is visible only on this screen. Leaving the screen stops it.'**
+  /// **'The camera stays on this device. It stops when you press Stop or leave the app.'**
   String get cameraPreviewActiveBody;
 
   /// No description provided for @cameraLiveStreamActive.
@@ -341,7 +341,7 @@ abstract class AppLocalizations {
   /// No description provided for @cameraLiveStreamActiveBody.
   ///
   /// In en, this message translates to:
-  /// **'Video is published to the protected session room only while this screen stays open and consent remains granted.'**
+  /// **'Video is published to the protected session room until you press Stop, leave the app, or the session ends.'**
   String get cameraLiveStreamActiveBody;
 
   /// No description provided for @cameraCouldNotStart.
@@ -911,7 +911,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectionLiveStreamActive.
   ///
   /// In en, this message translates to:
-  /// **'Live stream connected. Media is active only while you stay on Camera with stream consent.'**
+  /// **'Live stream connected. Video is sent until you press Stop or leave the app.'**
   String get connectionLiveStreamActive;
 
   /// No description provided for @connectionLiveStreamReconnecting.
@@ -937,6 +937,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Question saved. It will send when the connection recovers (not delivered yet).'**
   String get historyQuestionQueued;
+
+  /// No description provided for @shareDashboardButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Share with dashboard'**
+  String get shareDashboardButton;
+
+  /// No description provided for @shareDashboardButtonHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Creates a view-only credential so a helper can watch this session on the dashboard.'**
+  String get shareDashboardButtonHint;
+
+  /// No description provided for @shareDashboardCreating.
+  ///
+  /// In en, this message translates to:
+  /// **'Creating viewer access…'**
+  String get shareDashboardCreating;
+
+  /// No description provided for @shareDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dashboard viewer access'**
+  String get shareDialogTitle;
+
+  /// No description provided for @shareDialogWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone with this credential can view the live session until it expires. Share it only with someone you trust.'**
+  String get shareDialogWarning;
+
+  /// No description provided for @shareSessionIdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Session ID'**
+  String get shareSessionIdLabel;
+
+  /// No description provided for @shareCredentialLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Viewer credential'**
+  String get shareCredentialLabel;
+
+  /// No description provided for @shareExpiresAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires {dateTime}'**
+  String shareExpiresAt(String dateTime);
+
+  /// No description provided for @shareCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get shareCopy;
+
+  /// No description provided for @shareCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get shareCopied;
+
+  /// No description provided for @shareCopySessionId.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy session ID'**
+  String get shareCopySessionId;
+
+  /// No description provided for @shareCopyCredential.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy viewer credential'**
+  String get shareCopyCredential;
+
+  /// No description provided for @shareClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get shareClose;
+
+  /// No description provided for @shareErrorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share with dashboard'**
+  String get shareErrorTitle;
+
+  /// No description provided for @shareErrorLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'This session already has the maximum number of dashboard viewers.'**
+  String get shareErrorLimit;
+
+  /// No description provided for @shareErrorExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'This session has expired. Stop the camera and start again.'**
+  String get shareErrorExpired;
+
+  /// No description provided for @shareErrorForbidden.
+  ///
+  /// In en, this message translates to:
+  /// **'This session does not allow creating dashboard viewers.'**
+  String get shareErrorForbidden;
+
+  /// No description provided for @shareErrorRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests. Try again in a moment.'**
+  String get shareErrorRateLimited;
+
+  /// No description provided for @shareErrorUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The server could not be reached. Check the connection and try again.'**
+  String get shareErrorUnavailable;
+
+  /// No description provided for @cameraDescriptionStreaming.
+  ///
+  /// In en, this message translates to:
+  /// **'Local preview, or a live stream to someone you share it with when you allow it.'**
+  String get cameraDescriptionStreaming;
+
+  /// No description provided for @cameraConsentBodyStreaming.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose each permission separately. Starting creates a protected backend session. With live stream on, camera video is sent to that session\'s private room.'**
+  String get cameraConsentBodyStreaming;
+
+  /// No description provided for @cameraConsentStreamingAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Video is sent live to this session\'s private room until you press Stop or leave the app.'**
+  String get cameraConsentStreamingAvailable;
+
+  /// No description provided for @cameraConsentMicrophoneStreaming.
+  ///
+  /// In en, this message translates to:
+  /// **'Used only with live stream on: microphone audio is then sent to the session room.'**
+  String get cameraConsentMicrophoneStreaming;
+
+  /// No description provided for @cameraStreamingTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Live video is sent to the protected session room. ViewSense does not record or save it.'**
+  String get cameraStreamingTransfer;
+
+  /// No description provided for @cameraStreamingAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone audio is included in the live stream.'**
+  String get cameraStreamingAudio;
+
+  /// No description provided for @cameraAgreeAndStartStream.
+  ///
+  /// In en, this message translates to:
+  /// **'Agree and start live stream'**
+  String get cameraAgreeAndStartStream;
+
+  /// No description provided for @cameraStreamConnectErrorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Live stream could not start'**
+  String get cameraStreamConnectErrorTitle;
+
+  /// No description provided for @cameraStreamConnectError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect to the live stream server. Check that the phone and the server are on the same Wi-Fi, then try again.'**
+  String get cameraStreamConnectError;
+
+  /// No description provided for @cameraOperatorMessageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Message from your helper'**
+  String get cameraOperatorMessageTitle;
 }
 
 class _AppLocalizationsDelegate
