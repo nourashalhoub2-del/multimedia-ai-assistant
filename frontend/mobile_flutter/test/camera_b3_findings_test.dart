@@ -141,10 +141,17 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
-Future<void> _pump(WidgetTester tester, _Harness h) async {
+Future<void> _pump(
+  WidgetTester tester,
+  _Harness h, {
+  Size size = const Size(390, 844),
+  double textScale = 1.0,
+}) async {
   tester.view.devicePixelRatio = 3.0;
-  tester.view.physicalSize = const Size(390, 844) * 3.0;
+  tester.view.physicalSize = size * 3.0;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.pumpWidget(
     MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -316,6 +323,54 @@ void main() {
     );
     expect(h.publisher.lastError, 'LiveKitConnectionException');
     expect(const LiveKitConnectionException().toString(), isNot(contains(_publisherJwt)));
+  });
+
+  group('streaming layout: Stop never covers the LIVE indicator', () {
+    for (final (name, size) in [
+      ('phone', const Size(390, 844)),
+      ('small phone', const Size(320, 568)),
+      ('landscape', const Size(844, 390)),
+    ]) {
+      for (final scale in [1.0, 1.5, 2.0]) {
+        testWidgets('$name at text scale $scale', (tester) async {
+          final h = _Harness(streaming: true);
+          await _pump(tester, h, size: size, textScale: scale);
+          await _startStreaming(tester);
+          expect(h.publisher.isConnected, isTrue);
+          expect(tester.takeException(), isNull, reason: 'no layout overflow');
+
+          final live = tester.getRect(find.byKey(const Key('camera-live-indicator')));
+          final stop = tester.getRect(find.byKey(const Key('camera-stop')));
+          final viewfinder = tester.getRect(find.byKey(const Key('camera-viewfinder')));
+
+          expect(live.overlaps(stop), isFalse, reason: 'live=$live stop=$stop');
+          expect(stop.overlaps(viewfinder), isFalse, reason: 'Stop is not drawn on the preview');
+          expect(viewfinder.contains(live.topLeft) && viewfinder.contains(live.bottomRight - const Offset(1, 1)),
+              isTrue, reason: 'LIVE indicator fully inside the preview');
+          expect(stop.height, greaterThanOrEqualTo(48));
+          // Reachable without scrolling after start.
+          expect(stop.top, greaterThanOrEqualTo(0));
+          expect(stop.bottom, lessThanOrEqualTo(size.height));
+          if (size.width < size.height) {
+            expect(stop.width, closeTo(viewfinder.width, 0.5), reason: 'full width below preview');
+            expect(stop.top, greaterThanOrEqualTo(viewfinder.bottom));
+          }
+        });
+      }
+    }
+
+    testWidgets('LIVE indicator has its own screen-reader label', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final h = _Harness(streaming: true);
+      await _pump(tester, h);
+      await _startStreaming(tester);
+      expect(find.bySemanticsLabel('Live stream active'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.byKey(const Key('camera-live-indicator'))).label,
+        'Live stream active',
+      );
+      semantics.dispose();
+    });
   });
 
   group('screen wake lock', () {
