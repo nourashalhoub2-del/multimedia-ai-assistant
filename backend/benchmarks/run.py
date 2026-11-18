@@ -152,6 +152,61 @@ def run_real_vision_baseline(out_dir: Path, dataset: Path, stages: set[str]) -> 
     return md_path, json_path, result
 
 
+VLM_CAVEATS = [
+    "CPU, not tuned: one process, no concurrent load, default thread count, no throughput claim.",
+    "Golden items have no photographs: the VLM sees a rendered card (OCR text on grey, or blank grey), "
+    "so the golden suite measures grounding/uncertainty/safety behaviour, not visual recognition.",
+    "Real-vision evidence is what the real YOLO11n + PaddleOCR produced for each fixture "
+    "(data/real_vision_evidence.json); detector/OCR misses (e.g. YOLO11n has no 'door' class) "
+    "limit what a grounded answer may say.",
+    "The real-vision set is 30 synthetic/self-made images (6 scenes x 5 variants) with no people or faces; "
+    "results on real camera footage may differ.",
+    "All questions are in English; Arabic answers are not certified and are not measured here.",
+    "Answers produced by evidence templates (evidence gate, rejected model output, safety refusal) are "
+    "counted in accuracy but attributed separately; see 'Who produced the answer'.",
+    "Peak RSS is the whole benchmark process (Python, FastAPI services, model), not the model alone.",
+]
+
+
+def run_real_vlm_baseline(out_dir: Path, dataset: Path, evidence: Path) -> tuple[Path, Path, dict]:
+    """Golden + real-vision answer accuracy, latency and RAM for the configured real VLM."""
+    from benchmarks.vlm_accuracy import model_info, render_vlm_markdown, run_vlm_benchmark
+
+    providers = build_real()
+    try:
+        stage = providers.vlms[0]
+        info = model_info(providers.settings)
+        bench = run_vlm_benchmark(stage, providers, dataset, evidence)
+    finally:
+        providers.close()
+
+    now = datetime.now(timezone.utc)
+    date = now.strftime("%Y-%m-%d")
+    stem = f"real-vlm-baseline-{date}"
+    result = {
+        "meta": {
+            "providers": "real",
+            "label": "CPU, not tuned",
+            "date": date,
+            "timestamp_utc": now.isoformat(timespec="seconds"),
+            "git_commit": git_commit(REPO_ROOT),
+            "json_name": f"{stem}.json",
+            "command": "python -m benchmarks.run --providers real --stages vlm --dataset fixtures/real",
+            "evidence_file": evidence.name,
+        },
+        "machine": machine_info(),
+        "model": info,
+        "vlm": bench,
+        "caveats": VLM_CAVEATS,
+    }
+    out_dir.mkdir(parents=True, exist_ok=True)
+    json_path = out_dir / f"{stem}.json"
+    md_path = out_dir / f"{stem}.md"
+    json_path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    md_path.write_text(render_vlm_markdown(result), encoding="utf-8")
+    return md_path, json_path, result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ViewSense speed / search quality / answer accuracy harness")
     parser.add_argument("--providers", choices=("mock", "real"), default="mock")
@@ -159,7 +214,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--iterations", type=int, default=10, help="speed loops over the image/audio set")
     parser.add_argument(
         "--stages",
-        help="comma-separated real vision stages: detection,ocr,embedding",
+        help="comma-separated real stages: detection,ocr,embedding, or vlm (answer benchmark) on its own",
+    )
+    parser.add_argument(
+        "--vision-evidence",
+        type=Path,
+        help="real detector/OCR evidence JSON for --stages vlm (default: benchmarks/data/real_vision_evidence.json)",
     )
     parser.add_argument(
         "--dataset",
@@ -175,9 +235,32 @@ def main(argv: list[str] | None = None) -> int:
         if args.providers != "real" or not args.stages or args.dataset is None:
             parser.error("--stages and --dataset must be used together with --providers real")
         stages = {item.strip() for item in args.stages.split(",") if item.strip()}
-        unknown = stages - {"detection", "ocr", "embedding"}
+        unknown = stages - {"detection", "ocr", "embedding", "vlm"}
         if unknown:
             parser.error(f"unknown vision stages: {','.join(sorted(unknown))}")
+        if "vlm" in stages:
+            if stages != {"vlm"}:
+                parser.error("--stages vlm runs on its own (vision evidence comes from --vision-evidence)")
+            from benchmarks.vlm_accuracy import DEFAULT_EVIDENCE
+
+            evidence = args.vision_evidence or DEFAULT_EVIDENCE
+            md_path, json_path, result = run_real_vlm_baseline(args.out, args.dataset, evidence)
+            print(f"report: {md_path}")
+            print(f"raw:    {json_path}")
+            bench = result["vlm"]
+            if bench["status"] != "RUN":
+                print(f"  vlm NOT RUN: {bench.get('reason')}")
+                return 0
+            lat = bench["latency_model_ms"] or {}
+            print(f"  model load={bench['model_load_ms']}ms peak_rss={bench['peak_rss_mb']}MB "
+                  f"model p50={lat.get('p50_ms')}ms p95={lat.get('p95_ms')}ms")
+            for name, suite in bench["suites"].items():
+                if suite["status"] == "RUN":
+                    sm = suite["summary"]
+                    print(f"  {name}: accuracy={sm['accuracy']} {sm['counts']} sources={sm['sources']}")
+                else:
+                    print(f"  {name}: NOT RUN: {suite.get('reason')}")
+            return 0
         md_path, json_path, result = run_real_vision_baseline(args.out, args.dataset, stages)
         print(f"report: {md_path}")
         print(f"raw:    {json_path}")

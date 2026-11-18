@@ -128,6 +128,7 @@ class VlmCall:
     provider_name: str | None
     used_fallback: bool
     error: str | None
+    reason_code: str | None = None  # why/how the provider answered (uncertainty.reason_code)
 
 
 @dataclass
@@ -152,7 +153,12 @@ class RecordingVlm:
         except Exception as exc:
             self.calls.append(VlmCall(_since(started), None, True, type(exc).__name__))
             raise
-        self.calls.append(VlmCall(_since(started), draft.provider_name, draft.used_fallback, None))
+        self.calls.append(
+            VlmCall(
+                _since(started), draft.provider_name, draft.used_fallback, None,
+                reason_code=draft.uncertainty.reason_code,
+            )
+        )
         return draft
 
 
@@ -177,6 +183,8 @@ class ProviderSet:
     memory_backend: str
     memory_factory: Any  # () -> (VisualMemory, cleanup callable)
     cleanup: list[Any] = field(default_factory=list)
+    # Ephemeral RGB previews for image-based VLMs (local_smol); None otherwise.
+    vlm_image_cache: Any | None = None
 
     def stages(self) -> list[Stage]:
         return [self.detector, self.ocr, self.embedding, *self.vlms, self.stt, self.tts]
@@ -265,11 +273,19 @@ def build_real() -> ProviderSet:
         pipeline = None
 
     vlm_key = settings.vlm_provider.strip().lower()
+    vlm_image_cache = None
     if vlm_key == "mock":
         vlm = Stage("vlm", None, "mock", reason="VLM_PROVIDER=mock (no real answer model configured)")
     else:
         try:
-            provider = create_vlm_provider(settings)
+            if vlm_key == "local_smol":
+                from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
+
+                # Same wiring as app.main: the image VLM reads previews from this cache.
+                vlm_image_cache = EphemeralVlmFrameCache()
+            provider = create_vlm_provider(settings, image_cache=vlm_image_cache)
+            if hasattr(provider, "close"):
+                cleanup.append(provider.close)
             model = {
                 "local_llm": settings.local_llm_model or None,
                 "local_smol": _basename(settings.smol_vlm_model_path),
@@ -330,6 +346,7 @@ def build_real() -> ProviderSet:
         memory_backend=memory_backend,
         memory_factory=memory_factory,
         cleanup=cleanup,
+        vlm_image_cache=vlm_image_cache,
     )
 
 
