@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../api/live_detections.dart';
 import '../api/session_data_client.dart';
 import '../api/viewer_grant_client.dart';
 import '../camera/local_camera.dart';
@@ -13,7 +14,10 @@ import '../livekit/publisher_consent.dart';
 import '../platform/screen_wake_lock.dart';
 import '../session/capabilities.dart';
 import '../session/owner_session.dart';
+import '../speech/answer_playback.dart';
+import '../speech/answer_playback_port.dart';
 import '../theme/app_colors.dart';
+import '../widgets/detection_overlay.dart';
 import '../widgets/screen_layout.dart';
 import '../widgets/viewer_grant_dialog.dart';
 
@@ -43,6 +47,8 @@ class CameraScreen extends StatefulWidget {
     this.capabilitiesClient,
     this.viewerGrantClient,
     this.wakeLock,
+    this.sessionDataClient,
+    this.answerPlayback,
     this.onOwnerSessionChanged,
     this.isActive = true,
   });
@@ -53,6 +59,8 @@ class CameraScreen extends StatefulWidget {
   final CapabilitiesClient? capabilitiesClient;
   final ViewerGrantClient? viewerGrantClient;
   final ScreenWakeLock? wakeLock;
+  final SessionDataClient? sessionDataClient;
+  final AnswerPlaybackPort? answerPlayback;
   final ValueChanged<OwnerSession?>? onOwnerSessionChanged;
   final bool isActive;
 
@@ -74,9 +82,20 @@ class _CameraScreenState extends State<CameraScreen>
       widget.viewerGrantClient ?? ViewerGrantClient();
   late final ScreenWakeLock _wakeLock =
       widget.wakeLock ?? const PluginScreenWakeLock();
+  late final SessionDataClient _sessionDataClient =
+      widget.sessionDataClient ?? SessionDataClient();
+  late final AnswerPlaybackPort _answerPlayback =
+      widget.answerPlayback ?? AnswerPlayback();
+  late final bool _ownsAnswerPlayback = widget.answerPlayback == null;
+  late final LiveDetectionPoller _detectionPoller;
+  final ObjectAnnouncementDeduplicator _announcementDeduplicator =
+      ObjectAnnouncementDeduplicator();
   bool _wakeLockHeld = false;
   bool _shareInFlight = false;
+  bool _announceObjects = false;
+  LiveObservation? _latestObservation;
   SessionDataException? _shareFailure;
+
   /// After the first capabilities fetch: `true` only when the backend enables streaming.
   /// Until then, and on failure, treat streaming as off (local-only).
   bool? _serverMediaStreamingEnabled;
@@ -104,7 +123,36 @@ class _CameraScreenState extends State<CameraScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _detectionPoller = LiveDetectionPoller(
+      _sessionDataClient.latestObservation,
+      _handleObservation,
+    );
     unawaited(_loadServerCapabilities());
+  }
+
+  void _handleObservation(LiveObservation? observation) {
+    if (!mounted ||
+        _phase != _CameraPhase.active ||
+        !_liveKitPublisher.isConnected) {
+      return;
+    }
+    setState(() => _latestObservation = observation);
+    if (_announceObjects && observation != null) {
+      unawaited(_announceNewObjects(observation));
+    }
+  }
+
+  Future<void> _announceNewObjects(LiveObservation observation) async {
+    final labels = _announcementDeduplicator.newLabels(
+      observation.detections.map((detection) => detection.label),
+      DateTime.now().toUtc(),
+    );
+    if (!mounted || !_announceObjects || labels.isEmpty) return;
+    final l10n = AppLocalizations.of(context);
+    await _answerPlayback.speakText(
+      l10n.cameraAnnounceObjectsMessage(labels.join(', ')),
+      languageCode: Localizations.localeOf(context).languageCode,
+    );
   }
 
   Future<void> _loadServerCapabilities() async {
@@ -213,7 +261,10 @@ class _CameraScreenState extends State<CameraScreen>
         return;
       }
       setState(() => _phase = _CameraPhase.active);
-      if (streamViaLiveKit) _holdWakeLock();
+      if (streamViaLiveKit) {
+        _holdWakeLock();
+        _detectionPoller.start(owner);
+      }
       _revealViewfinder();
     } on LiveKitConnectionException {
       await _disposeCandidateIfOwned(candidate);
@@ -325,6 +376,11 @@ class _CameraScreenState extends State<CameraScreen>
 
   (LocalCameraSession?, OwnerSession?) _detachSessions() {
     _operation += 1;
+    _detectionPoller.stop(clear: false);
+    _latestObservation = null;
+    _announceObjects = false;
+    _announcementDeduplicator.clear();
+    unawaited(_answerPlayback.stop());
     _releaseWakeLock();
     _expiryTimer?.cancel();
     _expiryTimer = null;
@@ -354,7 +410,9 @@ class _CameraScreenState extends State<CameraScreen>
     try {
       final grant = await _viewerGrantClient.createViewerGrant(owner);
       // The session may have stopped or changed while the request was open.
-      if (!mounted || operation != _operation || !identical(_ownerSession, owner)) {
+      if (!mounted ||
+          operation != _operation ||
+          !identical(_ownerSession, owner)) {
         return;
       }
       setState(() => _shareInFlight = false);
@@ -432,6 +490,9 @@ class _CameraScreenState extends State<CameraScreen>
     if (session != null) unawaited(session.dispose());
     unawaited(_liveKitPublisher.stop());
     if (owner != null) unawaited(_closeOwnerSession(owner));
+    if (_ownsAnswerPlayback && _answerPlayback is AnswerPlayback) {
+      unawaited(_answerPlayback.dispose());
+    }
     super.dispose();
   }
 
@@ -465,7 +526,9 @@ class _CameraScreenState extends State<CameraScreen>
     // A tall viewfinder in portrait; most of the short side in landscape.
     // Large text makes the heading and Stop label taller, so the portrait
     // viewfinder gives up some height to keep Stop on screen without scrolling.
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.25);
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1.0)
+        .clamp(1.0, 1.25);
     final viewfinderHeight = landscape
         ? (size.height * 0.75).clamp(160.0, 560.0)
         : (size.height * 0.6 / textScale).clamp(240.0, 760.0);
@@ -487,8 +550,8 @@ class _CameraScreenState extends State<CameraScreen>
                 child: _buildViewfinderChild(session, streaming),
               ),
             ),
-            // Only the LIVE badge is drawn over the preview; controls sit
-            // outside it so nothing covers the indicator (B3 finding).
+            if (streaming && _latestObservation != null)
+              DetectionOverlay(detections: _latestObservation!.detections),
             if (streaming)
               PositionedDirectional(
                 top: 12,
@@ -500,6 +563,18 @@ class _CameraScreenState extends State<CameraScreen>
                     key: const Key('camera-live-indicator'),
                     text: l10n.cameraLiveStreamActive,
                     semanticLabel: l10n.cameraLiveStreamActiveTitle,
+                  ),
+                ),
+              ),
+            if (streaming && _objectNames.isNotEmpty)
+              PositionedDirectional(
+                start: 12,
+                end: 12,
+                bottom: 12,
+                child: Align(
+                  alignment: AlignmentDirectional.bottomStart,
+                  child: _DetectedObjectsChip(
+                    text: l10n.cameraDetectedObjects(_objectNames.join(', ')),
                   ),
                 ),
               ),
@@ -531,6 +606,18 @@ class _CameraScreenState extends State<CameraScreen>
             ? l10n.cameraLiveStreamActiveBody
             : l10n.cameraPreviewActiveBody,
       ),
+      if (streaming)
+        SwitchListTile(
+          key: const Key('camera-announce-objects'),
+          contentPadding: EdgeInsetsDirectional.zero,
+          value: _announceObjects,
+          onChanged: (value) {
+            setState(() => _announceObjects = value);
+            if (!value) unawaited(_answerPlayback.stop());
+          },
+          title: Text(l10n.cameraAnnounceObjects),
+          subtitle: Text(l10n.cameraAnnounceObjectsHint),
+        ),
       ValueListenableBuilder<OperatorMessage?>(
         valueListenable: _liveKitPublisher.operatorInboxMessage,
         builder: (context, message, _) {
@@ -555,7 +642,9 @@ class _CameraScreenState extends State<CameraScreen>
           hint: l10n.shareDashboardButtonHint,
           child: FilledButton.tonalIcon(
             key: const Key('camera-share-dashboard'),
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(56),
+            ),
             onPressed: _shareInFlight ? null : _shareWithDashboard,
             icon: _shareInFlight
                 ? const SizedBox.square(
@@ -605,12 +694,19 @@ class _CameraScreenState extends State<CameraScreen>
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        viewfinder,
-        const SizedBox(height: 16),
-        ...controls,
-      ],
+      children: [viewfinder, const SizedBox(height: 16), ...controls],
     );
+  }
+
+  List<String> get _objectNames {
+    final names = <String>[];
+    final seen = <String>{};
+    for (final detection
+        in _latestObservation?.detections ?? const <LiveDetection>[]) {
+      final label = detection.label.trim();
+      if (label.isNotEmpty && seen.add(label.toLowerCase())) names.add(label);
+    }
+    return names;
   }
 
   Widget _buildViewfinderChild(LocalCameraSession? session, bool streaming) {
@@ -626,9 +722,7 @@ class _CameraScreenState extends State<CameraScreen>
           ),
         );
       }
-      return const Center(
-        child: CircularProgressIndicator(strokeWidth: 2),
-      );
+      return const Center(child: CircularProgressIndicator(strokeWidth: 2));
     }
     if (session == null) {
       return const SizedBox.shrink();
@@ -760,7 +854,8 @@ class _CameraScreenState extends State<CameraScreen>
               key: const Key('camera-consent-streaming'),
               contentPadding: EdgeInsetsDirectional.zero,
               value: _streamingConsent,
-              onChanged: _phase == _CameraPhase.starting || !_canOfferLiveStreaming
+              onChanged:
+                  _phase == _CameraPhase.starting || !_canOfferLiveStreaming
                   ? null
                   : (value) =>
                         setState(() => _streamingConsent = value ?? false),
@@ -828,7 +923,11 @@ class _CameraScreenState extends State<CameraScreen>
 /// LIVE indicator drawn over the preview. Screen readers hear the full
 /// [semanticLabel] ("Live stream active") instead of the short visible text.
 class _LiveBadge extends StatelessWidget {
-  const _LiveBadge({super.key, required this.text, required this.semanticLabel});
+  const _LiveBadge({
+    super.key,
+    required this.text,
+    required this.semanticLabel,
+  });
 
   final String text;
   final String semanticLabel;
@@ -845,7 +944,10 @@ class _LiveBadge extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
         ),
         child: Padding(
-          padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 6),
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: 10,
+            vertical: 6,
+          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -854,10 +956,42 @@ class _LiveBadge extends StatelessWidget {
               Flexible(
                 child: Text(
                   text,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Colors.white),
+                  style: Theme.of(context).textTheme.labelLarge
+                      ?.copyWith(color: Colors.white),
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DetectedObjectsChip extends StatelessWidget {
+  const _DetectedObjectsChip({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: DecoratedBox(
+        key: const Key('camera-detected-objects'),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.78),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: 10,
+            vertical: 6,
+          ),
+          child: Text(
+            text,
+            style: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(color: Colors.white),
           ),
         ),
       ),

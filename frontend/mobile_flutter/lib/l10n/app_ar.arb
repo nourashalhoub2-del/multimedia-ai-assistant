@@ -212,5 +212,13 @@
   "cameraStreamConnectError": "تعذّر الاتصال بخادم البث المباشر. تأكّد من أن الهاتف والخادم على شبكة Wi-Fi نفسها، ثم حاول مرة أخرى.",
   "@cameraStreamConnectError": { "description": "DRAFT Arabic translation — pending native-speaker review" },
   "cameraOperatorMessageTitle": "رسالة من المساعد",
-  "@cameraOperatorMessageTitle": { "description": "DRAFT Arabic translation — pending native-speaker review" }
+  "@cameraOperatorMessageTitle": { "description": "DRAFT Arabic translation — pending native-speaker review" },
+  "cameraDetectedObjects": "العناصر المكتشفة: {objects}",
+  "@cameraDetectedObjects": { "description": "DRAFT Arabic translation - pending native-speaker review", "placeholders": { "objects": { "type": "String" } } },
+  "cameraAnnounceObjects": "الإعلان عن العناصر",
+  "@cameraAnnounceObjects": { "description": "DRAFT Arabic translation - pending native-speaker review" },
+  "cameraAnnounceObjectsHint": "نطق أسماء العناصر المكتشفة حديثاً.",
+  "@cameraAnnounceObjectsHint": { "description": "DRAFT Arabic translation - pending native-speaker review" },
+  "cameraAnnounceObjectsMessage": "يمكنني رؤية: {objects}",
+  "@cameraAnnounceObjectsMessage": { "description": "DRAFT Arabic translation - pending native-speaker review", "placeholders": { "objects": { "type": "String" } } }
 }

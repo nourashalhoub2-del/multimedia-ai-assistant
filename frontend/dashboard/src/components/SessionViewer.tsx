@@ -369,6 +369,7 @@ export default function SessionViewer() {
               onSessionEvent={onLiveKitSessionEvent}
               onPhaseChange={(p) => setStreamPhase(p)}
               onOperatorSendReady={(send) => setOperatorSend(() => send)}
+              client={client}
             />
           )}
           {data.capabilities?.media_streaming_enabled && (

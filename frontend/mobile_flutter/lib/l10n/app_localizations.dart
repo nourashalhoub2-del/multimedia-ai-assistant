@@ -1117,6 +1117,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Message from your helper'**
   String get cameraOperatorMessageTitle;
+
+  /// No description provided for @cameraDetectedObjects.
+  ///
+  /// In en, this message translates to:
+  /// **'Detected: {objects}'**
+  String cameraDetectedObjects(String objects);
+
+  /// No description provided for @cameraAnnounceObjects.
+  ///
+  /// In en, this message translates to:
+  /// **'Announce objects'**
+  String get cameraAnnounceObjects;
+
+  /// No description provided for @cameraAnnounceObjectsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Speak newly detected object names.'**
+  String get cameraAnnounceObjectsHint;
+
+  /// No description provided for @cameraAnnounceObjectsMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'I can see: {objects}'**
+  String cameraAnnounceObjectsMessage(String objects);
 }
 
 class _AppLocalizationsDelegate

@@ -1,0 +1,223 @@
+import 'dart:async';
+
+import 'package:flutter/painting.dart';
+
+import '../session/owner_session.dart';
+
+class DetectionBoundingBox {
+  const DetectionBoundingBox({
+    required this.xMin,
+    required this.yMin,
+    required this.xMax,
+    required this.yMax,
+  });
+
+  final double xMin;
+  final double yMin;
+  final double xMax;
+  final double yMax;
+
+  factory DetectionBoundingBox.fromJson(Map<String, Object?> json) {
+    return DetectionBoundingBox(
+      xMin: (json['x_min']! as num).toDouble(),
+      yMin: (json['y_min']! as num).toDouble(),
+      xMax: (json['x_max']! as num).toDouble(),
+      yMax: (json['y_max']! as num).toDouble(),
+    );
+  }
+}
+
+class LiveDetection {
+  const LiveDetection({
+    required this.label,
+    required this.confidence,
+    required this.bbox,
+  });
+
+  final String label;
+  final double confidence;
+  final DetectionBoundingBox bbox;
+
+  factory LiveDetection.fromJson(Map<String, Object?> json) {
+    final bbox = json['bbox'];
+    if (bbox is! Map<String, Object?>) {
+      throw const FormatException('invalid bbox');
+    }
+    return LiveDetection(
+      label: json['label']! as String,
+      confidence: (json['confidence']! as num).toDouble(),
+      bbox: DetectionBoundingBox.fromJson(bbox),
+    );
+  }
+}
+
+class LiveObservation {
+  const LiveObservation({
+    required this.observationId,
+    required this.capturedAt,
+    required this.detections,
+  });
+
+  final String observationId;
+  final DateTime capturedAt;
+  final List<LiveDetection> detections;
+
+  factory LiveObservation.fromJson(Map<String, Object?> json) {
+    final raw = json['detections'];
+    if (raw is! List) throw const FormatException('invalid detections');
+    return LiveObservation(
+      observationId: json['observation_id']! as String,
+      capturedAt: DateTime.parse(json['captured_at']! as String).toUtc(),
+      detections: raw
+          .map((item) {
+            if (item is! Map<String, Object?>) {
+              throw const FormatException('invalid detection');
+            }
+            return LiveDetection.fromJson(item);
+          })
+          .toList(growable: false),
+    );
+  }
+}
+
+typedef LiveDetectionFetcher = Future<LiveObservation?> Function(
+  OwnerSession session,
+);
+typedef PeriodicSchedule = PollingHandle Function(
+  Duration interval,
+  void Function() callback,
+);
+
+abstract interface class PollingHandle {
+  void cancel();
+}
+
+class _TimerPollingHandle implements PollingHandle {
+  _TimerPollingHandle(Duration interval, void Function() callback)
+    : _timer = Timer.periodic(interval, (_) => callback());
+
+  final Timer _timer;
+
+  @override
+  void cancel() => _timer.cancel();
+}
+
+/// Owner-authenticated, bounded polling for the newest derived observation.
+class LiveDetectionPoller {
+  LiveDetectionPoller(
+    this._fetch,
+    this._onObservation, {
+    Duration interval = const Duration(seconds: 2),
+    PeriodicSchedule? schedule,
+  }) : assert(interval >= const Duration(seconds: 2)),
+       _interval = interval,
+       _schedule =
+           schedule ??
+           ((duration, callback) => _TimerPollingHandle(duration, callback));
+
+  final LiveDetectionFetcher _fetch;
+  final void Function(LiveObservation? observation) _onObservation;
+  final Duration _interval;
+  final PeriodicSchedule _schedule;
+  PollingHandle? _handle;
+  OwnerSession? _session;
+  int _generation = 0;
+  bool _inFlight = false;
+
+  bool get isRunning => _handle != null;
+
+  void start(OwnerSession session) {
+    stop(clear: false);
+    _session = session;
+    final generation = ++_generation;
+    _handle = _schedule(_interval, () => unawaited(_poll(generation)));
+    unawaited(_poll(generation));
+  }
+
+  void stop({bool clear = true}) {
+    _generation += 1;
+    _handle?.cancel();
+    _handle = null;
+    _session = null;
+    _inFlight = false;
+    if (clear) _onObservation(null);
+  }
+
+  Future<void> _poll(int generation) async {
+    final session = _session;
+    if (session == null || generation != _generation || _inFlight) return;
+    _inFlight = true;
+    try {
+      final observation = await _fetch(session);
+      if (generation == _generation && _session != null) {
+        _onObservation(observation);
+      }
+    } on Object {
+      if (generation == _generation && _session != null) {
+        _onObservation(null);
+      }
+    } finally {
+      if (generation == _generation) _inFlight = false;
+    }
+  }
+}
+
+class ObjectAnnouncementDeduplicator {
+  ObjectAnnouncementDeduplicator({this.window = const Duration(seconds: 10)});
+
+  final Duration window;
+  final Map<String, DateTime> _lastAnnounced = {};
+
+  List<String> newLabels(Iterable<String> labels, DateTime now) {
+    _lastAnnounced.removeWhere((_, seen) => now.difference(seen) >= window);
+    final displayByKey = <String, String>{};
+    for (final label in labels) {
+      final display = label.trim();
+      if (display.isNotEmpty) {
+        displayByKey.putIfAbsent(display.toLowerCase(), () => display);
+      }
+    }
+    final fresh = <String>[];
+    for (final entry in displayByKey.entries) {
+      final seen = _lastAnnounced[entry.key];
+      if (seen != null && now.difference(seen) < window) continue;
+      _lastAnnounced[entry.key] = now;
+      fresh.add(entry.value);
+    }
+    return fresh;
+  }
+
+  void clear() => _lastAnnounced.clear();
+}
+
+/// Maps a normalized model box through the same fit/crop used by the preview.
+Rect scaleDetectionBox(
+  DetectionBoundingBox box, {
+  required Size sourceSize,
+  required Size viewportSize,
+  BoxFit fit = BoxFit.cover,
+}) {
+  final fitted = applyBoxFit(fit, sourceSize, viewportSize);
+  final source = Alignment.center.inscribe(
+    fitted.source,
+    Offset.zero & sourceSize,
+  );
+  final destination = Alignment.center.inscribe(
+    fitted.destination,
+    Offset.zero & viewportSize,
+  );
+  double mapX(double normalized) =>
+      destination.left +
+      ((normalized * sourceSize.width - source.left) / source.width) *
+          destination.width;
+  double mapY(double normalized) =>
+      destination.top +
+      ((normalized * sourceSize.height - source.top) / source.height) *
+          destination.height;
+  return Rect.fromLTRB(
+    mapX(box.xMin),
+    mapY(box.yMin),
+    mapX(box.xMax),
+    mapY(box.yMax),
+  );
+}

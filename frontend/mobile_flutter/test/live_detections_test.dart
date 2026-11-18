@@ -1,0 +1,109 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:viewsense_flutter/api/live_detections.dart';
+import 'package:viewsense_flutter/session/owner_session.dart';
+
+final _owner = OwnerSession(
+  sessionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  accessToken: 'owner-token-in-memory',
+  expiresAt: DateTime.utc(2030),
+  consent: const SessionConsent(
+    camera: true,
+    microphone: false,
+    liveStream: true,
+  ),
+);
+
+class _ManualHandle implements PollingHandle {
+  _ManualHandle(this.callback);
+
+  final void Function() callback;
+  bool cancelled = false;
+
+  void fire() {
+    if (!cancelled) callback();
+  }
+
+  @override
+  void cancel() => cancelled = true;
+}
+
+void main() {
+  test('cover scaling accounts for the cropped sides of a 16:9 preview', () {
+    final rect = scaleDetectionBox(
+      const DetectionBoundingBox(
+        xMin: 0.25,
+        yMin: 0.25,
+        xMax: 0.75,
+        yMax: 0.75,
+      ),
+      sourceSize: const Size(1280, 720),
+      viewportSize: const Size(300, 600),
+    );
+    expect(rect.left, closeTo(-116.67, 0.02));
+    expect(rect.top, 150);
+    expect(rect.width, closeTo(533.33, 0.02));
+    expect(rect.height, 300);
+  });
+
+  test(
+    'poller starts immediately, uses a two-second interval, and stops cleanly',
+    () async {
+      var calls = 0;
+      var interval = Duration.zero;
+      _ManualHandle? handle;
+      final received = <LiveObservation?>[];
+      final poller = LiveDetectionPoller(
+        (_) async {
+          calls += 1;
+          return LiveObservation(
+            observationId: 'frame-1',
+            capturedAt: DateTime.utc(2026, 11, 19),
+            detections: const [],
+          );
+        },
+        received.add,
+        schedule: (duration, callback) {
+          interval = duration;
+          return handle = _ManualHandle(callback);
+        },
+      );
+
+      poller.start(_owner);
+      await Future<void>.delayed(Duration.zero);
+      expect(interval, const Duration(seconds: 2));
+      expect(calls, 1);
+      expect(received.single?.observationId, 'frame-1');
+
+      handle!.fire();
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, 2);
+
+      poller.stop();
+      handle!.fire();
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, 2);
+      expect(received.last, isNull);
+    },
+  );
+
+  test('announcements de-duplicate labels for ten seconds', () {
+    final dedupe = ObjectAnnouncementDeduplicator();
+    final start = DateTime.utc(2026, 11, 19, 10);
+    expect(dedupe.newLabels(['bottle', 'Bottle', 'laptop'], start), [
+      'bottle',
+      'laptop',
+    ]);
+    expect(
+      dedupe.newLabels([
+        'bottle',
+        'laptop',
+      ], start.add(const Duration(seconds: 9))),
+      isEmpty,
+    );
+    expect(
+      dedupe.newLabels(['bottle'], start.add(const Duration(seconds: 10))),
+      ['bottle'],
+    );
+  });
+}

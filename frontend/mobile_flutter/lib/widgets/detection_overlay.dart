@@ -1,0 +1,101 @@
+import 'package:flutter/material.dart';
+
+import '../api/live_detections.dart';
+
+class DetectionOverlay extends StatelessWidget {
+  const DetectionOverlay({
+    super.key,
+    required this.detections,
+    this.sourceSize = const Size(1280, 720),
+  });
+
+  final List<LiveDetection> detections;
+  final Size sourceSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: CustomPaint(
+          key: const Key('camera-detection-boxes'),
+          painter: _DetectionPainter(
+            detections: detections,
+            sourceSize: sourceSize,
+            textDirection: Directionality.of(context),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DetectionPainter extends CustomPainter {
+  _DetectionPainter({
+    required this.detections,
+    required this.sourceSize,
+    required this.textDirection,
+  });
+
+  final List<LiveDetection> detections;
+  final Size sourceSize;
+  final TextDirection textDirection;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final outline = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = const Color(0xff35e0c1);
+    final labelBackground = Paint()..color = const Color(0xee35e0c1);
+    for (final detection in detections) {
+      final rect = scaleDetectionBox(
+        detection.bbox,
+        sourceSize: sourceSize,
+        viewportSize: size,
+      );
+      canvas.drawRect(rect, outline);
+      final label =
+          '${detection.label} ${detection.confidence.toStringAsFixed(2)}';
+      final text = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: const TextStyle(
+            color: Color(0xff07142d),
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        maxLines: 1,
+        ellipsis: '…',
+        textDirection: textDirection,
+      )..layout(maxWidth: size.width.clamp(80, 180));
+      const padding = 4.0;
+      final labelTop = (rect.top - text.height - padding * 2).clamp(
+        0.0,
+        size.height,
+      );
+      final labelLeft = rect.left.clamp(
+        0.0,
+        (size.width - text.width - padding * 2).clamp(0.0, size.width),
+      );
+      final labelRect = Rect.fromLTWH(
+        labelLeft,
+        labelTop,
+        text.width + padding * 2,
+        text.height + padding * 2,
+      );
+      canvas.drawRect(labelRect, labelBackground);
+      text.paint(
+        canvas,
+        Offset(labelRect.left + padding, labelRect.top + padding),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DetectionPainter oldDelegate) {
+    return oldDelegate.detections != detections ||
+        oldDelegate.sourceSize != sourceSize ||
+        oldDelegate.textDirection != textDirection;
+  }
+}

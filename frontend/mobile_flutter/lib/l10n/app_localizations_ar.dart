@@ -595,4 +595,20 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cameraOperatorMessageTitle => 'رسالة من المساعد';
+
+  @override
+  String cameraDetectedObjects(String objects) {
+    return 'العناصر المكتشفة: $objects';
+  }
+
+  @override
+  String get cameraAnnounceObjects => 'الإعلان عن العناصر';
+
+  @override
+  String get cameraAnnounceObjectsHint => 'نطق أسماء العناصر المكتشفة حديثاً.';
+
+  @override
+  String cameraAnnounceObjectsMessage(String objects) {
+    return 'يمكنني رؤية: $objects';
+  }
 }

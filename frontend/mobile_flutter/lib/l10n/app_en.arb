@@ -193,5 +193,11 @@
   "cameraAgreeAndStartStream": "Agree and start live stream",
   "cameraStreamConnectErrorTitle": "Live stream could not start",
   "cameraStreamConnectError": "Could not connect to the live stream server. Check that the phone and the server are on the same Wi-Fi, then try again.",
-  "cameraOperatorMessageTitle": "Message from your helper"
+  "cameraOperatorMessageTitle": "Message from your helper",
+  "cameraDetectedObjects": "Detected: {objects}",
+  "@cameraDetectedObjects": { "placeholders": { "objects": { "type": "String" } } },
+  "cameraAnnounceObjects": "Announce objects",
+  "cameraAnnounceObjectsHint": "Speak newly detected object names.",
+  "cameraAnnounceObjectsMessage": "I can see: {objects}",
+  "@cameraAnnounceObjectsMessage": { "placeholders": { "objects": { "type": "String" } } }
 }
