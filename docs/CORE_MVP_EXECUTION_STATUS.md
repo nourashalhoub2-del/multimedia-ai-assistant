@@ -5,7 +5,7 @@
 | **Authoritative roadmap** | `docs/architecture/development-implementation-plan.md` v0.3.0 (74 tasks; **1–70 = core MVP**) |
 | **Branch** | `develop` |
 | **Baseline commit** | `ed66031` (PR #5 merged) |
-| **Last updated** | 2026-11-17 (Phase 2 — **B3 streaming activated** for Tier B manual test) |
+| **Last updated** | 2026-11-19 (live video and live vision results incorporated) |
 | **Default tests** | Backend **993** passed / **55** skipped; Dashboard Vitest **42** passed (@ B3 prep) |
 
 **Status legend:** `NOT STARTED` | `IN PROGRESS` | `IMPLEMENTED — NOT VERIFIED` | `PARTIALLY VERIFIED` | `VERIFIED` | `BLOCKED`
@@ -122,25 +122,25 @@ Full plan text: `development-implementation-plan.md`. Below: engineering status 
 | 11 | LiveKit JWT | PARTIALLY VERIFIED | Unit/fake; backend configured for LAN server; token issuance still gated (503) |
 | 12 | Flutter bootstrap | IMPLEMENTED — NOT VERIFIED | Device/build deferred |
 | 13 | Dashboard bootstrap | PARTIALLY VERIFIED | Vitest 40; no browser E2E |
-| 14 | LiveKit LAN server | PARTIALLY VERIFIED | B1 container + signalling; backend `LIVEKIT_*` aligned (B2); media path unproven |
+| 14 | LiveKit LAN server | VERIFIED (LAN demo) | Real phone publish and dashboard subscribe worked on 2026-11-18 |
 | 15 | Privacy baseline | PARTIALLY VERIFIED | Consent gates; policy approval open |
 | 16 | Week 1 gate | PARTIALLY VERIFIED | Partial components |
 | 17 | OpenCV preprocessing | IMPLEMENTED — NOT VERIFIED | Pillow/quality partial |
 | 18 | Quality + dedup | PARTIALLY VERIFIED | Synthetic embeddings |
-| 19 | YOLO / ONNX | IMPLEMENTED — NOT VERIFIED | Opt-in real tests |
-| 20 | PaddleOCR EN | IMPLEMENTED — NOT VERIFIED | Teammate opt-in evidence |
-| 21 | PaddleOCR AR | IMPLEMENTED — NOT VERIFIED | `ca4b1e9` opt-in |
-| 22 | OpenCLIP | IMPLEMENTED — NOT VERIFIED | Default `EMBEDDING_PROVIDER=none` |
+| 19 | YOLO / ONNX | VERIFIED | Offline baseline plus real YOLO11n detections on the live stream (2026-11-18) |
+| 20 | PaddleOCR EN | VERIFIED OFFLINE; LIVE NOT VERIFIED | Offline CER 0.0333; OCR was off during the live test |
+| 21 | PaddleOCR AR | PARTIALLY VERIFIED OFFLINE; LIVE NOT VERIFIED | Offline CER 0.2000; OCR was off during the live test |
+| 22 | OpenCLIP | VERIFIED | Offline retrieval baseline; embeddings were on in the 2026-11-18 live test |
 | 23 | `process_frame()` | PARTIALLY VERIFIED | Contract tests |
 | 24 | Frame metadata persistence | IMPLEMENTED — NOT VERIFIED | PG E2E skipped |
 | 25 | Postgres session store | IMPLEMENTED — NOT VERIFIED | Migration 0006 |
 | 26 | Internal frame ingest | IMPLEMENTED — NOT VERIFIED | Dev-only mount |
-| 27 | LiveKit stream consumer | **IMPLEMENTED — NOT VERIFIED** | RTC coordinator + room join code + mocked lifecycle tests; **no** live room frame demonstrated (needs B1) |
+| 27 | LiveKit stream consumer | **VERIFIED** | Real LiveKit frames reached ingestion and YOLO11n at about one analysed frame per second on 2026-11-18 |
 | 28 | Operator grants | PARTIALLY VERIFIED | `test_livekit_operator_grants.py` 13 passed; LAN `publishData` unproven |
-| 29 | Flutter publisher | IMPLEMENTED — NOT VERIFIED | No LAN run |
-| 30 | Dashboard subscriber | IMPLEMENTED — NOT VERIFIED | Vitest mock |
+| 29 | Flutter publisher | VERIFIED | Real Android phone published video on the LAN on 2026-11-18 |
+| 30 | Dashboard subscriber | VERIFIED | Dashboard displayed the real phone video on 2026-11-18 |
 | 31 | Flutter HTTP client | IMPLEMENTED — NOT VERIFIED | |
-| 32 | Dashboard panels | PARTIALLY VERIFIED | Poll + panels |
+| 32 | Dashboard panels | PARTIALLY VERIFIED | Video verified on a real device; box overlay merged but not physically tested |
 | 33 | faster-whisper | IMPLEMENTED — NOT VERIFIED | Opt-in |
 | 34 | Piper TTS | IMPLEMENTED — NOT VERIFIED | Opt-in |
 | 35 | Flutter speech UX | IMPLEMENTED — NOT VERIFIED | Device deferred |
@@ -188,13 +188,13 @@ Tasks **71–74**: deferred (STAR).
 
 | ID | Blocker | Tasks affected |
 |----|---------|----------------|
-| B1 | LiveKit Docker — **PARTIALLY VERIFIED** (signalling `:7880`, preflight exit 0); ICE/UDP phone path + firewall **unverified** | 14, 27, 29, 30, 39 |
+| B1 | ~~LiveKit phone media path~~ **DONE for the tested LAN setup** on 2026-11-18 | 14, 27, 29, 30 |
 | B2 | ~~Backend LiveKit config~~ **DONE** (root `.env` + env-file precedence fix); streaming gates remain **off** | 11, 14 |
-| B3 | **Streaming ON (dev)** — token **200** verified; Tier B video **not executed**; rollback `MEDIA_STREAMING_ENABLED=false` after test | 27, 29, 30, 39 |
+| B3 | ~~First phone video run~~ **DONE**; live YOLO and enabled CLIP also verified. Live OCR remains unverified. Streaming flags stay off by default. | 20, 21, 39 |
 | B4 | Windows firewall UDP/TCP for LiveKit | 14, 39 |
 | B5 | PostgreSQL test harness (`TEST_DATABASE_URL`) | 4, 25, 40, 66 |
-| B6 | Local model paths / weights | 19–22, 33–34, 42 |
-| B7 | Physical Android verification | 12, 29, 35, 39, 68 |
+| B6 | Local speech-model paths / weights; vision and SmolVLM baselines are complete | 33–34 |
+| B7 | **PARTIAL:** Android publishing verified; overlay and optional announcements still need a physical-device test | 32, 35, 39, 68 |
 
 ---
 
@@ -325,6 +325,27 @@ skipped**. Real-model stages remain opt-in and skipped by default.
 - Operator message delivery to the phone while streaming (re-test after `fix/flutter-b3-findings`).
 - Why ~12 fps arrives instead of the configured 24 fps (device encoder, simulcast layer or network; not investigated).
 - Roll the streaming gate back to `false` after testing (`sync_backend_livekit_env.py --streaming off`, B3 section G); not confirmed here.
+
+## 2026-11-18 — live vision result and current presentation status
+
+The labels below distinguish the real-device live run from offline model benchmarks.
+
+| Item | Status | Evidence and boundary |
+|---|---|---|
+| Phone video → dashboard | **VERIFIED** | A real Android phone published through LiveKit and the dashboard displayed the video. |
+| YOLO11n on sampled live frames | **VERIFIED** | The real ONNX provider detected **laptop**, **person**, and **bottle**. Processing was about **one analysed frame per second**. An occasional duplicate detection such as **“person x2”** was observed. |
+| OpenCLIP on the live path | **VERIFIED ENABLED** | CLIP embeddings were on during the live run. This confirms execution, not live retrieval quality. |
+| OCR on the live path | **NOT VERIFIED** | OCR was off during the live run. The offline EN/AR results below do not verify live OCR. |
+| Detection boxes on dashboard and phone | **MERGED — PHYSICAL-DEVICE TEST NOT VERIFIED** | The overlay is implemented. Boxes may lag **1–2 seconds** behind the video; scaling and device behaviour still need a real-device check. |
+| Optional object announcements | **MERGED — PHYSICAL-DEVICE TEST NOT VERIFIED** | The feature is off by default. Device playback, polling lifecycle, and announcement behaviour have not been verified on a physical phone. |
+
+Known limits that must accompany a presentation of these results:
+
+- The offline vision benchmark is a deliberately small, synthetic/self-made **30-image** set.
+- Offline OCR CER was **0.0333 for English** and **0.2000 for Arabic**; Arabic OCR was weaker, and neither result proves live OCR.
+- In the real-VLM baseline, the evidence gate answered **42 of 66** real-vision questions without calling the model; only **16** model answers were kept. The system therefore abstains from model generation often.
+- Detection boxes can trail the current video by **1–2 seconds**.
+- Live detection can produce occasional false or duplicate detections, including the observed **“person x2”** example.
 
 ## 2026-11-18 — real SmolVLM-256M answer baseline (`feat/real-vlm-baseline`)
 
