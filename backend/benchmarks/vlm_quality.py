@@ -322,8 +322,9 @@ def render(result: dict) -> str:
 
 CAVEATS = [
     "CPU, not tuned for speed: one process, default threads. Latency is per model call.",
-    "Before and after ran back to back in one process on the same loaded model, so their latencies compare "
-    "directly; they may differ from other days (battery, thermal state).",
+    "The policy and formatting do not change the model's input (image, question, hints), so any latency "
+    "difference between before and after is the machine's state (battery, thermal throttling), not the change; "
+    "identical prompts took up to ~3x longer in one run than the other on this laptop.",
     "The real-vision set is 30 synthetic/self-made images (6 scenes x 5 variants); the held-out split has only "
     "3 scenes, so the threshold choice is a small-sample decision, not a calibration.",
     "Formatted sentences come from the cited OCR/detector evidence; the model only selects what to cite. "
