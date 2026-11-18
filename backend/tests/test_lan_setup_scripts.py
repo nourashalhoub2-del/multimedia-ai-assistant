@@ -218,6 +218,36 @@ def test_sync_creates_env_with_safe_defaults(tmp_path: Path) -> None:
     assert "CORS_ORIGINS=http://localhost:5173,http://localhost:8081,http://192.168.10.210:5173" in lines
 
 
+def test_streaming_on_enables_backend_room_control(tmp_path: Path) -> None:
+    # room.auto_create is false in livekit.lan.yaml: without backend room control the
+    # phone fails with "requested room does not exist".
+    root = tmp_path / ".env"
+    root.write_text("LIVEKIT_ROOM_CONTROL=none\nOTHER=1\n", encoding="utf-8")
+    _run_sync(tmp_path, streaming=True)
+    lines = root.read_text(encoding="utf-8").splitlines()
+    assert "LIVEKIT_ROOM_CONTROL=livekit" in lines
+    assert "LIVEKIT_ROOM_CONTROL=none" not in lines
+    assert "OTHER=1" in lines
+
+
+def test_streaming_off_leaves_room_control_unchanged(tmp_path: Path) -> None:
+    root = tmp_path / ".env"
+    root.write_text("LIVEKIT_ROOM_CONTROL=livekit\n", encoding="utf-8")
+    _run_sync(tmp_path, streaming=False)
+    assert "LIVEKIT_ROOM_CONTROL=livekit" in root.read_text(encoding="utf-8").splitlines()
+
+    root.write_text("LIVEKIT_ROOM_CONTROL=none\n", encoding="utf-8")
+    _run_sync(tmp_path, streaming=False)
+    assert "LIVEKIT_ROOM_CONTROL=none" in root.read_text(encoding="utf-8").splitlines()
+
+
+def test_new_env_with_streaming_on_uses_room_control_livekit(tmp_path: Path) -> None:
+    _run_sync(tmp_path, streaming=True)
+    lines = (tmp_path / ".env").read_text(encoding="utf-8").splitlines()
+    assert lines.count("LIVEKIT_ROOM_CONTROL=livekit") == 1
+    assert "LIVEKIT_ROOM_CONTROL=none" not in lines
+
+
 def test_sync_writes_dashboard_env_local_and_keeps_other_vite_keys(tmp_path: Path) -> None:
     dash = tmp_path / "frontend" / "dashboard" / ".env.local"
     dash.parent.mkdir(parents=True)

@@ -9,7 +9,9 @@ line. Never prints secret values.
     python scripts/sync_backend_livekit_env.py --lan-ip 192.168.1.20 --streaming off
 
 Frame ingest and the LiveKit frame sampler are always written as ``false``: they need
-separate approval (docs/b3-first-real-video-test.md).
+separate approval (docs/b3-first-real-video-test.md). ``--streaming on`` also sets
+``LIVEKIT_ROOM_CONTROL=livekit`` (rooms are not auto-created by the LAN LiveKit config);
+``--streaming off`` leaves ``LIVEKIT_ROOM_CONTROL`` unchanged.
 """
 
 from __future__ import annotations
@@ -65,7 +67,7 @@ def merge_cors(existing: str | None, origin: str) -> str:
 def managed_values(
     lk: dict[str, str], lan_ip: str, streaming: bool, existing_cors: str | None
 ) -> dict[str, str]:
-    return {
+    values = {
         "LIVEKIT_API_KEY": lk["LIVEKIT_API_KEY"],
         "LIVEKIT_API_SECRET": lk["LIVEKIT_API_SECRET"],
         "LIVEKIT_URL": f"ws://{lan_ip}:7880",
@@ -74,6 +76,12 @@ def managed_values(
         "LIVEKIT_FRAME_SAMPLER_ENABLED": "false",
         "CORS_ORIGINS": merge_cors(existing_cors, f"http://{lan_ip}:5173"),
     }
+    if streaming:
+        # livekit.lan.yaml has room.auto_create: false, so the backend must create
+        # the room; with LIVEKIT_ROOM_CONTROL=none the phone gets
+        # "requested room does not exist". Streaming off leaves the value as is.
+        values["LIVEKIT_ROOM_CONTROL"] = "livekit"
+    return values
 
 
 def update_env_text(text: str, updates: dict[str, str]) -> tuple[str, list[str], list[str]]:
