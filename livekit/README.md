@@ -9,13 +9,15 @@ Use this when the team approves running LiveKit OSS on the same LAN as the Flutt
 ## Prerequisites
 
 - Docker Desktop (team approval required before `docker compose pull`).
-- Ports open on the LAN host (default **7880** TCP/UDP per LiveKit docs).
+- Ports open on the LAN host (team approval): **TCP 7880, 7881; UDP 7881, 7882**.
+  Media uses the single-port UDP mux `rtc.udp_port: 7882` — no UDP port range (Windows reserves
+  ports around 50000–50100 and `docker compose up` fails with "ports are not available").
 - API key/secret in `.env` (never commit).
 
 ## Environment (backend + clients)
 
 ```env
-LIVEKIT_URL=ws://192.168.1.50:7880
+LIVEKIT_URL=ws://<LAN_IP>:7880
 LIVEKIT_API_KEY=devkey
 LIVEKIT_API_SECRET=<generate-long-secret>
 MEDIA_STREAMING_ENABLED=true
@@ -30,13 +32,18 @@ Backend issues tokens via `POST /api/v1/livekit/token` (session-bound). Roles:
 ## Compose template
 
 ```powershell
+# From the repo root. Creates docker-compose.yml, config\livekit.lan.yaml (node_ip = detected
+# Wi-Fi IPv4) and livekit\.env (key devkey, random secret). Never overwrites without --force.
+python scripts\livekit_lan_setup.py            # or: --lan-ip <LAN_IP>
 cd livekit
-copy docker-compose.example.yml docker-compose.yml
-copy config\livekit.lan.example.yaml config\livekit.lan.yaml
-# Edit config\livekit.lan.yaml → rtc.node_ip = your Wi‑Fi IPv4
 # After Docker Desktop is running and image pull is approved:
-# docker compose up -d
-python ..\scripts\livekit_preflight.py ws://<your-lan-ip>:7880 --phone-test
+docker compose up -d
+cd ..
+python scripts\livekit_preflight.py ws://<LAN_IP>:7880 --phone-test
+python scripts\sync_backend_livekit_env.py      # backend .env + dashboard .env.local (streaming off)
 ```
+
+On a new Wi-Fi network: `python scripts\livekit_lan_setup.py --force` (new secret too), restart
+LiveKit, then re-run `sync_backend_livekit_env.py`.
 
 See also: `docs/livekit-real-server-test-plan.md`, `backend/tests/integration/livekit-server.test.yaml`.
