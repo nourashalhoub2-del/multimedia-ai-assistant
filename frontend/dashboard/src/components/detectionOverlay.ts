@@ -1,5 +1,12 @@
 import type { BoundingBox, Observation } from "../api/client";
 
+export const OVERLAY_VISIBLE_MS = 3_000;
+
+export interface ArrivedObservation {
+  observation: Observation;
+  arrivedAtMs: number;
+}
+
 export interface Size {
   width: number;
   height: number;
@@ -35,11 +42,22 @@ export function scaleBoundingBox(box: BoundingBox, videoRect: DisplayRect): Disp
   };
 }
 
-export function isFreshObservation(
-  observation: Pick<Observation, "captured_at">,
+/** Capture time is intentionally ignored: model latency and device clock skew
+ * must not make a newly received result stale before it can be displayed. */
+export function receiveObservation(
+  current: ArrivedObservation | null,
+  observation: Observation | null,
+  arrivedAtMs = Date.now(),
+): ArrivedObservation | null {
+  if (!observation) return null;
+  if (current?.observation.observation_id === observation.observation_id) return current;
+  return { observation, arrivedAtMs };
+}
+
+export function isFreshArrival(
+  arrivedAtMs: number,
   nowMs = Date.now(),
-  maxAgeMs = 2_000,
+  maxAgeMs = OVERLAY_VISIBLE_MS,
 ): boolean {
-  const capturedMs = Date.parse(observation.captured_at);
-  return Number.isFinite(capturedMs) && capturedMs <= nowMs + 1_000 && nowMs - capturedMs <= maxAgeMs;
+  return Number.isFinite(arrivedAtMs) && nowMs >= arrivedAtMs && nowMs - arrivedAtMs < maxAgeMs;
 }

@@ -29,6 +29,24 @@ class _ManualHandle implements PollingHandle {
 }
 
 void main() {
+  test('parses OCR text and its normalized box from a live observation', () {
+    final observation = LiveObservation.fromJson({
+      'observation_id': 'frame-with-text',
+      'captured_at': '2026-11-19T10:00:00Z',
+      'detections': <Object?>[],
+      'ocr_lines': [
+        {
+          'text': 'EXIT',
+          'confidence': 0.91,
+          'language': 'en',
+          'bbox': {'x_min': 0.1, 'y_min': 0.2, 'x_max': 0.6, 'y_max': 0.4},
+        },
+      ],
+    });
+    expect(observation.ocrLines.single.text, 'EXIT');
+    expect(observation.ocrLines.single.bbox.xMax, 0.6);
+  });
+
   test('cover scaling accounts for the cropped sides of a 16:9 preview', () {
     final rect = scaleDetectionBox(
       const DetectionBoundingBox(

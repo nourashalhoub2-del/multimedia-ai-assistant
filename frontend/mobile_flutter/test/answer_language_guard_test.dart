@@ -10,6 +10,7 @@ BackendCapabilities _caps(Map<String, String> cert) => BackendCapabilities(
       frameAnalysisEnabled: false,
       voiceQuestionsEnabled: false,
       liveStreamingEnabled: false,
+      answerProvider: 'mock',
       answerLanguages: const ['en', 'ar'],
       answerLanguageCertification: cert,
     );

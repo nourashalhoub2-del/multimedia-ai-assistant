@@ -297,10 +297,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get voiceStatusIdle => 'جاهز للتسجيل عند تفعيل موافقة الميكروفون.';
 
   @override
-  String get voiceStatusRecording => 'جارٍ التسجيل…';
+  String get voiceStatusRecording => 'جارٍ الاستماع…';
 
   @override
-  String get voiceStatusUploading => 'جارٍ إرسال الصوت للمعالجة…';
+  String get voiceStatusUploading => 'جارٍ التفكير…';
 
   @override
   String get voiceStatusSuccess => 'اكتمل السؤال الصوتي.';
@@ -323,7 +323,19 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get voiceTranscriptLabel => 'السؤال المُعرَف';
+  String get voiceTranscriptLabel => 'سألت:';
+
+  @override
+  String get voiceSpeechRecognitionNotConfigured =>
+      'التعرّف على الكلام غير مُعدّ في الخادم.';
+
+  @override
+  String get voiceAnswerModelNotConfigured =>
+      'نموذج الإجابة غير مُعدّ. اختر local_smol لهذا الاختبار.';
+
+  @override
+  String get voiceQuestionsNotEnabled =>
+      'الأسئلة الصوتية غير مفعّلة في الخادم.';
 
   @override
   String voiceSpeechUnavailable(String reason) {
@@ -610,5 +622,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String cameraAnnounceObjectsMessage(String objects) {
     return 'يمكنني رؤية: $objects';
+  }
+
+  @override
+  String cameraAnnounceTextMessage(String text) {
+    return 'النص: $text';
   }
 }

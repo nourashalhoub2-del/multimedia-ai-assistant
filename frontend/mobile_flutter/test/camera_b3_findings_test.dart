@@ -132,6 +132,19 @@ class _FakeDetectionClient extends SessionDataClient {
           ),
         ),
       ],
+      ocrLines: const [
+        LiveOcrLine(
+          text: 'EXIT',
+          confidence: 0.91,
+          bbox: DetectionBoundingBox(
+            xMin: 0.55,
+            yMin: 0.2,
+            xMax: 0.9,
+            yMax: 0.4,
+          ),
+          language: 'en',
+        ),
+      ],
     );
   }
 }
@@ -381,7 +394,7 @@ void main() {
       await _tap(tester, const Key('camera-announce-objects'));
       await tester.pump(const Duration(seconds: 2));
       await _settle(tester);
-      expect(h.playback.spoken, ['en:I can see: bottle']);
+      expect(h.playback.spoken, ['en:I can see: bottle. Text: EXIT']);
 
       await tester.pump(const Duration(seconds: 2));
       await _settle(tester);

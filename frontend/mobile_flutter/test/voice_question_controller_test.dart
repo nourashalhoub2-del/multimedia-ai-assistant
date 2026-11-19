@@ -1,5 +1,7 @@
 import 'dart:typed_data';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:viewsense_flutter/api/voice_question_client.dart';
 import 'package:viewsense_flutter/session/owner_session.dart';
@@ -8,6 +10,8 @@ import 'package:viewsense_flutter/speech/pcm_wav.dart';
 import 'package:viewsense_flutter/speech/speech_audio_limits.dart';
 import 'package:viewsense_flutter/speech/voice_question_controller.dart';
 import 'package:viewsense_flutter/speech/voice_recorder_port.dart';
+import 'package:viewsense_flutter/l10n/app_localizations.dart';
+import 'package:viewsense_flutter/widgets/voice_question_panel.dart';
 
 void main() {
   final sessionWithMic = OwnerSession(
@@ -48,6 +52,81 @@ void main() {
     expect(controller.state.phase, VoiceQuestionPhase.success);
     expect(client.lastWav, isNotNull);
     expect(validateWavBytes(Uint8List.fromList(client.lastWav!)), isNull);
+  });
+
+  test('moves from listening to thinking before showing transcript and answer', () async {
+    final recorder = _FakeRecorder();
+    final client = _BlockingClient();
+    final states = <VoiceQuestionPhase>[];
+    final controller = VoiceQuestionController.test(
+      recorder: recorder,
+      client: client,
+      playback: _FakePlayback(),
+    )..onStateChanged = (state) => states.add(state.phase);
+
+    await controller.startRecording(sessionWithMic);
+    final submission = controller.stopAndSubmit(sessionWithMic, 'en', speak: false);
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.state.phase, VoiceQuestionPhase.thinking);
+    client.complete();
+    await submission;
+
+    expect(states, containsAllInOrder([
+      VoiceQuestionPhase.recording,
+      VoiceQuestionPhase.thinking,
+      VoiceQuestionPhase.success,
+    ]));
+    expect(controller.state.lastAnswer?.transcript, 'where is the bottle');
+    expect(controller.state.lastAnswer?.answerText, 'bottle');
+  });
+
+  testWidgets('panel shows listening indicator, thinking, transcript, and config error', (tester) async {
+    final controller = VoiceQuestionController.test(
+      recorder: _FakeRecorder(),
+      client: _FakeClient(),
+      playback: _FakePlayback(),
+    );
+
+    Future<void> pump(VoiceQuestionState state, {String? configurationError}) async {
+      controller.state = state;
+      await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: VoiceQuestionPanel(
+            session: sessionWithMic,
+            controller: controller,
+            sttLanguageCode: 'en',
+            answerLanguageCode: 'en',
+            configurationError: configurationError,
+          ),
+        ),
+      ));
+    }
+
+    await pump(const VoiceQuestionState(phase: VoiceQuestionPhase.recording));
+    expect(find.text('Listening…'), findsOneWidget);
+    expect(find.byKey(const Key('voice-listening-mic')), findsOneWidget);
+    expect(find.byKey(const Key('voice-listening-level')), findsOneWidget);
+
+    await pump(const VoiceQuestionState(phase: VoiceQuestionPhase.thinking));
+    expect(find.text('Thinking…'), findsOneWidget);
+
+    await pump(
+      const VoiceQuestionState(
+        phase: VoiceQuestionPhase.success,
+        lastAnswer: VoiceAnswer(
+          transcript: 'where is the bottle',
+          answerText: 'bottle',
+          language: 'en',
+        ),
+      ),
+      configurationError: 'Speech recognition is not configured on the backend.',
+    );
+    expect(find.text('You asked:'), findsOneWidget);
+    expect(find.text('where is the bottle'), findsOneWidget);
+    expect(find.text('bottle'), findsOneWidget);
+    expect(find.byKey(const Key('voice-configuration-error')), findsOneWidget);
   });
 
   test('cancel releases recorder', () async {
@@ -116,6 +195,27 @@ class _FakeClient extends VoiceQuestionClient {
       language: 'en',
     );
   }
+}
+
+class _BlockingClient extends VoiceQuestionClient {
+  _BlockingClient() : super(apiBaseUrl: 'http://127.0.0.1:8000/api/v1/');
+
+  final Completer<VoiceAnswer> _answer = Completer<VoiceAnswer>();
+
+  void complete() => _answer.complete(const VoiceAnswer(
+        transcript: 'where is the bottle',
+        answerText: 'bottle',
+        language: 'en',
+      ));
+
+  @override
+  Future<VoiceAnswer> askWithWav(
+    OwnerSession session, {
+    required List<int> wavBytes,
+    required String sttLanguageCode,
+    String answerLanguageCode = 'en',
+    bool speak = true,
+  }) => _answer.future;
 }
 
 class _FakePlayback implements AnswerPlaybackPort {

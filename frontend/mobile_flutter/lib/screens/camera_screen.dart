@@ -90,6 +90,8 @@ class _CameraScreenState extends State<CameraScreen>
   late final LiveDetectionPoller _detectionPoller;
   final ObjectAnnouncementDeduplicator _announcementDeduplicator =
       ObjectAnnouncementDeduplicator();
+  final ObjectAnnouncementDeduplicator _textAnnouncementDeduplicator =
+      ObjectAnnouncementDeduplicator();
   bool _wakeLockHeld = false;
   bool _shareInFlight = false;
   bool _announceObjects = false;
@@ -138,19 +140,30 @@ class _CameraScreenState extends State<CameraScreen>
     }
     setState(() => _latestObservation = observation);
     if (_announceObjects && observation != null) {
-      unawaited(_announceNewObjects(observation));
+      unawaited(_announceNewEvidence(observation));
     }
   }
 
-  Future<void> _announceNewObjects(LiveObservation observation) async {
+  Future<void> _announceNewEvidence(LiveObservation observation) async {
+    final now = DateTime.now().toUtc();
     final labels = _announcementDeduplicator.newLabels(
       observation.detections.map((detection) => detection.label),
-      DateTime.now().toUtc(),
+      now,
     );
-    if (!mounted || !_announceObjects || labels.isEmpty) return;
+    final texts = _textAnnouncementDeduplicator.newLabels(
+      observation.ocrLines.map((line) => line.text),
+      now,
+    );
+    if (!mounted || !_announceObjects || (labels.isEmpty && texts.isEmpty)) {
+      return;
+    }
     final l10n = AppLocalizations.of(context);
+    final messages = <String>[
+      if (labels.isNotEmpty) l10n.cameraAnnounceObjectsMessage(labels.join(', ')),
+      if (texts.isNotEmpty) l10n.cameraAnnounceTextMessage(texts.join(', ')),
+    ];
     await _answerPlayback.speakText(
-      l10n.cameraAnnounceObjectsMessage(labels.join(', ')),
+      messages.join('. '),
       languageCode: Localizations.localeOf(context).languageCode,
     );
   }
@@ -380,6 +393,7 @@ class _CameraScreenState extends State<CameraScreen>
     _latestObservation = null;
     _announceObjects = false;
     _announcementDeduplicator.clear();
+    _textAnnouncementDeduplicator.clear();
     unawaited(_answerPlayback.stop());
     _releaseWakeLock();
     _expiryTimer?.cancel();
@@ -551,7 +565,10 @@ class _CameraScreenState extends State<CameraScreen>
               ),
             ),
             if (streaming && _latestObservation != null)
-              DetectionOverlay(detections: _latestObservation!.detections),
+              DetectionOverlay(
+                detections: _latestObservation!.detections,
+                ocrLines: _latestObservation!.ocrLines,
+              ),
             if (streaming)
               PositionedDirectional(
                 top: 12,

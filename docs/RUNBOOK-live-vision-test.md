@@ -53,6 +53,7 @@ part of the sampler. Live vision remains off by default.
 
    VISION_DETECTOR=yolo_onnx
    VISION_DETECTOR_MODEL_PATH=C:\viewsense-models\yolo11n.onnx
+   VISION_DETECTOR_MIN_CONFIDENCE=0.5
    VISION_DEVICE=cpu
    VISION_THREADS=1
 
@@ -73,6 +74,32 @@ part of the sampler. Live vision remains off by default.
    For Arabic, stop the backend, change `VISION_OCR_LANGUAGE=ar` and point
    `VISION_OCR_REC_MODEL_DIR` at the approved Arabic recognizer, then restart. One backend
    process loads one OCR recognition language at a time.
+
+### Optional voice questions with local models
+
+After `sync_backend_livekit_env.py --streaming on`, add these values only to the
+local, gitignored root `.env`. Reuse model directories already present on the
+laptop; do not download models for the live test.
+
+```dotenv
+VOICE_QUESTIONS_ENABLED=true
+STT_PROVIDER=faster_whisper
+STT_MODEL_DIR=<absolute path to the existing faster-whisper model directory>
+STT_MODEL_SIZE=tiny
+STT_DEVICE=cpu
+STT_COMPUTE_TYPE=int8
+STT_TIMEOUT_SECONDS=30
+
+VLM_PROVIDER=local_smol
+SMOL_VLM_MODEL_PATH=C:\viewsense-models\smolvlm-256m-instruct
+SMOL_VLM_MAX_NEW_TOKENS=96
+VLM_TIMEOUT_SECONDS=30
+```
+
+Confirm both model directories exist before starting the backend. The Flutter
+voice panel reports separate configuration errors when speech recognition is
+not ready, the voice route is disabled, or the answer provider is not
+`local_smol`. These settings are local test settings only; do not commit `.env`.
 
 3. Start the backend, dashboard, and Flutter app exactly as in the local demo runbook. Do not
    start the phone session until backend startup succeeds; a missing model path fails startup.
@@ -101,3 +128,7 @@ part of the sampler. Live vision remains off by default.
 
    The sync command writes `MEDIA_STREAMING_ENABLED=false`, `FRAME_INGESTION_ENABLED=false`,
    and `LIVEKIT_FRAME_SAMPLER_ENABLED=false`. Leave all three off after the test.
+   If voice was enabled for the test, also restore the local `.env` values to
+   `VOICE_QUESTIONS_ENABLED=false`, `STT_PROVIDER=none`, and `VLM_PROVIDER=mock`
+   before the next backend start. The sync script intentionally changes only
+   streaming-related values.

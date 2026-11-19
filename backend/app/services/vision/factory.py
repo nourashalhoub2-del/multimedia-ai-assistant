@@ -208,6 +208,7 @@ class VisionRuntime:
             ocr_config=OcrConfig(min_confidence=s.vision_ocr_min_confidence, languages=frozenset({s.vision_ocr_language})),
             max_side=s.vision_max_side,
             step_timeout_seconds=s.vision_step_timeout_seconds,
+            ocr_first_call_timeout_seconds=s.vision_ocr_first_call_timeout_seconds,
             executor=self._executor,
             quality_fn=quality_fn,
         )

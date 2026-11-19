@@ -337,14 +337,52 @@ def test_pipeline_produces_normalised_evidence_with_provenance() -> None:
     assert (evidence.provenance.processed_width, evidence.provenance.processed_height) == (64, 48)
 
 
+def test_pipeline_drops_detections_below_configured_storage_threshold() -> None:
+    pipeline = _pipeline(
+        detector=FakeDetector([
+            RawDetection("chair", 0.49, (0, 0, 16, 16)),
+            RawDetection("person", 0.51, (16, 0, 32, 16)),
+        ]),
+        detection_config=DetectionConfig(min_confidence=0.5),
+    )
+    result = _run(pipeline)
+    assert [d.label for d in result.evidence.detections] == ["person"]
+    assert result.evidence.provenance.detection.min_confidence == 0.5
+
+
 def test_pipeline_skips_ocr_when_live_sampling_policy_defers_it() -> None:
     ocr = FakeOcr([RawOcrLine("EXIT", 0.9, (0, 0, 16, 8), language="en")])
     result = _run(_pipeline(detector=FakeDetector(), ocr=ocr), run_ocr=False)
     assert result.status == "complete"
     assert result.issues == ()
     assert result.evidence.ocr_lines == []
-    assert result.evidence.provenance.ocr.issue == "sampling_policy"
+    assert result.evidence.provenance.ocr.status == "skipped"
+    assert result.evidence.provenance.ocr.issue == "cadence_5s"
     assert ocr.calls == 0
+
+
+def test_first_ocr_call_gets_longer_warmup_timeout_once() -> None:
+    class RecordingExecutor:
+        def __init__(self) -> None:
+            self.timeouts: list[float | None] = []
+
+        def run(self, fn, *args, timeout):
+            self.timeouts.append(timeout)
+            return fn(*args)
+
+    executor = RecordingExecutor()
+    pipeline = _pipeline(
+        detector=FakeDetector(),
+        ocr=FakeOcr([RawOcrLine("EXIT", 0.9, (0, 0, 16, 8), language="en")]),
+        executor=executor,
+        step_timeout_seconds=10.0,
+        ocr_first_call_timeout_seconds=30.0,
+    )
+    _run(pipeline)
+    _run(pipeline)
+    ocr_timeouts = [timeout for timeout in executor.timeouts if timeout in (10.0, 30.0)]
+    assert ocr_timeouts.count(30.0) == 1
+    assert ocr_timeouts[-1] == 10.0
 
 
 @pytest.mark.parametrize(

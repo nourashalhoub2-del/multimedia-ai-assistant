@@ -50,12 +50,13 @@ class ObjectDetection(BaseModel):
     bbox: BoundingBox
 
 
-AnalysisStatus = Literal["ok", "unavailable", "failed"]
+AnalysisStatus = Literal["ok", "skipped", "unavailable", "failed"]
 
 
 class AnalysisRun(BaseModel):
-    """Whether one analysis step actually ran. ``unavailable``/``failed`` means
-    'not observed', which must never be read as 'nothing there'."""
+    """Whether one analysis step ran. ``skipped`` is an intentional cadence
+    decision; ``unavailable``/``failed`` are provider or execution failures.
+    None of those states may be read as 'nothing there'."""
 
     provider: str
     model_version: str | None = None

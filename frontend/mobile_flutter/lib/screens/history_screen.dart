@@ -225,7 +225,18 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
 
     final voiceRecordEnabled = session.consent.microphone &&
-        (_capabilities?.canAskByVoice ?? false);
+        (_capabilities?.canAskByVoice ?? false) &&
+        (_capabilities?.answerProvider == 'local_smol');
+    final voiceConfigurationErrors = <String>[
+      if (_capabilities != null &&
+          _capabilities!.speechToText != ComponentAvailability.ready)
+        l10n.voiceSpeechRecognitionNotConfigured,
+      if (_capabilities != null &&
+          _capabilities!.answerProvider != 'local_smol')
+        l10n.voiceAnswerModelNotConfigured,
+      if (_capabilities != null && !_capabilities!.voiceQuestionsEnabled)
+        l10n.voiceQuestionsNotEnabled,
+    ];
     return ScreenLayout(
       children: [
         ScreenHeading(l10n.historyTitle),
@@ -271,6 +282,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
           sttLanguageCode: locale,
           answerLanguageCode: answerLanguageCode,
           recordEnabled: voiceRecordEnabled,
+          configurationError: voiceConfigurationErrors.isEmpty
+              ? null
+              : voiceConfigurationErrors.join('\n'),
         ),
         const SizedBox(height: 20),
         if (widget.liveKitPublisher != null)
