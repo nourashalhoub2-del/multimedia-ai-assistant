@@ -42,3 +42,11 @@ Commit history on `develop` runs from 2026-11-03 to 2026-11-17.
   `test/core-hardening`, `feat/bonus-b01-alerts`, `docs/*`) are not merged yet and are not counted.
 - Work done in course documents, design, device testing and the presentation is not in git.
 - Some large commits bundle several people's work; the committer gets all the credit in these counts.
+
+## Presentation update — 2026-11-19
+
+The presentation must use `[NAME]` placeholders until the team confirms the role table. New project evidence is not assigned to an individual by this git-history draft:
+
+- **VERIFIED:** real phone-to-dashboard video; live YOLO11n detections of laptop, person, and bottle at about one analysed frame per second; CLIP embeddings enabled.
+- **NOT VERIFIED:** OCR on the live stream, because it was off in that test.
+- **MERGED; PHYSICAL-DEVICE TEST NOT VERIFIED:** box overlays and optional object announcements.

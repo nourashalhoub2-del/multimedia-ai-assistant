@@ -1,116 +1,167 @@
-# ViewSense: presentation outline (DRAFT)
+# ViewSense presentation outline
 
-> Draft written 2026-11-18 from the repository state (`develop` @ `ce1900f`). Numbers in
-> **[brackets]** are placeholders. Fill them from `docs/results/` after a real-model run.
-> Do not present mock-baseline numbers as model results.
+Use 11 slides for a 10–12 minute talk, followed by the three-minute demo below. Status labels are deliberate: **VERIFIED** means demonstrated by the cited result; **NOT VERIFIED** means it must not be presented as working.
 
-Target length is about 12 minutes plus a 5-minute live demo (`demo-script.md`).
+## Slide 1 — ViewSense
 
----
+- Camera-and-voice assistance for blind and visually impaired users
+- Team: [NAME], [NAME], [NAME]
+- Course / date: [COURSE], [DATE]
 
-## 1. Title
+**Speaker notes:** Introduce ViewSense as a local-first multimedia system that turns current and recent camera evidence into concise object and text descriptions.
 
-- ViewSense: a camera-and-voice assistant for blind and visually impaired users
-- Team names (see `team-responsibilities-draft.md`), course, date
+## Slide 2 — Problem and users
 
-## 2. The problem
+- Users may need quick access to printed text, object names, and recent visual context.
+- Cloud-only tools add connectivity, privacy, and recurring-cost constraints.
+- Vision models can miss objects or sound more certain than their evidence supports.
 
-- Reading signs and labels, knowing what is in front of you, remembering what you passed
-- Existing apps are often cloud-only (privacy, cost, connectivity) and can sound confident when they are wrong
-- Our goal: honest, grounded answers. When the evidence is missing, the system says so.
+**Speaker notes:** Focus on access to information, not autonomous mobility. The design goal is useful evidence with explicit uncertainty.
 
-## 3. What the user does (workflow)
+## Slide 3 — User workflow
 
-1. Opens the Flutter app and gives explicit consent (camera / microphone / live stream; media persistence is always off)
-2. The phone streams camera video to a laptop on the same LAN (LiveKit)
-3. The user asks by voice or text: "What does the sign say?", "Did I pass a bus?"
-4. The answer is spoken back with an uncertainty level; an optional operator dashboard can watch and send messages
+1. The user gives camera and streaming consent in the Flutter app.
+2. The phone publishes live video to the laptop over the same Wi-Fi.
+3. The backend samples frames and creates object, text, and embedding evidence.
+4. The dashboard shows the video and session evidence; the app can optionally announce newly detected object names.
 
-Source: `docs/architecture/complete-system-workflow.md`
+**Speaker notes:** Phone-to-dashboard video is **VERIFIED** on real devices. Box overlays and optional announcements are merged but **NOT VERIFIED on a physical device**.
 
-## 4. Architecture (diagram slide)
+## Slide 4 — Architecture diagram
 
-Describe one left-to-right diagram:
+Draw one left-to-right flow with a feedback branch:
 
-- **Phone (Flutter)**: camera, mic, consent, TTS playback → LiveKit publish + HTTPS API
-- **LiveKit OSS server (LAN)**: media relay, session-bound JWT roles (publisher / viewer / operator)
-- **FastAPI backend**: sessions and auth → frame sampler → vision pipeline (decode → quality → YOLO → OCR → CLIP) → visual memory → question router → answer provider (grounded / SmolVLM / LAN LLM) → speech (Whisper / Piper)
-- **PostgreSQL + pgvector**: session-scoped observations and embeddings (opt-in)
-- **Dashboard (React + Vite)**: operator view of video, observations and history
+`Flutter phone → LiveKit → frame sampler → ingestion → YOLO11n / PaddleOCR / OpenCLIP → session evidence + PostgreSQL/pgvector → search and grounded answers → dashboard / phone playback`
 
-Source: `docs/architecture/free-technology-architecture.md`
+Add side labels: “session credential”, “shared inference gate”, “about 1 analysed frame/s in the live test”, and “drop frames when busy”. Draw the dashboard as a LiveKit viewer and evidence client, not as a second inference path.
 
-## 5. Stack, and why it's free and self-hosted
+**Speaker notes:** The live path reuses the same providers as offline processing. Credentials and stored evidence are session-scoped. Streaming and model flags remain off by default.
 
-| Need | Choice | Why |
+## Slide 5 — Multimedia database and search
+
+- Session-scoped observations connect timestamps, object labels, OCR text, confidence, bounding boxes, and evidence references.
+- pgvector stores OpenCLIP embeddings for semantic and image-similarity retrieval.
+- Raw camera frames are not retained by the normal pipeline; derived evidence is removed when its session ends.
+
+**Speaker notes:** OpenCLIP was **VERIFIED** offline and was enabled in the live run. Live execution does not by itself verify live search quality.
+
+## Slide 6 — AI models and why
+
+| Need | Model | Reason |
 |---|---|---|
-| Mobile | Flutter | One codebase, accessibility widgets |
-| Realtime media | LiveKit OSS | Self-hosted WebRTC, JWT room roles |
-| API | FastAPI (Python) | Same language as the ML stack |
-| Detection | YOLO (ONNX Runtime, CPU) | Runs on an 8 GB laptop |
-| OCR | PaddleOCR (EN + AR) | Free, Arabic support |
-| Embeddings | OpenCLIP ViT-B-32 | Image similarity / semantic recall |
-| Answers | Grounded templates; SmolVLM-256M / LAN LLM opt-in | Small enough for local CPU |
-| Speech | faster-whisper (int8), Piper | Offline STT/TTS |
-| Storage | PostgreSQL + pgvector | One database for metadata and vectors |
+| Object detection | YOLO11n ONNX | Small CPU-capable detector with boxes and labels |
+| English / Arabic text | PaddleOCR | Local OCR with both language paths |
+| Semantic search | OpenCLIP ViT-B/32 | Shared image/text embedding space |
+| Grounded answers | SmolVLM-256M plus evidence templates | Local generation with verification and abstention |
 
-No paid APIs and no cloud inference; everything runs on the LAN.
+**Speaker notes:** Real YOLO11n, PaddleOCR, OpenCLIP, and SmolVLM were benchmarked on CPU. Live YOLO and enabled CLIP are **VERIFIED**; live OCR is **NOT VERIFIED** because OCR was off in that test.
 
-## 6. Privacy and safety rules (one slide; these are design decisions)
+## Slide 7 — What works now
 
-- Explicit per-media consent; nothing is streamed or analysed before consent
-- No raw frames stored; only derived evidence (labels, OCR text, embeddings), deleted with the session
-- Session-bound credentials; every session route is isolated (another session's token gets 403)
-- **No face recognition**
-- **Never says "safe to walk" or "clear path"**; safety questions are always declined
-- Low evidence means the answer is high uncertainty, never an invented scene
+| Capability | Status | Evidence |
+|---|---|---|
+| Real phone video on dashboard | **VERIFIED** | Live device test, 2026-11-18 |
+| YOLO11n on live frames | **VERIFIED** | Detected laptop, person, bottle; about 1 analysed frame/s |
+| CLIP embeddings on live path | **VERIFIED ENABLED** | Enabled in the same live test |
+| OCR on live frames | **NOT VERIFIED** | OCR was off during the live test |
+| Box overlay and optional announcements | **MERGED; DEVICE TEST NOT VERIFIED** | Implementation merged; physical-device check pending |
 
-Evidence: `backend/tests/test_session_isolation_matrix.py`, `test_failure_paths_hardening.py`, `test_retention_end_to_end.py`
+**Speaker notes:** Keep implementation status separate from physical-device evidence. Mention the 1–2 second box delay before showing the overlay.
 
-## 7. What is built (with evidence)
+## Slide 8 — Measured results
 
-Use `docs/CORE_MVP_EXECUTION_STATUS.md` and state each item's status honestly (VERIFIED / PARTIALLY VERIFIED / NOT VERIFIED):
+From `docs/results/real-vision-baseline-2026-11-18.md` and `real-vlm-baseline-2026-11-18.md`:
 
-- Sessions, consent, auth, isolation: automated tests
-- Vision pipeline, visual memory, question routing, grounded answers: automated tests (fake models)
-- Flutter app: [126] tests; dashboard: [42] tests; backend: [N] tests (CI)
-- Real-device streaming: **[pending phone test, `docs/b3-first-real-video-test.md`]**
-- Real models: **[pending weights / real benchmark run]**
+| Offline result | Measurement |
+|---|---:|
+| YOLO11n p50 / p95 | 55.01 / 58.63 ms |
+| PaddleOCR EN / AR CER | 0.0333 / 0.2000 |
+| OpenCLIP text→image recall@1 / recall@5 | 0.8333 / 0.8333 |
+| OpenCLIP image→image recall@1 / recall@5 | 1.0000 / 1.0000 |
+| VLM golden set | 20/20 correct |
+| VLM real-vision set | 65/66 correct or correctly uncertain |
 
-## 8. Test results: speed
+**Speaker notes:** These are offline results on small test sets, not estimates of field performance. CER is lower when better. The vision set has 30 synthetic/self-made images.
 
-Table from `docs/results/benchmark-real-<date>.md` (Speed section): p50 / p95 per stage, peak RSS, machine specs.
-**[Placeholder until a real run exists.]** The mock baseline only shows pipeline overhead.
+## Slide 9 — Limitations
 
-## 9. Test results: search quality
+- The 30-image vision set is small and synthetic/self-made.
+- Arabic OCR was weaker than English: CER 0.2000 versus 0.0333.
+- The VLM abstains often: on the 66-item real-vision set, 42 answers came from the evidence gate without a model call; 16 model answers were kept.
+- Boxes may lag 1–2 seconds behind video.
+- Occasional duplicate or false detections occur, including an observed “person x2”.
+- Live OCR and the merged overlays/announcements still need device verification.
 
-- Image-anchored semantic retrieval: recall@1 **[x]**, recall@5 **[x]**, MRR **[x]** (real CLIP run)
-- Time/label retrieval through the question router: recall@1 **[x]** (no model needed; currently 75% on `develop` and 100% after the `test/core-hardening` routing fix)
+**Speaker notes:** These limits define the next tests. Do not generalize the benchmark beyond its fixtures.
 
-## 10. Test results: answer accuracy
+## Slide 10 — Ethics and privacy
 
-- 20-question golden set: grounded-correct, correctly uncertain, wrong, hallucinated
-- Show accuracy and hallucination rate for the real answer model **[x]** next to the grounded templates **[100% in the mock baseline]**
-- Show one example of a correctly uncertain answer ("What colour is the car?")
+- Explicit consent before camera streaming or analysis.
+- No face recognition.
+- Session-scoped credentials and evidence access.
+- No normal-path storage of raw camera frames or recordings.
+- Uncertainty and abstention when evidence is insufficient.
+- Object announcements are optional, off by default, and name detections only.
 
-## 11. Feedback
+**Speaker notes:** Explain what data moves through the system and what is retained. Avoid claims beyond the evidence shown.
 
-- Tester feedback form: `user-feedback-form.md`
-- **[Summary of N testers: ease of use, trust in answers, speech clarity]**
+## Slide 11 — Next work and team roles
 
-## 12. Limitations (be explicit)
+- Verify live English and Arabic OCR on real phone frames.
+- Test box scaling, delay, announcement playback, and polling lifecycle on physical devices.
+- Expand testing with real camera scenes and 3–5 consenting testers.
+- Investigate duplicate detections and VLM missed opportunities.
 
-- Real-model accuracy and latency on the target laptop: **[state what was or wasn't measured]**
-- Arabic: OCR/TTS legs depend on benchmarks; say "partial Arabic support" unless tasks 21/33/34/47 passed
-- LAN only; remote/4G is not covered
-- Detector misses things; the app says so instead of claiming absence
+| Role | Owner |
+|---|---|
+| Mobile and accessibility | [NAME] |
+| Backend, LiveKit, and data | [NAME] |
+| Vision, search, and evaluation | [NAME] |
+| Dashboard, testing, and presentation | [NAME] |
 
-## 13. Live demo
+**Speaker notes:** Replace placeholders only after the team confirms ownership. End by inviting questions after the demo.
 
-Follow `demo-script.md` (5 minutes, with a fallback path).
+## Three-minute live demo script
 
-## 14. Lessons learned and next steps
+### Before speaking
 
-- Honest uncertainty is a feature, not a weakness
-- Measure before claiming "real-time"
-- Next: real-model benchmark, phone field test, proactive change alerts (B-01, proposed)
+- Start the local stack from `docs/RUNBOOK-local-demo.md` and keep the phone awake.
+- Prepare a laptop and bottle in view; connect the dashboard using the viewer credential.
+- Keep this slide and the result tables open as the backup.
+
+### 0:00–0:40 — consent and stream
+
+**Do:** Show the consent screen, start the live stream, and open the dashboard viewer.
+
+**Say:** “The phone is publishing to our self-hosted LiveKit service on this laptop. The dashboard is receiving the real camera video.”
+
+### 0:40–1:35 — live detection
+
+**Do:** Show the laptop and bottle to the camera, then point out the latest object labels and boxes.
+
+**Say:** “YOLO11n analyses about one sampled frame each second. These boxes can trail the video by one to two seconds, and a detection can be wrong or duplicated.”
+
+### 1:35–2:10 — optional announcement
+
+**Do:** If the physical-device check has passed before the presentation, turn on “Announce objects” and wait for a new object name. Otherwise, leave it off and state that device verification is pending.
+
+**Say:** “Announcements are optional, off by default, and only name newly detected objects.”
+
+### 2:10–2:40 — evidence and search
+
+**Do:** Show the latest session evidence and one session-scoped history/search result.
+
+**Say:** “The stored record is derived evidence: labels, confidence, timestamps, boxes, OCR text when enabled, and embeddings.”
+
+### 2:40–3:00 — close honestly
+
+**Do:** End the session.
+
+**Say:** “Live video, YOLO detection, and enabled CLIP were verified on November 18. Live OCR and physical-device overlay and announcement behaviour remain to be verified.”
+
+### Backup if Wi-Fi fails
+
+1. State: “The live connection is unavailable, so I am switching to recorded results; this is not a live run.”
+2. Show the architecture slide, the verified-status table on slide 7, and the result table on slide 8.
+3. Show screenshots only if the team has approved non-personal demo images; do not play recordings or imply the current stream worked.
+4. Continue with limitations and questions. Do not change any verification label.
