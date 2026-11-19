@@ -11,6 +11,7 @@ BackendCapabilities _caps(Map<String, String> cert) {
     frameAnalysisEnabled: true,
     voiceQuestionsEnabled: true,
     liveStreamingEnabled: true,
+    answerProvider: 'local_smol',
     answerLanguages: const ['en'],
     answerLanguageCertification: cert,
   );

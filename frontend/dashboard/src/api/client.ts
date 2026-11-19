@@ -69,7 +69,13 @@ export interface HistoryPage {
   next_cursor: string | null;
 }
 
-export interface BoundingBox { x_min: number; y_min: number; x_max: number; y_max: number }
+export interface BoundingBox {
+  x_min: number;
+  y_min: number;
+  x_max: number;
+  y_max: number;
+  coordinate_space?: "normalized_image";
+}
 
 export interface Detection { label: string; confidence: number; bbox: BoundingBox }
 
@@ -78,7 +84,7 @@ export interface OcrLine { text: string; confidence: number; language: string | 
 export interface AnalysisRun {
   provider: string;
   model_version: string | null;
-  status: "ok" | "unavailable" | "failed";
+  status: "ok" | "skipped" | "unavailable" | "failed";
   latency_ms?: number | null;
   issue?: string | null;
 }

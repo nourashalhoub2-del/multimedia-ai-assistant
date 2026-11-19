@@ -51,20 +51,51 @@ class LiveDetection {
   }
 }
 
+class LiveOcrLine {
+  const LiveOcrLine({
+    required this.text,
+    required this.confidence,
+    required this.bbox,
+    this.language,
+  });
+
+  final String text;
+  final double confidence;
+  final String? language;
+  final DetectionBoundingBox bbox;
+
+  factory LiveOcrLine.fromJson(Map<String, Object?> json) {
+    final bbox = json['bbox'];
+    if (bbox is! Map<String, Object?>) {
+      throw const FormatException('invalid OCR bbox');
+    }
+    return LiveOcrLine(
+      text: json['text']! as String,
+      confidence: (json['confidence']! as num).toDouble(),
+      language: json['language'] as String?,
+      bbox: DetectionBoundingBox.fromJson(bbox),
+    );
+  }
+}
+
 class LiveObservation {
   const LiveObservation({
     required this.observationId,
     required this.capturedAt,
     required this.detections,
+    this.ocrLines = const [],
   });
 
   final String observationId;
   final DateTime capturedAt;
   final List<LiveDetection> detections;
+  final List<LiveOcrLine> ocrLines;
 
   factory LiveObservation.fromJson(Map<String, Object?> json) {
     final raw = json['detections'];
     if (raw is! List) throw const FormatException('invalid detections');
+    final rawOcr = json['ocr_lines'] ?? const <Object?>[];
+    if (rawOcr is! List) throw const FormatException('invalid OCR lines');
     return LiveObservation(
       observationId: json['observation_id']! as String,
       capturedAt: DateTime.parse(json['captured_at']! as String).toUtc(),
@@ -74,6 +105,14 @@ class LiveObservation {
               throw const FormatException('invalid detection');
             }
             return LiveDetection.fromJson(item);
+          })
+          .toList(growable: false),
+      ocrLines: rawOcr
+          .map((item) {
+            if (item is! Map<String, Object?>) {
+              throw const FormatException('invalid OCR line');
+            }
+            return LiveOcrLine.fromJson(item);
           })
           .toList(growable: false),
     );

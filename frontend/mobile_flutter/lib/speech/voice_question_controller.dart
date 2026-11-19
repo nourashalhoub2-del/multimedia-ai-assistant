@@ -16,7 +16,7 @@ export 'voice_recorder_port.dart' show VoiceRecorderFailure;
 enum VoiceQuestionPhase {
   idle,
   recording,
-  uploading,
+  thinking,
   success,
   unavailable,
   error,
@@ -125,11 +125,11 @@ class VoiceQuestionController {
     bool speak = true,
   }) async {
     if (state.phase != VoiceQuestionPhase.recording &&
-        state.phase != VoiceQuestionPhase.uploading) {
+        state.phase != VoiceQuestionPhase.thinking) {
       if (!_recorder.isRecording) return;
     }
     _maxTimer?.cancel();
-    _emit(state.copyWith(phase: VoiceQuestionPhase.uploading));
+    _emit(state.copyWith(phase: VoiceQuestionPhase.thinking));
     try {
       final pcm = await _recorder.stopToPcm();
       final wav = pcmToWav(pcm);

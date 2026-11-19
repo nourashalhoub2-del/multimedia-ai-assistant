@@ -23,6 +23,7 @@ Guarantees:
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -147,6 +148,9 @@ class VisionPipeline:
     quality_fn: Callable[[DecodedImage], Any] | None = None
     embedder: EmbeddingProvider | None = None
     embedding_dimensions: int = 512
+    ocr_first_call_timeout_seconds: float | None = None
+    _ocr_first_call_pending: bool = field(default=True, init=False, repr=False)
+    _ocr_first_call_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     @property
     def detector_ready(self) -> bool:
@@ -213,8 +217,8 @@ class VisionPipeline:
             ocr_run = AnalysisRun(
                 provider=self.ocr.name if self.ocr is not None else "none",
                 model_version=self.ocr.model_version if self.ocr is not None else None,
-                status="unavailable",
-                issue="sampling_policy",
+                status="skipped",
+                issue="cadence_5s",
             )
         timings["ocr"] = ocr_run.latency_ms or 0.0
         checkpoint()
@@ -266,16 +270,35 @@ class VisionPipeline:
 
     # ----- steps ------------------------------------------------------------
 
-    def _invoke(self, fn: Callable[..., Any], *args: Any, stage: str = "vision") -> Any:
+    def _invoke(
+        self,
+        fn: Callable[..., Any],
+        *args: Any,
+        stage: str = "vision",
+        timeout_seconds: float | None = None,
+    ) -> Any:
         # Task 45: heavy model calls are serialised process-wide (inference_gate);
         # time spent queued counts towards the step timeout.
         def gated(*call_args: Any) -> Any:
             with heavy_inference(stage):
                 return fn(*call_args)
 
-        if self.executor is None or self.step_timeout_seconds is None:
+        timeout = self.step_timeout_seconds if timeout_seconds is None else timeout_seconds
+        if self.executor is None or timeout is None:
             return gated(*args)
-        return self.executor.run(gated, *args, timeout=self.step_timeout_seconds)
+        return self.executor.run(gated, *args, timeout=timeout)
+
+    def _ocr_timeout(self) -> float | None:
+        """Reserve the longer timeout for exactly one OCR call per runtime."""
+        with self._ocr_first_call_lock:
+            if not self._ocr_first_call_pending:
+                return self.step_timeout_seconds
+            self._ocr_first_call_pending = False
+        if self.ocr_first_call_timeout_seconds is None:
+            return self.step_timeout_seconds
+        if self.step_timeout_seconds is None:
+            return self.ocr_first_call_timeout_seconds
+        return max(self.step_timeout_seconds, self.ocr_first_call_timeout_seconds)
 
     def _detect(self, decoded, issues: list[str]) -> tuple[list[ObjectDetection], AnalysisRun]:
         if self.detector is None:
@@ -328,7 +351,13 @@ class VisionPipeline:
             return [], AnalysisRun(status="unavailable", issue="language_unsupported", **run)
         started = time.perf_counter()
         try:
-            raw = self._invoke(self.ocr.read, decoded, self.ocr_config.languages, stage="ocr")
+            raw = self._invoke(
+                self.ocr.read,
+                decoded,
+                self.ocr_config.languages,
+                stage="ocr",
+                timeout_seconds=self._ocr_timeout(),
+            )
             result = normalize_ocr(
                 raw, width=decoded.width, height=decoded.height, config=self.ocr_config
             )

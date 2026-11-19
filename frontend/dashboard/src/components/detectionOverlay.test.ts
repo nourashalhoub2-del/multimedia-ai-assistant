@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { containedVideoRect, isFreshObservation, scaleBoundingBox } from "./detectionOverlay";
+import {
+  containedVideoRect,
+  isFreshArrival,
+  receiveObservation,
+  scaleBoundingBox,
+} from "./detectionOverlay";
+import type { Observation } from "../api/client";
 
 describe("live detection overlay geometry", () => {
   it("positions boxes inside a letterboxed video instead of the black bars", () => {
@@ -18,10 +24,39 @@ describe("live detection overlay geometry", () => {
     expect(box.height).toBeCloseTo(270);
   });
 
-  it("hides observations after two seconds", () => {
-    const captured_at = "2026-11-18T12:00:00.000Z";
-    const captured = Date.parse(captured_at);
-    expect(isFreshObservation({ captured_at }, captured + 1_999)).toBe(true);
-    expect(isFreshObservation({ captured_at }, captured + 2_001)).toBe(false);
+  it("shows a delayed observation for three seconds after arrival, not capture", () => {
+    const observation = {
+      observation_id: "late-frame",
+      captured_at: "2026-11-18T12:00:00.000Z",
+      detections: [],
+      ocr_lines: [],
+      quality_score: null,
+      quality_issues: [],
+      detection: null,
+      ocr: null,
+    } satisfies Observation;
+    const arrival = Date.parse("2026-11-18T12:00:09.000Z");
+    const received = receiveObservation(null, observation, arrival)!;
+
+    expect(received.observation.observation_id).toBe("late-frame");
+    expect(isFreshArrival(received.arrivedAtMs, arrival + 2_999)).toBe(true);
+    expect(isFreshArrival(received.arrivedAtMs, arrival + 3_000)).toBe(false);
+    expect(isFreshArrival(received.arrivedAtMs, arrival + 3_001)).toBe(false);
+  });
+
+  it("does not extend visibility when polling returns the same observation", () => {
+    const observation = {
+      observation_id: "same-frame",
+      captured_at: "2099-01-01T00:00:00.000Z",
+      detections: [],
+      ocr_lines: [],
+      quality_score: null,
+      quality_issues: [],
+      detection: null,
+      ocr: null,
+    } satisfies Observation;
+    const first = receiveObservation(null, observation, 1_000)!;
+    expect(receiveObservation(first, observation, 2_000)).toBe(first);
+    expect(receiveObservation(first, null, 2_000)).toBeNull();
   });
 });

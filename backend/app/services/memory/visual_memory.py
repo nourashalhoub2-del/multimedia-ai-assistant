@@ -276,9 +276,9 @@ class SqlConnection(Protocol):
 
 INSERT_OBSERVATION = (
     "INSERT INTO visual_observations (observation_id, session_id, captured_at, recorded_at, purge_after, "
-    "pipeline_version, processed_width, processed_height, detection_status, ocr_status, "
+    "pipeline_version, processed_width, processed_height, detection_status, ocr_status, ocr_cadence_skipped, "
     "clip_embedding, embedding_provider, embedding_model_version) "
-    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s, %s) "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s, %s) "
     "ON CONFLICT (observation_id) DO NOTHING RETURNING observation_id"
 )
 INSERT_DETECTION = (
@@ -311,12 +311,12 @@ SEARCH = (
 )
 FETCH_OBSERVATIONS_BY_ID = (
     "SELECT observation_id, captured_at, pipeline_version, processed_width, processed_height, "
-    "detection_status, ocr_status FROM visual_observations "
+    "detection_status, ocr_status, ocr_cadence_skipped FROM visual_observations "
     "WHERE session_id = %s AND observation_id = ANY(%s) ORDER BY captured_at DESC"
 )
 RECENT_OBSERVATIONS = (
     "SELECT observation_id, captured_at, pipeline_version, processed_width, processed_height, "
-    "detection_status, ocr_status FROM visual_observations "
+    "detection_status, ocr_status, ocr_cadence_skipped FROM visual_observations "
     "WHERE session_id = %s AND captured_at >= %s AND captured_at < %s "
     "ORDER BY captured_at DESC, observation_id DESC LIMIT %s"
 )
@@ -336,7 +336,7 @@ RECENT_OCR = (
 # (session_id, label) index.
 _QUERY_TEMPLATE = (
     "SELECT o.observation_id, o.captured_at, o.pipeline_version, o.processed_width, o.processed_height, "
-    "o.detection_status, o.ocr_status FROM visual_observations o "
+    "o.detection_status, o.ocr_status, o.ocr_cadence_skipped FROM visual_observations o "
     "WHERE o.session_id = %s AND o.captured_at >= %s AND o.captured_at < %s "
     "AND (%s::text[] IS NULL OR EXISTS (SELECT 1 FROM observation_detections d "
     "WHERE d.session_id = %s AND d.observation_id = o.observation_id AND d.label = ANY(%s::text[]))) "
@@ -390,7 +390,8 @@ class PostgresVisualMemory:
                     p.processed_width,
                     p.processed_height,
                     p.detection.status,
-                    p.ocr.status,
+                    "unavailable" if p.ocr.status == "skipped" else p.ocr.status,
+                    p.ocr.status == "skipped",
                     vector_param,
                     emb_provider,
                     emb_version,
@@ -508,7 +509,11 @@ class PostgresVisualMemory:
         for row in self._db.execute(RECENT_OCR, (session_id, ids)):
             ocr.setdefault(UUID(str(row[0])), []).append(row)
         frames = []
-        for obs_id, captured_at, version, width, height, det_status, ocr_status in observations:
+        for observation in observations:
+            # Seven-column rows are accepted for rolling upgrades and older
+            # test doubles; migrated databases return the eighth skip flag.
+            obs_id, captured_at, version, width, height, det_status, ocr_status, *extra = observation
+            ocr_skipped = bool(extra[0]) if extra else False
             oid = UUID(str(obs_id))
             d_rows, o_rows = dets.get(oid, []), ocr.get(oid, [])
             frames.append(
@@ -539,7 +544,8 @@ class PostgresVisualMemory:
                         ocr=AnalysisRun(
                             provider=o_rows[0][8] if o_rows else "unknown",
                             model_version=o_rows[0][9] if o_rows else None,
-                            status=ocr_status,
+                            status="skipped" if ocr_skipped else ocr_status,
+                            issue="cadence_5s" if ocr_skipped else None,
                         ),
                     ),
                 )

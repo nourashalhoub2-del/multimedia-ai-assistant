@@ -279,7 +279,10 @@ def test_sql_columns_exist_in_migrations() -> None:
     migration_0005 = (
         Path(__file__).resolve().parents[2] / "database" / "migrations" / "0005_pgvector_embeddings.sql"
     ).read_text(encoding="utf-8").lower()
-    combined = migration_0004 + "\n" + migration_0005
+    migration_0007 = (
+        Path(__file__).resolve().parents[2] / "database" / "migrations" / "0007_ocr_cadence_status.sql"
+    ).read_text(encoding="utf-8").lower()
+    combined = migration_0004 + "\n" + migration_0005 + "\n" + migration_0007
     for sql in (INSERT_OBSERVATION, INSERT_DETECTION, INSERT_OCR):
         table, columns = re.match(r"insert into (\w+) \(([^)]+)\)", sql.lower()).groups()
         if table == "visual_observations":

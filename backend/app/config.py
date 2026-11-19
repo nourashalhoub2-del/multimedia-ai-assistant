@@ -273,7 +273,10 @@ class Settings(BaseSettings):
     vision_detector_labels_path: str = Field(default="", alias="VISION_DETECTOR_LABELS_PATH")
     vision_device: Literal["cpu", "cuda"] = Field(default="cpu", alias="VISION_DEVICE")
     vision_detection_min_confidence: float = Field(
-        default=0.35, alias="VISION_DETECTION_MIN_CONFIDENCE", ge=0.0, le=1.0
+        default=0.5,
+        alias="VISION_DETECTOR_MIN_CONFIDENCE",
+        ge=0.0,
+        le=1.0,
     )
     vision_detection_iou: float = Field(default=0.45, alias="VISION_DETECTION_IOU", ge=0.0, le=1.0)
     vision_ocr: Literal["none", "paddleocr"] = Field(default="none", alias="VISION_OCR")
@@ -288,6 +291,12 @@ class Settings(BaseSettings):
     vision_ocr_enable_mkldnn: bool = Field(default=False, alias="VISION_OCR_ENABLE_MKLDNN")
     vision_ocr_min_confidence: float = Field(default=0.5, alias="VISION_OCR_MIN_CONFIDENCE", ge=0.0, le=1.0)
     vision_step_timeout_seconds: float = Field(default=10.0, alias="VISION_STEP_TIMEOUT_SECONDS", ge=0.5, le=120.0)
+    vision_ocr_first_call_timeout_seconds: float = Field(
+        default=30.0,
+        alias="VISION_OCR_FIRST_CALL_TIMEOUT_SECONDS",
+        ge=0.5,
+        le=180.0,
+    )
     vision_max_side: int = Field(default=1280, alias="VISION_MAX_SIDE", ge=64, le=4096)
     vision_threads: int = Field(default=2, alias="VISION_THREADS", ge=1, le=16)
     vision_reload_cooldown_seconds: float = Field(

@@ -11,8 +11,16 @@ import {
 import { SessionEventDedupe } from "../livekit/sessionEventDedupe";
 import { parseSessionEvent, type SessionDataNotification } from "../livekit/sessionEvents";
 import { fetchLiveKitViewerToken, type LiveKitTokenBundle } from "../livekit/viewerToken";
-import type { Observation, ViewerClient } from "../api/client";
-import { containedVideoRect, isFreshObservation, scaleBoundingBox, type DisplayRect } from "./detectionOverlay";
+import type { ViewerClient } from "../api/client";
+import {
+  containedVideoRect,
+  isFreshArrival,
+  OVERLAY_VISIBLE_MS,
+  receiveObservation,
+  scaleBoundingBox,
+  type ArrivedObservation,
+  type DisplayRect,
+} from "./detectionOverlay";
 
 export type LiveStreamPhase = "idle" | "fetching_token" | "connecting" | "connected" | "error" | "disconnected";
 
@@ -56,7 +64,7 @@ export function LiveStreamPanel({
   const [phase, setPhase] = useState<LiveStreamPhase>("idle");
   const [detail, setDetail] = useState<string | null>(null);
   const [publisherIdentity, setPublisherIdentity] = useState<string | null>(null);
-  const [observation, setObservation] = useState<Observation | null>(null);
+  const [arrivedObservation, setArrivedObservation] = useState<ArrivedObservation | null>(null);
   const [videoRect, setVideoRect] = useState<DisplayRect | null>(null);
   const dedupeRef = useRef(new SessionEventDedupe());
 
@@ -197,7 +205,7 @@ export function LiveStreamPanel({
 
   useEffect(() => {
     if (!client || phase !== "connected") {
-      setObservation(null);
+      setArrivedObservation(null);
       return;
     }
     let cancelled = false;
@@ -209,9 +217,9 @@ export function LiveStreamPanel({
         const page = await client.listObservations({ order: "desc", limit: 1 }, request.signal);
         if (cancelled) return;
         const latest = page.observations[0] ?? null;
-        setObservation(latest && isFreshObservation(latest) ? latest : null);
+        setArrivedObservation((current) => receiveObservation(current, latest));
       } catch {
-        if (!cancelled) setObservation(null);
+        if (!cancelled) setArrivedObservation(null);
       }
     };
     void poll();
@@ -220,20 +228,27 @@ export function LiveStreamPanel({
       cancelled = true;
       request?.abort();
       window.clearInterval(timer);
-      setObservation(null);
+      setArrivedObservation(null);
     };
   }, [client, phase]);
 
   useEffect(() => {
-    if (!observation) return;
-    const capturedMs = Date.parse(observation.captured_at);
-    const remaining = Math.max(0, capturedMs + 2_000 - Date.now());
+    if (!arrivedObservation) return;
+    const remaining = Math.max(
+      0,
+      arrivedObservation.arrivedAtMs + OVERLAY_VISIBLE_MS - Date.now(),
+    );
     const timer = window.setTimeout(
-      () => setObservation((current) => current?.observation_id === observation.observation_id ? null : current),
+      () => setArrivedObservation((current) =>
+        current?.observation.observation_id === arrivedObservation.observation.observation_id &&
+        !isFreshArrival(current.arrivedAtMs)
+          ? null
+          : current,
+      ),
       remaining,
     );
     return () => window.clearTimeout(timer);
-  }, [observation]);
+  }, [arrivedObservation]);
 
   const publishOperatorText = useCallback(
     async (text: string): Promise<{ ok: boolean; error?: string }> => {
@@ -259,6 +274,8 @@ export function LiveStreamPanel({
 
   if (!enabled) return null;
 
+  const observation = arrivedObservation?.observation ?? null;
+
   const statusText: Record<LiveStreamPhase, string> = {
     idle: "Live stream inactive.",
     fetching_token: "Requesting viewer stream access…",
@@ -279,7 +296,7 @@ export function LiveStreamPanel({
       <div className="live-video-shell">
         <video ref={videoRef} className="live-video" playsInline autoPlay muted aria-label="Remote camera preview" />
         {observation && videoRect && (
-          <div className="detection-overlay" aria-label="Recent object detections">
+          <div className="detection-overlay" aria-label="Recent visual detections">
             {observation.detections.map((detection, index) => {
               const box = scaleBoundingBox(detection.bbox, videoRect);
               return (
@@ -289,6 +306,18 @@ export function LiveStreamPanel({
                   style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
                 >
                   <span>{detection.label} {detection.confidence.toFixed(2)}</span>
+                </div>
+              );
+            })}
+            {observation.ocr_lines.map((line, index) => {
+              const box = scaleBoundingBox(line.bbox, videoRect);
+              return (
+                <div
+                  className="detection-box ocr-box"
+                  key={`ocr-${line.text}-${index}`}
+                  style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
+                >
+                  <span dir="auto">Text: {line.text}</span>
                 </div>
               );
             })}

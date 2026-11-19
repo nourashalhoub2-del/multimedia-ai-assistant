@@ -49,6 +49,7 @@ class BackendCapabilities {
     required this.frameAnalysisEnabled,
     required this.voiceQuestionsEnabled,
     required this.liveStreamingEnabled,
+    required this.answerProvider,
     required this.answerLanguages,
     required this.answerLanguageCertification,
     this.textToSpeechArabic,
@@ -61,6 +62,7 @@ class BackendCapabilities {
   final bool frameAnalysisEnabled;
   final bool voiceQuestionsEnabled;
   final bool liveStreamingEnabled;
+  final String answerProvider;
   /// Languages the configured VLM may accept (not the same as certification).
   final List<String> answerLanguages;
   /// Backend-authoritative certification map (empty when absent — fail closed).
@@ -117,6 +119,7 @@ class BackendCapabilities {
       frameAnalysisEnabled: flag('frame_ingestion_enabled'),
       voiceQuestionsEnabled: flag('voice_questions_enabled'),
       liveStreamingEnabled: flag('media_streaming_enabled'),
+      answerProvider: json['answer_provider'] as String? ?? '',
       answerLanguages: languages is List
           ? languages.whereType<String>().toList(growable: false)
           : const [],

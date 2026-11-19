@@ -99,15 +99,18 @@
   "voiceRecordStop": "Stop and send",
   "voiceRecordCancel": "Cancel recording",
   "voiceStatusIdle": "Ready to record when microphone consent is active.",
-  "voiceStatusRecording": "Recording…",
-  "voiceStatusUploading": "Sending audio for processing…",
+  "voiceStatusRecording": "Listening…",
+  "voiceStatusUploading": "Thinking…",
   "voiceStatusSuccess": "Voice question completed.",
   "voiceStatusConsentRequired": "Enable microphone consent on the Camera tab before recording.",
   "voiceStatusPermissionDenied": "Microphone permission was denied on this device.",
   "voiceStatusUnavailable": "Voice questions are unavailable. Check backend configuration and network.",
   "voiceStatusError": "Voice question failed ({detail}).",
   "@voiceStatusError": { "placeholders": { "detail": { "type": "String" } } },
-  "voiceTranscriptLabel": "Recognized question",
+  "voiceTranscriptLabel": "You asked:",
+  "voiceSpeechRecognitionNotConfigured": "Speech recognition is not configured on the backend.",
+  "voiceAnswerModelNotConfigured": "The answer model is not configured. Select local_smol for this test.",
+  "voiceQuestionsNotEnabled": "Voice questions are not enabled on the backend.",
   "voiceSpeechUnavailable": "Spoken answer audio unavailable ({reason}). Text answer is still shown.",
   "@voiceSpeechUnavailable": { "placeholders": { "reason": { "type": "String" } } },
 
@@ -199,5 +202,7 @@
   "cameraAnnounceObjects": "Announce objects",
   "cameraAnnounceObjectsHint": "Speak newly detected object names.",
   "cameraAnnounceObjectsMessage": "I can see: {objects}",
-  "@cameraAnnounceObjectsMessage": { "placeholders": { "objects": { "type": "String" } } }
+  "@cameraAnnounceObjectsMessage": { "placeholders": { "objects": { "type": "String" } } },
+  "cameraAnnounceTextMessage": "Text: {text}",
+  "@cameraAnnounceTextMessage": { "placeholders": { "text": { "type": "String" } } }
 }

@@ -361,6 +361,8 @@ h1 {
 }
 
 .live-video {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -369,6 +371,7 @@ h1 {
 
 .detection-overlay {
   position: absolute;
+  z-index: 2;
   inset: 0;
   pointer-events: none;
 }
@@ -393,6 +396,14 @@ h1 {
   text-overflow: ellipsis;
   white-space: nowrap;
   background: #35e0c1;
+}
+
+.detection-box.ocr-box {
+  border-color: #ffd166;
+}
+
+.detection-box.ocr-box span {
+  background: #ffd166;
 }
 
 .live-video-placeholder {

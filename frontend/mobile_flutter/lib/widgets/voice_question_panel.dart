@@ -11,6 +11,7 @@ class VoiceQuestionPanel extends StatelessWidget {
     required this.sttLanguageCode,
     required this.answerLanguageCode,
     this.recordEnabled = true,
+    this.configurationError,
     super.key,
   });
 
@@ -19,12 +20,13 @@ class VoiceQuestionPanel extends StatelessWidget {
   final String sttLanguageCode;
   final String answerLanguageCode;
   final bool recordEnabled;
+  final String? configurationError;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final state = controller.state;
-  final phase = state.phase;
+    final phase = state.phase;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -41,8 +43,30 @@ class VoiceQuestionPanel extends StatelessWidget {
         ),
         Semantics(
           liveRegion: true,
-          child: Text(_statusText(l10n, phase, state.detail)),
+          child: Row(
+            children: [
+              if (phase == VoiceQuestionPhase.recording) ...[
+                const Icon(Icons.mic, key: Key('voice-listening-mic')),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: LinearProgressIndicator(
+                    key: Key('voice-listening-level'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Flexible(child: Text(_statusText(l10n, phase, state.detail))),
+            ],
+          ),
         ),
+        if (configurationError != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            configurationError!,
+            key: const Key('voice-configuration-error'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ],
         const SizedBox(height: 8),
         Row(
           children: [
@@ -51,7 +75,7 @@ class VoiceQuestionPanel extends StatelessWidget {
                 key: const Key('voice-record-start'),
                 onPressed: !recordEnabled ||
                         phase == VoiceQuestionPhase.recording ||
-                        phase == VoiceQuestionPhase.uploading
+                        phase == VoiceQuestionPhase.thinking
                     ? null
                     : () => controller.startRecording(session),
                 icon: const Icon(Icons.mic),
@@ -102,7 +126,7 @@ class VoiceQuestionPanel extends StatelessWidget {
     return switch (phase) {
       VoiceQuestionPhase.idle => l10n.voiceStatusIdle,
       VoiceQuestionPhase.recording => l10n.voiceStatusRecording,
-      VoiceQuestionPhase.uploading => l10n.voiceStatusUploading,
+      VoiceQuestionPhase.thinking => l10n.voiceStatusUploading,
       VoiceQuestionPhase.success => l10n.voiceStatusSuccess,
       VoiceQuestionPhase.consentRequired => l10n.voiceStatusConsentRequired,
       VoiceQuestionPhase.permissionDenied => l10n.voiceStatusPermissionDenied,

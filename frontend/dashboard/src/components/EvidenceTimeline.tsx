@@ -14,8 +14,13 @@ const QUALITY_TEXT: Record<string, string> = {
   image_overexposed: "Image too bright",
 };
 
-function stepText(run: Observation["detection"], kind: "Objects" | "Text"): string | null {
+export function analysisStepText(run: Observation["detection"], kind: "Objects" | "Text"): string | null {
   if (!run) return null;
+  if (run.status === "skipped") {
+    return run.issue === "cadence_5s" && kind === "Text"
+      ? "Text: skipped (read every 5 s)"
+      : `${kind}: skipped`;
+  }
   if (run.status === "unavailable") return `${kind}: not analysed (${run.provider} unavailable)`;
   if (run.status === "failed") return `${kind}: analysis failed${run.issue ? ` (${run.issue.replaceAll("_", " ")})` : ""}`;
   return null;
@@ -154,7 +159,7 @@ export default function EvidenceTimeline({
           {state && state.items.length > 0 && (
             <ol className="evidence-list timeline">
               {state.items.map((o) => {
-                const notes = [stepText(o.detection, "Objects"), stepText(o.ocr, "Text")].filter(Boolean);
+                const notes = [analysisStepText(o.detection, "Objects"), analysisStepText(o.ocr, "Text")].filter(Boolean);
                 return (
                   <li key={o.observation_id}>
                     <time dateTime={o.captured_at}>{formatTime(o.captured_at)}</time>

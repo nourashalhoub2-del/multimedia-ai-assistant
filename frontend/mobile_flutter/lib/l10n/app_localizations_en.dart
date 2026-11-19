@@ -301,10 +301,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Ready to record when microphone consent is active.';
 
   @override
-  String get voiceStatusRecording => 'Recording…';
+  String get voiceStatusRecording => 'Listening…';
 
   @override
-  String get voiceStatusUploading => 'Sending audio for processing…';
+  String get voiceStatusUploading => 'Thinking…';
 
   @override
   String get voiceStatusSuccess => 'Voice question completed.';
@@ -327,7 +327,19 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get voiceTranscriptLabel => 'Recognized question';
+  String get voiceTranscriptLabel => 'You asked:';
+
+  @override
+  String get voiceSpeechRecognitionNotConfigured =>
+      'Speech recognition is not configured on the backend.';
+
+  @override
+  String get voiceAnswerModelNotConfigured =>
+      'The answer model is not configured. Select local_smol for this test.';
+
+  @override
+  String get voiceQuestionsNotEnabled =>
+      'Voice questions are not enabled on the backend.';
 
   @override
   String voiceSpeechUnavailable(String reason) {
@@ -619,5 +631,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String cameraAnnounceObjectsMessage(String objects) {
     return 'I can see: $objects';
+  }
+
+  @override
+  String cameraAnnounceTextMessage(String text) {
+    return 'Text: $text';
   }
 }

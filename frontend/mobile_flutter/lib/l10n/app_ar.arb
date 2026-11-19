@@ -93,14 +93,17 @@
   "voiceRecordStop": "إيقاف وإرسال",
   "voiceRecordCancel": "إلغاء التسجيل",
   "voiceStatusIdle": "جاهز للتسجيل عند تفعيل موافقة الميكروفون.",
-  "voiceStatusRecording": "جارٍ التسجيل…",
-  "voiceStatusUploading": "جارٍ إرسال الصوت للمعالجة…",
+  "voiceStatusRecording": "جارٍ الاستماع…",
+  "voiceStatusUploading": "جارٍ التفكير…",
   "voiceStatusSuccess": "اكتمل السؤال الصوتي.",
   "voiceStatusConsentRequired": "فعّل موافقة الميكروفون من تبويب الكاميرا قبل التسجيل.",
   "voiceStatusPermissionDenied": "رُفض إذن الميكروفون على هذا الجهاز.",
   "voiceStatusUnavailable": "الأسئلة الصوتية غير متاحة. تحقق من إعداد الخادم والشبكة.",
   "voiceStatusError": "فشل السؤال الصوتي ({detail}).",
-  "voiceTranscriptLabel": "السؤال المُعرَف",
+  "voiceTranscriptLabel": "سألت:",
+  "voiceSpeechRecognitionNotConfigured": "التعرّف على الكلام غير مُعدّ في الخادم.",
+  "voiceAnswerModelNotConfigured": "نموذج الإجابة غير مُعدّ. اختر local_smol لهذا الاختبار.",
+  "voiceQuestionsNotEnabled": "الأسئلة الصوتية غير مفعّلة في الخادم.",
   "voiceSpeechUnavailable": "الصوت غير متاح ({reason}). يظل نص الإجابة ظاهرًا.",
 
   "settingsTitle": "الإعدادات",
@@ -220,5 +223,7 @@
   "cameraAnnounceObjectsHint": "نطق أسماء العناصر المكتشفة حديثاً.",
   "@cameraAnnounceObjectsHint": { "description": "DRAFT Arabic translation - pending native-speaker review" },
   "cameraAnnounceObjectsMessage": "يمكنني رؤية: {objects}",
-  "@cameraAnnounceObjectsMessage": { "description": "DRAFT Arabic translation - pending native-speaker review", "placeholders": { "objects": { "type": "String" } } }
+  "@cameraAnnounceObjectsMessage": { "description": "DRAFT Arabic translation - pending native-speaker review", "placeholders": { "objects": { "type": "String" } } },
+  "cameraAnnounceTextMessage": "النص: {text}",
+  "@cameraAnnounceTextMessage": { "description": "DRAFT Arabic translation - pending native-speaker review", "placeholders": { "text": { "type": "String" } } }
 }

@@ -599,13 +599,13 @@ abstract class AppLocalizations {
   /// No description provided for @voiceStatusRecording.
   ///
   /// In en, this message translates to:
-  /// **'Recording…'**
+  /// **'Listening…'**
   String get voiceStatusRecording;
 
   /// No description provided for @voiceStatusUploading.
   ///
   /// In en, this message translates to:
-  /// **'Sending audio for processing…'**
+  /// **'Thinking…'**
   String get voiceStatusUploading;
 
   /// No description provided for @voiceStatusSuccess.
@@ -641,8 +641,26 @@ abstract class AppLocalizations {
   /// No description provided for @voiceTranscriptLabel.
   ///
   /// In en, this message translates to:
-  /// **'Recognized question'**
+  /// **'You asked:'**
   String get voiceTranscriptLabel;
+
+  /// No description provided for @voiceSpeechRecognitionNotConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech recognition is not configured on the backend.'**
+  String get voiceSpeechRecognitionNotConfigured;
+
+  /// No description provided for @voiceAnswerModelNotConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'The answer model is not configured. Select local_smol for this test.'**
+  String get voiceAnswerModelNotConfigured;
+
+  /// No description provided for @voiceQuestionsNotEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice questions are not enabled on the backend.'**
+  String get voiceQuestionsNotEnabled;
 
   /// No description provided for @voiceSpeechUnavailable.
   ///
@@ -1141,6 +1159,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'I can see: {objects}'**
   String cameraAnnounceObjectsMessage(String objects);
+
+  /// No description provided for @cameraAnnounceTextMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Text: {text}'**
+  String cameraAnnounceTextMessage(String text);
 }
 
 class _AppLocalizationsDelegate

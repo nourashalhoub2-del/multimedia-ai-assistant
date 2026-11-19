@@ -149,6 +149,11 @@ def settings_for(model: Path, **kw) -> Settings:
     return Settings(VISION_DETECTOR="yolo_onnx", VISION_DETECTOR_MODEL_PATH=str(model), **kw)
 
 
+def test_detector_confidence_default_and_environment_override() -> None:
+    assert Settings().vision_detection_min_confidence == 0.5
+    assert Settings(VISION_DETECTOR_MIN_CONFIDENCE=0.61).vision_detection_min_confidence == 0.61
+
+
 def test_runtime_initialises_once_under_concurrency(monkeypatch, model) -> None:
     fake = fake_onnxruntime()
     monkeypatch.setitem(sys.modules, "onnxruntime", fake)

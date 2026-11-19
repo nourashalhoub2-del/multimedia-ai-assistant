@@ -6,10 +6,12 @@ class DetectionOverlay extends StatelessWidget {
   const DetectionOverlay({
     super.key,
     required this.detections,
+    this.ocrLines = const [],
     this.sourceSize = const Size(1280, 720),
   });
 
   final List<LiveDetection> detections;
+  final List<LiveOcrLine> ocrLines;
   final Size sourceSize;
 
   @override
@@ -20,6 +22,7 @@ class DetectionOverlay extends StatelessWidget {
           key: const Key('camera-detection-boxes'),
           painter: _DetectionPainter(
             detections: detections,
+            ocrLines: ocrLines,
             sourceSize: sourceSize,
             textDirection: Directionality.of(context),
           ),
@@ -32,11 +35,13 @@ class DetectionOverlay extends StatelessWidget {
 class _DetectionPainter extends CustomPainter {
   _DetectionPainter({
     required this.detections,
+    required this.ocrLines,
     required this.sourceSize,
     required this.textDirection,
   });
 
   final List<LiveDetection> detections;
+  final List<LiveOcrLine> ocrLines;
   final Size sourceSize;
   final TextDirection textDirection;
 
@@ -90,11 +95,67 @@ class _DetectionPainter extends CustomPainter {
         Offset(labelRect.left + padding, labelRect.top + padding),
       );
     }
+    for (final line in ocrLines) {
+      _paintBox(
+        canvas,
+        size,
+        line.bbox,
+        'Text: ${line.text}',
+        const Color(0xffffd166),
+      );
+    }
+  }
+
+  void _paintBox(
+    Canvas canvas,
+    Size size,
+    DetectionBoundingBox bbox,
+    String label,
+    Color color,
+  ) {
+    final rect = scaleDetectionBox(
+      bbox,
+      sourceSize: sourceSize,
+      viewportSize: size,
+    );
+    final outline = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = color;
+    canvas.drawRect(rect, outline);
+    final text = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: const TextStyle(
+          color: Color(0xff07142d),
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      maxLines: 1,
+      ellipsis: '…',
+      textDirection: textDirection,
+    )..layout(maxWidth: size.width.clamp(80, 220));
+    const padding = 4.0;
+    final labelTop = (rect.top - text.height - padding * 2).clamp(0.0, size.height);
+    final labelLeft = rect.left.clamp(
+      0.0,
+      (size.width - text.width - padding * 2).clamp(0.0, size.width),
+    );
+    final labelRect = Rect.fromLTWH(
+      labelLeft,
+      labelTop,
+      text.width + padding * 2,
+      text.height + padding * 2,
+    );
+    canvas.drawRect(labelRect, Paint()..color = color.withAlpha(238));
+    text.paint(canvas, Offset(labelRect.left + padding, labelRect.top + padding));
   }
 
   @override
   bool shouldRepaint(covariant _DetectionPainter oldDelegate) {
     return oldDelegate.detections != detections ||
+        oldDelegate.ocrLines != ocrLines ||
         oldDelegate.sourceSize != sourceSize ||
         oldDelegate.textDirection != textDirection;
   }
