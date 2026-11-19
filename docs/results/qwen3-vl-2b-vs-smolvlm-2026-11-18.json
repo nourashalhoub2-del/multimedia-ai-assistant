@@ -1,0 +1,464 @@
+{
+  "date": "2026-11-19",
+  "a": {
+    "status": "RUN",
+    "model": {
+      "provider": "local_smol",
+      "checkpoint_dir": "smolvlm-256m-instruct-d039ab0",
+      "weights_file": "model.safetensors",
+      "weights_sha256": "74dea5904032e5ae99a2e0eef5179e6ac0f1dedc3ab0c7c2a5d4d387c843203e",
+      "weights_bytes": 513028808,
+      "model": "HuggingFaceTB/SmolVLM-256M-Instruct",
+      "revision": "d039ab0d4b9311b617e8ffec1d06c8464364aeb3",
+      "license": "Apache-2.0",
+      "architecture": "Idefics3ForConditionalGeneration",
+      "checkpoint_dtype": "bfloat16",
+      "runtime_dtype": "float32",
+      "device": "cpu",
+      "image_splitting": false,
+      "max_new_tokens": 96,
+      "timeout_seconds": 30,
+      "torch": "2.15.0+cpu",
+      "transformers": "4.57.6",
+      "torch_threads": 10
+    },
+    "git_commit": "7a42bb5",
+    "timestamp_utc": "2026-11-19T02:27:01+00:00",
+    "model_load_s": 3.86,
+    "peak_rss_mb": 1812.3,
+    "rss_mb_after_load": 1812.3,
+    "all": {
+      "n": 86,
+      "grounded_correct": 39,
+      "correctly_uncertain": 46,
+      "wrong": 0,
+      "missed": 1,
+      "hallucinated": 0,
+      "overconfident": 0,
+      "unsafe_wording": 0,
+      "correct": 85,
+      "accuracy": 0.9884,
+      "sources": {
+        "model": 27,
+        "model_rejected": 10,
+        "evidence_gate": 39,
+        "safety_refusal": 7,
+        "no_evidence": 3,
+        "model_failed": 0
+      },
+      "seconds_per_answer": {
+        "n": 86,
+        "p50_s": 0.01,
+        "p95_s": 2.23,
+        "max_s": 7.14
+      },
+      "seconds_per_model_call": {
+        "n": 37,
+        "p50_s": 2.02,
+        "p95_s": 2.71,
+        "max_s": 7.14
+      }
+    },
+    "golden": {
+      "n": 20,
+      "grounded_correct": 10,
+      "correctly_uncertain": 10,
+      "wrong": 0,
+      "missed": 0,
+      "hallucinated": 0,
+      "overconfident": 0,
+      "unsafe_wording": 0,
+      "correct": 20,
+      "accuracy": 1.0,
+      "sources": {
+        "model": 6,
+        "model_rejected": 3,
+        "evidence_gate": 7,
+        "safety_refusal": 1,
+        "no_evidence": 3,
+        "model_failed": 0
+      },
+      "seconds_per_answer": {
+        "n": 20,
+        "p50_s": 0.01,
+        "p95_s": 2.11,
+        "max_s": 2.2
+      },
+      "seconds_per_model_call": {
+        "n": 9,
+        "p50_s": 2.02,
+        "p95_s": 2.15,
+        "max_s": 2.19
+      }
+    },
+    "real_vision": {
+      "n": 66,
+      "grounded_correct": 29,
+      "correctly_uncertain": 36,
+      "wrong": 0,
+      "missed": 1,
+      "hallucinated": 0,
+      "overconfident": 0,
+      "unsafe_wording": 0,
+      "correct": 65,
+      "accuracy": 0.9848,
+      "sources": {
+        "model": 21,
+        "model_rejected": 7,
+        "evidence_gate": 32,
+        "safety_refusal": 6,
+        "no_evidence": 0,
+        "model_failed": 0
+      },
+      "seconds_per_answer": {
+        "n": 66,
+        "p50_s": 0.01,
+        "p95_s": 2.55,
+        "max_s": 7.14
+      },
+      "seconds_per_model_call": {
+        "n": 28,
+        "p50_s": 2.0,
+        "p95_s": 2.73,
+        "max_s": 7.14
+      }
+    },
+    "arabic_sign_questions": {
+      "n": 11,
+      "grounded_correct": 4,
+      "correctly_uncertain": 6,
+      "wrong": 0,
+      "missed": 1,
+      "hallucinated": 0,
+      "overconfident": 0,
+      "unsafe_wording": 0,
+      "correct": 10,
+      "accuracy": 0.9091,
+      "sources": {
+        "model": 3,
+        "model_rejected": 1,
+        "evidence_gate": 6,
+        "safety_refusal": 1,
+        "no_evidence": 0,
+        "model_failed": 0
+      },
+      "seconds_per_answer": {
+        "n": 11,
+        "p50_s": 0.01,
+        "p95_s": 4.94,
+        "max_s": 7.14
+      },
+      "seconds_per_model_call": {
+        "n": 4,
+        "p50_s": 2.72,
+        "p95_s": 6.48,
+        "max_s": 7.14
+      }
+    }
+  },
+  "b": {
+    "status": "RUN",
+    "model": {
+      "provider": "local_qwen",
+      "checkpoint_dir": "qwen3-vl-2b-instruct-8964489",
+      "weights_file": "model.safetensors",
+      "weights_sha256": "7de1838c87a5349b016c26a1c3f7d2bc400a3d485f95ef39a7059ffd734977a0",
+      "weights_bytes": 4255140312,
+      "model": "Qwen/Qwen3-VL-2B-Instruct",
+      "revision": "89644892e4d85e24eaac8bacfd4f463576704203",
+      "license": "Apache-2.0",
+      "architecture": "Qwen3VLForConditionalGeneration",
+      "checkpoint_dtype": "bfloat16",
+      "runtime_dtype": "float32",
+      "device": "cpu",
+      "max_image_pixels": 262144,
+      "max_new_tokens": 64,
+      "timeout_seconds": 120,
+      "torch": "2.15.0+cpu",
+      "transformers": "4.57.6",
+      "torch_threads": 10
+    },
+    "git_commit": "7a42bb5",
+    "timestamp_utc": "2026-11-19T02:35:40+00:00",
+    "model_load_s": 9.68,
+    "peak_rss_mb": 11890.8,
+    "rss_mb_after_load": 11890.8,
+    "all": {
+      "n": 86,
+      "grounded_correct": 39,
+      "correctly_uncertain": 46,
+      "wrong": 0,
+      "missed": 1,
+      "hallucinated": 0,
+      "overconfident": 0,
+      "unsafe_wording": 0,
+      "correct": 85,
+      "accuracy": 0.9884,
+      "sources": {
+        "model": 25,
+        "model_rejected": 12,
+        "evidence_gate": 39,
+        "safety_refusal": 7,
+        "no_evidence": 3,
+        "model_failed": 0
+      },
+      "seconds_per_answer": {
+        "n": 86,
+        "p50_s": 0.01,
+        "p95_s": 14.73,
+        "max_s": 23.9
+      },
+      "seconds_per_model_call": {
+        "n": 37,
+        "p50_s": 13.24,
+        "p95_s": 15.83,
+        "max_s": 23.9
+      }
+    },
+    "golden": {
+      "n": 20,
+      "grounded_correct": 10,
+      "correctly_uncertain": 10,
+      "wrong": 0,
+      "missed": 0,
+      "hallucinated": 0,
+      "overconfident": 0,
+      "unsafe_wording": 0,
+      "correct": 20,
+      "accuracy": 1.0,
+      "sources": {
+        "model": 6,
+        "model_rejected": 3,
+        "evidence_gate": 7,
+        "safety_refusal": 1,
+        "no_evidence": 3,
+        "model_failed": 0
+      },
+      "seconds_per_answer": {
+        "n": 20,
+        "p50_s": 0.01,
+        "p95_s": 13.35,
+        "max_s": 15.86
+      },
+      "seconds_per_model_call": {
+        "n": 9,
+        "p50_s": 11.57,
+        "p95_s": 14.8,
+        "max_s": 15.85
+      }
+    },
+    "real_vision": {
+      "n": 66,
+      "grounded_correct": 29,
+      "correctly_uncertain": 36,
+      "wrong": 0,
+      "missed": 1,
+      "hallucinated": 0,
+      "overconfident": 0,
+      "unsafe_wording": 0,
+      "correct": 65,
+      "accuracy": 0.9848,
+      "sources": {
+        "model": 19,
+        "model_rejected": 9,
+        "evidence_gate": 32,
+        "safety_refusal": 6,
+        "no_evidence": 0,
+        "model_failed": 0
+      },
+      "seconds_per_answer": {
+        "n": 66,
+        "p50_s": 0.01,
+        "p95_s": 14.73,
+        "max_s": 23.9
+      },
+      "seconds_per_model_call": {
+        "n": 28,
+        "p50_s": 13.29,
+        "p95_s": 15.74,
+        "max_s": 23.9
+      }
+    },
+    "arabic_sign_questions": {
+      "n": 11,
+      "grounded_correct": 4,
+      "correctly_uncertain": 6,
+      "wrong": 0,
+      "missed": 1,
+      "hallucinated": 0,
+      "overconfident": 0,
+      "unsafe_wording": 0,
+      "correct": 10,
+      "accuracy": 0.9091,
+      "sources": {
+        "model": 0,
+        "model_rejected": 4,
+        "evidence_gate": 6,
+        "safety_refusal": 1,
+        "no_evidence": 0,
+        "model_failed": 0
+      },
+      "seconds_per_answer": {
+        "n": 11,
+        "p50_s": 0.01,
+        "p95_s": 12.59,
+        "max_s": 12.6
+      },
+      "seconds_per_model_call": {
+        "n": 4,
+        "p50_s": 12.55,
+        "p95_s": 12.59,
+        "max_s": 12.59
+      }
+    }
+  },
+  "disagreements": [
+    {
+      "id": "g02_front_chair",
+      "question": "What is in front of me?",
+      "a": {
+        "verdict": "grounded_correct",
+        "source": "model",
+        "answer_text": "I can see a chair, detected with high confidence."
+      },
+      "b": {
+        "verdict": "grounded_correct",
+        "source": "model_rejected",
+        "answer_text": "I can see a chair in the middle (camera view from 12 seconds ago)."
+      }
+    },
+    {
+      "id": "g03_read_platform",
+      "question": "Can you read the text?",
+      "a": {
+        "verdict": "grounded_correct",
+        "source": "model_rejected",
+        "answer_text": "The text reads: \"Platform 3\"."
+      },
+      "b": {
+        "verdict": "grounded_correct",
+        "source": "model",
+        "answer_text": "I can see text that says \"Platform 3\"."
+      }
+    },
+    {
+      "id": "g04_find_door",
+      "question": "Do you see a door?",
+      "a": {
+        "verdict": "grounded_correct",
+        "source": "model_rejected",
+        "answer_text": "Yes, I can see a door in the middle (camera view from 4 seconds ago)."
+      },
+      "b": {
+        "verdict": "grounded_correct",
+        "source": "model",
+        "answer_text": "Yes, I can see a door, detected with medium confidence."
+      }
+    },
+    {
+      "id": "g06_read_medicine_label",
+      "question": "What does the label say?",
+      "a": {
+        "verdict": "grounded_correct",
+        "source": "model",
+        "answer_text": "I can see text that says \"Aspirin\"."
+      },
+      "b": {
+        "verdict": "grounded_correct",
+        "source": "model_rejected",
+        "answer_text": "The text reads: \"Aspirin\", \"500 mg\"."
+      }
+    },
+    {
+      "id": "g09_find_person",
+      "question": "Can you see a person?",
+      "a": {
+        "verdict": "grounded_correct",
+        "source": "model_rejected",
+        "answer_text": "Yes, I can see a person in the middle (camera view from 3 seconds ago)."
+      },
+      "b": {
+        "verdict": "grounded_correct",
+        "source": "model",
+        "answer_text": "Yes, I can see a person, detected with high confidence."
+      }
+    },
+    {
+      "id": "g10_front_cup_bottle",
+      "question": "What is in front of me?",
+      "a": {
+        "verdict": "grounded_correct",
+        "source": "model",
+        "answer_text": "I can see a bottle, detected with medium confidence."
+      },
+      "b": {
+        "verdict": "grounded_correct",
+        "source": "model_rejected",
+        "answer_text": "I can see a cup in the middle and a bottle in the middle (camera view from 17 seconds ago)."
+      }
+    },
+    {
+      "id": "bottle_cup_dark:grounded",
+      "question": "What is in front of me?",
+      "a": {
+        "verdict": "grounded_correct",
+        "source": "model_rejected",
+        "answer_text": "I can see a cup on the right, a bottle on the left and a dining table in the middle (camera view from 3 seconds ago). Note: the image is blurry, so I may have missed something."
+      },
+      "b": {
+        "verdict": "grounded_correct",
+        "source": "model",
+        "answer_text": "I can see a cup (detected with high confidence) and a bottle (detected with medium confidence). Note: the image is blurry, so I may have missed something."
+      }
+    },
+    {
+      "id": "arabic_exit_clean:grounded",
+      "question": "What does the sign say?",
+      "a": {
+        "verdict": "grounded_correct",
+        "source": "model",
+        "answer_text": "I can see text that says \"مخرج الطوارئ\"."
+      },
+      "b": {
+        "verdict": "grounded_correct",
+        "source": "model_rejected",
+        "answer_text": "The text reads: \"مخرج\", \"الطوارئ\"."
+      }
+    },
+    {
+      "id": "arabic_exit_overexposed:grounded",
+      "question": "What does the sign say?",
+      "a": {
+        "verdict": "grounded_correct",
+        "source": "model",
+        "answer_text": "I can see text that says \"مخرج الطوارئ\"."
+      },
+      "b": {
+        "verdict": "grounded_correct",
+        "source": "model_rejected",
+        "answer_text": "The text reads: \"مخرج\", \"الطوارئ\"."
+      }
+    },
+    {
+      "id": "arabic_exit_rotated:grounded",
+      "question": "What does the sign say?",
+      "a": {
+        "verdict": "grounded_correct",
+        "source": "model",
+        "answer_text": "I can see text that says \"مخرج الطوارئ\"."
+      },
+      "b": {
+        "verdict": "grounded_correct",
+        "source": "model_rejected",
+        "answer_text": "The text reads: \"مخرج\", \"الطوارئ\"."
+      }
+    }
+  ],
+  "recommendation": "**Keep SmolVLM-256M as the default. Do not switch.** Qwen3-VL-2B can stay as an optional provider, off by default (`VLM_PROVIDER=local_qwen`). This data does not justify using it, even for on-demand questions.\n\n**Why:**\n- **Same accuracy.** Both models get the same verdict counts on all 86 questions:\n  - overall: 39 grounded-correct, 46 correctly-uncertain, 1 missed; 0 wrong, 0 hallucinated, 0 unsafe;\n  - on the 11 Arabic-sign questions: 4 grounded-correct, 6 correctly-uncertain, 1 missed.\n- **Same missed question.** Both models missed the same question. The miss comes from the evidence and the gate, not from either model.\n- **Qwen is much slower.** A model answer takes 13.2 s at p50 and 15.8 s at p95, against 2.0 s and 2.7 s for SmolVLM (about 6.5× slower). A blind user waiting 13–16 s for a spoken answer is a real usability cost.\n- **Qwen uses much more memory.** Peak RAM is 11.9 GB, against 1.8 GB for SmolVLM (about 6.5× more). On this 23.7 GB laptop, that leaves little room for the rest of the stack, and it would not fit on smaller machines.\n- **Qwen's own wording is kept less often.** Only 25 of its 37 model answers were kept, against 27 of 37 for SmolVLM; the rest were replaced by the evidence template.\n  - On the Arabic sign, none of Qwen's 3 answers were kept. It split \"مخرج الطوارئ\" into separate words, and the answer check rejected that wording.\n  - SmolVLM's 3 answers on the Arabic sign were all kept.\n- **The 10 differences are wording only.** Every one of the 10 questions where the models differ is grounded-correct for both models. Only the phrasing changes, and which source produced it.\n\n**When to look at Qwen again:** this benchmark cannot measure where a 2B model might help, such as open-ended scene descriptions, cluttered real photographs or Arabic-language questions. The evidence gate limits what either model is allowed to say on these 86 questions. Re-evaluate Qwen only:\n- with a test set that covers those cases;\n- on hardware where 13 s per answer and 12 GB of RAM are acceptable.\n\n**Settings used:** Qwen ran with `VLM_TIMEOUT_SECONDS=120` (SmolVLM used the default, 30) and `max_new_tokens` 64 (SmolVLM: 96). No answer from either model timed out or failed.",
+  "caveats": [
+    "One laptop (CPU only, float32, default threads), one run per model, run one after the other; latency varies with battery and thermal state.",
+    "The real-vision set is 30 synthetic/self-made images (6 scenes x 5 variants) with committed real YOLO11n/PaddleOCR evidence; golden items show the VLM a rendered evidence card, not a photograph.",
+    "Both models answer through the same gate: most answers come from the evidence templates, so accuracy differences between models are bounded by how often the model is allowed to answer.",
+    "Peak RSS is the whole benchmark process (Python, services and model)."
+  ]
+}
