@@ -734,17 +734,17 @@ abstract class AppLocalizations {
   /// **'Spoken answer audio unavailable ({reason}). Text answer is still shown.'**
   String voiceSpeechUnavailable(String reason);
 
+  /// No description provided for @voiceDeviceTtsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone speech is unavailable. Text answer is still shown.'**
+  String get voiceDeviceTtsUnavailable;
+
   /// No description provided for @settingsTitle.
   ///
   /// In en, this message translates to:
   /// **'Settings'**
   String get settingsTitle;
-
-  /// No description provided for @settingsDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Language and information about this build.'**
-  String get settingsDescription;
 
   /// No description provided for @settingsLanguageTitle.
   ///
@@ -781,12 +781,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Arabic language'**
   String get settingsLanguageArabicSemantics;
-
-  /// No description provided for @settingsLanguageSessionOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'The language choice applies until the app closes.'**
-  String get settingsLanguageSessionOnly;
 
   /// No description provided for @settingsSpeakAnswers.
   ///

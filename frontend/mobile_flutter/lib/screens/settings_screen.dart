@@ -25,10 +25,7 @@ class SettingsScreen extends StatelessWidget {
 
     return ScreenLayout(
       children: [
-        ScreenHeading(
-          l10n.settingsTitle,
-          description: l10n.settingsDescription,
-        ),
+        ScreenHeading(l10n.settingsTitle),
         const SizedBox(height: 24),
         const _LanguagePanel(),
         const SizedBox(height: 20),
@@ -170,11 +167,6 @@ class _LanguagePanel extends StatelessWidget {
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          l10n.settingsLanguageSessionOnly,
-          style: theme.textTheme.bodyMedium,
         ),
       ],
     );

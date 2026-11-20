@@ -19,16 +19,21 @@ from app.api.deps import (
     get_frame_ingestion,
     get_frame_ingestion_optional,
     get_memory_store,
+    get_question_service,
     get_session_registry,
+    get_visual_memory,
+    get_visual_memory_optional,
 )
 from app.config import get_settings
 from app.main import create_app
 from app.services.memory.visual_memory import InMemoryVisualMemory
+from app.services.questions.question_service import QuestionService
 from app.services.vision.decoder import PillowDecoder, frame_quality
 from app.services.vision.image_validation import ImageLimits
 from app.services.vision.ingestion import FrameIngestionService
 from app.services.vision.pipeline import VisionPipeline
 from app.services.vision.providers import RawDetection, RawOcrLine
+from app.services.vlm.grounded_provider import GroundedTemplateProvider
 
 
 class _ColorAxisEmbedder:
@@ -120,12 +125,22 @@ def similarity_client(
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("SESSION_AUTH_MODE", "enforced")
     monkeypatch.setenv("FRAME_INGESTION_ENABLED", "true")
+    monkeypatch.setenv("VLM_PROVIDER", "grounded")
     get_settings.cache_clear()
     app = create_app()
     app.dependency_overrides[get_memory_store] = lambda: memory_store
     app.dependency_overrides[get_session_registry] = lambda: session_registry
     app.dependency_overrides[get_frame_ingestion] = lambda: ingestion
     app.dependency_overrides[get_frame_ingestion_optional] = lambda: ingestion
+    app.dependency_overrides[get_visual_memory] = lambda: visual_memory
+    app.dependency_overrides[get_visual_memory_optional] = lambda: visual_memory
+    app.dependency_overrides[get_question_service] = lambda: QuestionService(
+        store=memory_store,
+        vlm=GroundedTemplateProvider(clock=fake_clock),
+        settings=get_settings(),
+        visual_memory=visual_memory,
+        clock=fake_clock,
+    )
     with TestClient(app) as client:
         yield {"client": client, "mono": mono}
     get_settings.cache_clear()
@@ -174,3 +189,35 @@ def test_distant_color_stored_as_separate_frame(similarity_client, fake_clock) -
     other = _send(client, sid, token, _png((200, 5, 5)), fake_clock, mono)
     assert other["status"] == "complete"
     assert other["stored"] is True
+
+
+def test_still_live_scene_stays_current_but_stopped_stream_becomes_stale(
+    similarity_client, fake_clock
+) -> None:
+    client, mono = similarity_client["client"], similarity_client["mono"]
+    sid, token = _start(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    first = _send(client, sid, token, _png((40, 90, 120)), fake_clock, mono)
+    fake_clock.advance(40)
+    duplicate = _send(client, sid, token, _png((41, 91, 121)), fake_clock, mono)
+    assert duplicate["status"] == "duplicate"
+    assert duplicate["frame_id"] == first["frame_id"]
+
+    current = client.post(
+        "/api/v1/questions",
+        headers=headers,
+        json={"session_id": sid, "question_text": "What is in front of me?", "language": "en"},
+    )
+    assert current.status_code == 200, current.text
+    assert "door" in current.json()["answer_text"]
+    assert "I don't have a recent camera view" not in current.json()["answer_text"]
+
+    fake_clock.advance(40)
+    stale = client.post(
+        "/api/v1/questions",
+        headers=headers,
+        json={"session_id": sid, "question_text": "What is in front of me?", "language": "en"},
+    )
+    assert stale.status_code == 200, stale.text
+    assert stale.json()["answer_text"].startswith("I don't have a recent camera view")
