@@ -3,8 +3,8 @@ import {
   formatDetectionPreview,
   formatOcrPreview,
   formatQualityPercent,
-  formatTimestamp,
 } from "../panels/sessionData";
+import { shortTime } from "../panels/dashboardView";
 
 export interface FramesTimelineProps {
   frames: FramePreview[];
@@ -16,34 +16,29 @@ export interface FramesTimelineProps {
 
 export function FramesTimeline({ frames, filtered, hasMore, loadingMore, onLoadMore }: FramesTimelineProps) {
   return (
-    <section className="frames-timeline" aria-labelledby="frames-timeline-title">
-      <h2 id="frames-timeline-title">Evidence frames</h2>
-      <p className="muted">Newest loaded frames with OCR and object-detection previews from the backend.</p>
+    <section aria-labelledby="frames-timeline-title">
+      <h3 id="frames-timeline-title">Evidence frames</h3>
       {frames.length === 0 ? (
-        <p className="empty">No evidence has been recorded for this session.</p>
+        <p className="empty">None recorded.</p>
       ) : filtered.length === 0 ? (
-        <p className="empty">No loaded evidence matches the filter.</p>
+        <p className="empty">No matches for the Q&amp;A search.</p>
       ) : (
-        <ol className="evidence-list timeline-ol">
+        <ol className="rows">
           {filtered.map((frame) => (
-            <li key={frame.frame_id}>
-              <time dateTime={frame.captured_at}>{formatTimestamp(frame.captured_at)}</time>
-              <p>
-                <strong>Objects:</strong> {formatDetectionPreview(frame.detection_preview)}
-              </p>
-              <p dir="auto">
-                <strong>Text:</strong> {formatOcrPreview(frame.ocr_preview)}
-              </p>
+            <li key={frame.frame_id} className="row">
+              <time dateTime={frame.captured_at}>{shortTime(frame.captured_at)}</time>
+              <span className="row-main">{formatDetectionPreview(frame.detection_preview)}</span>
+              <span className="row-text" dir="auto">{formatOcrPreview(frame.ocr_preview)}</span>
               {formatQualityPercent(frame.quality_score) && (
-                <p className="muted">Image quality estimate: {formatQualityPercent(frame.quality_score)}</p>
+                <span className="note">Quality {formatQualityPercent(frame.quality_score)}</span>
               )}
             </li>
           ))}
         </ol>
       )}
       {hasMore && (
-        <button type="button" className="secondary" onClick={onLoadMore} disabled={loadingMore}>
-          {loadingMore ? "Loading…" : "Load older evidence"}
+        <button type="button" className="ghost" onClick={onLoadMore} disabled={loadingMore}>
+          {loadingMore ? "Loading…" : "Older frames"}
         </button>
       )}
     </section>

@@ -11,7 +11,7 @@ import {
 import { SessionEventDedupe } from "../livekit/sessionEventDedupe";
 import { parseSessionEvent, type SessionDataNotification } from "../livekit/sessionEvents";
 import { fetchLiveKitViewerToken, type LiveKitTokenBundle } from "../livekit/viewerToken";
-import type { ViewerClient } from "../api/client";
+import type { Observation, ViewerClient } from "../api/client";
 import {
   containedVideoRect,
   isFreshArrival,
@@ -38,6 +38,8 @@ export interface LiveStreamPanelProps {
   liveKitRole?: "viewer" | "operator";
   onOperatorSendReady?: (send: (text: string) => Promise<{ ok: boolean; error?: string }>) => void;
   client?: ViewerClient;
+  /** Latest observation from the 1 s overlay poll (drives the "Latest" panel). */
+  onLatestObservation?: (observation: Observation | null) => void;
 }
 
 function attachVideo(track: RemoteTrack, element: HTMLVideoElement | null) {
@@ -57,7 +59,10 @@ export function LiveStreamPanel({
   liveKitRole = "viewer",
   onOperatorSendReady,
   client,
+  onLatestObservation,
 }: LiveStreamPanelProps) {
+  const latestCallback = useRef(onLatestObservation);
+  latestCallback.current = onLatestObservation;
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const roomRef = useRef<Room | null>(null);
@@ -218,6 +223,7 @@ export function LiveStreamPanel({
         if (cancelled) return;
         const latest = page.observations[0] ?? null;
         setArrivedObservation((current) => receiveObservation(current, latest));
+        latestCallback.current?.(latest);
       } catch {
         if (!cancelled) setArrivedObservation(null);
       }
@@ -277,22 +283,31 @@ export function LiveStreamPanel({
   const observation = arrivedObservation?.observation ?? null;
 
   const statusText: Record<LiveStreamPhase, string> = {
-    idle: "Live stream inactive.",
-    fetching_token: "Requesting viewer stream access…",
-    connecting: detail ?? "Connecting to the LiveKit room…",
-    connected: publisherIdentity
-      ? `Receiving stream from ${publisherIdentity}.`
-      : "Receiving live stream.",
-    error: detail ?? "Live stream error.",
-    disconnected: detail ?? "Disconnected from live stream.",
+    idle: "Inactive",
+    fetching_token: "Connecting…",
+    connecting: detail ? "Waiting for phone…" : "Connecting…",
+    connected: "Live",
+    error: "Stream error",
+    disconnected: "Stream ended",
   };
 
   return (
     <section className="live-panel" aria-labelledby="live-stream-title" aria-busy={phase === "connecting" || phase === "fetching_token"}>
-      <h2 id="live-stream-title">Live monitor</h2>
-      <p role="status" aria-live="polite" className="muted">
-        {statusText[phase]}
-      </p>
+      <div className="card-head">
+        <h2 id="live-stream-title">Live monitor</h2>
+        <p
+          role="status"
+          aria-live="polite"
+          className={phase === "error" ? "pill pill-error" : phase === "connected" ? "pill pill-ok" : "pill"}
+          title={[
+            detail,
+            publisherIdentity ? `Publisher: ${publisherIdentity}` : null,
+            "Subscribe-only viewer token: the dashboard never publishes camera or microphone. Boxes may lag 1–2 s.",
+          ].filter(Boolean).join(" · ")}
+        >
+          {statusText[phase]}
+        </p>
+      </div>
       <div className="live-video-shell">
         <video ref={videoRef} className="live-video" playsInline autoPlay muted aria-label="Remote camera preview" />
         {observation && videoRect && (
@@ -317,7 +332,7 @@ export function LiveStreamPanel({
                   key={`ocr-${line.text}-${index}`}
                   style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
                 >
-                  <span dir="auto">Text: {line.text}</span>
+                  <span dir="auto">{line.text}</span>
                 </div>
               );
             })}
@@ -328,14 +343,10 @@ export function LiveStreamPanel({
           <p className="live-video-placeholder">
             {phase === "connecting" || phase === "fetching_token"
               ? "Connecting…"
-              : "No live video yet. Start streaming from the mobile app with live stream consent."}
+              : "No video yet"}
           </p>
         )}
       </div>
-      <p className="hint">Boxes may lag 1–2 s behind the video.</p>
-      <p className="hint">
-        This panel subscribes only. The dashboard cannot publish camera or microphone tracks (viewer token).
-      </p>
     </section>
   );
 }

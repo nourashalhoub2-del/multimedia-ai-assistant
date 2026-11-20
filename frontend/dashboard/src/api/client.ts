@@ -142,6 +142,12 @@ export interface Capabilities {
   ocr: ComponentState;
   speech_to_text: ComponentState;
   text_to_speech: ComponentState;
+  image_embeddings?: ComponentState;
+  voice_questions_enabled?: boolean;
+  /** Aggregates only (counts, ms); present when frame ingestion is enabled. */
+  vision_metrics?: Record<string, unknown> | null;
+  /** Counts only, never room names. */
+  livekit?: Record<string, unknown> | null;
   note: string;
 }
 
