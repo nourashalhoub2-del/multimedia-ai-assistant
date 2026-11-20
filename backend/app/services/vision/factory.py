@@ -211,7 +211,17 @@ class VisionRuntime:
             ocr_first_call_timeout_seconds=s.vision_ocr_first_call_timeout_seconds,
             executor=self._executor,
             quality_fn=quality_fn,
+            enhancer=self._load_enhancer(),
         )
+
+    def _load_enhancer(self):
+        if not getattr(self._settings, "image_enhancement_enabled", False):
+            return None
+        try:
+            from app.services.vision.enhancement import ImageEnhancer
+        except ImportError:  # numpy missing: analyse original frames
+            return None
+        return ImageEnhancer()
 
     def _load_decoder(self):
         try:

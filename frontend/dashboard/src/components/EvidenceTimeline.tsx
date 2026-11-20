@@ -26,6 +26,12 @@ export function analysisStepText(run: Observation["detection"], kind: "Objects" 
   return null;
 }
 
+/** Short tag for an enhanced frame, e.g. "enhanced: clahe+gamma"; null when the original was analysed. */
+export function enhancementTag(observation: Pick<Observation, "enhancement">): string | null {
+  const value = observation.enhancement?.trim();
+  return value ? `enhanced: ${value}` : null;
+}
+
 function countLabels(observation: Observation): string {
   const counts = new Map<string, number>();
   for (const d of observation.detections) counts.set(d.label, (counts.get(d.label) ?? 0) + 1);
@@ -178,6 +184,9 @@ export default function EvidenceTimeline({
                       ) : o.ocr?.status === "ok" ? "none read" : "not analysed"}
                     </p>
                     {notes.map((n) => <p key={n} className="muted">{n}</p>)}
+                    {enhancementTag(o) && (
+                      <p><span className="enhance-tag" title="Brightness/contrast or sharpness was adjusted on the copy used for OCR and object detection. The original frame is unchanged.">{enhancementTag(o)}</span></p>
+                    )}
                     {o.quality_issues.length > 0 && (
                       <p className="quality-warning">
                         Quality: {o.quality_issues.map((q) => QUALITY_TEXT[q] ?? q.replaceAll("_", " ")).join(", ")}

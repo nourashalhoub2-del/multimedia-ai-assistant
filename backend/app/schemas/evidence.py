@@ -77,6 +77,9 @@ class EvidenceProvenance(BaseModel):
     ocr: AnalysisRun
     # Optional (additive): content-free capture-quality signals, e.g. "image_too_dark".
     quality_issues: list[str] = Field(default_factory=list)
+    # Optional (additive): pre-analysis enhancement applied to the OCR/detection copy,
+    # e.g. "clahe+gamma", "unsharp" or "clahe+gamma+unsharp"; None = original frame.
+    enhancement: str | None = Field(default=None, max_length=64)
     decoder: str | None = None
     embedding: AnalysisRun | None = None
 
