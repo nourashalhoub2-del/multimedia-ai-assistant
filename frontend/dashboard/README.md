@@ -57,10 +57,11 @@ npm.cmd run preview
 Included:
 
 - Connect form (backend address, session ID, viewer credential; the credential is kept in memory only, never in URLs or storage)
-- Session status, expiry and consent; backend health and AI capability indicators
-- Evidence timeline: server-side object/text search, order, paging, detection counts, quality warnings, "not analysed" vs "none detected", RTL-safe Arabic text
-- Questions and answers with uncertainty level and reason; paging and filter
-- Opt-in auto-refresh (active sessions, visible tab only); request cancellation; expired-credential handling
+- Layout (top to bottom): compact header (Connected/Disconnected, expiry, auto-refresh, Disconnect) → large live monitor with detection/OCR boxes + "Latest" panel → questions & answers → evidence timeline → collapsed **Advanced** (capabilities, session/backend status, operator message, evidence frames, metrics)
+- Evidence timeline: server-side object/text search, order, paging; consecutive identical rows grouped ("No objects (×N)"); OCR cadence skips shown in grey ("skipped (read every 5 s)"), only failures in red; RTL-safe Arabic text
+- Questions and answers with uncertainty level (reason in tooltip); paging and search
+- Auto-refresh every 5 s by default (active sessions, visible tab only; can be turned off); request cancellation; expired-credential handling
+- Visual system shared with the phone app: light background, navy primary, teal accent, red only for errors/stop
 
 Not implemented:
 
