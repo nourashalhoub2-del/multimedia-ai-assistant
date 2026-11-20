@@ -62,6 +62,39 @@ void main() {
     expect(validateWavBytes(Uint8List.fromList(client.lastWav!)), isNull);
   });
 
+  for (final (language, answerText) in [
+    ('en', 'A bottle is visible.'),
+    ('ar', 'توجد زجاجة.'),
+  ]) {
+    test('uses on-device $language TTS when backend audio is absent', () async {
+      final recorder = _FakeRecorder();
+      final playback = _FakePlayback();
+      final client = _FakeClient(
+        answer: VoiceAnswer(
+          transcript: 'question',
+          answerText: answerText,
+          language: language,
+          speechError: 'tts_unavailable',
+        ),
+      );
+      final controller = VoiceQuestionController.test(
+        recorder: recorder,
+        client: client,
+        playback: playback,
+      );
+      controller.setPlaybackConsent(true);
+
+      await controller.startRecording(sessionWithMic);
+      await controller.stopAndSubmit(
+        sessionWithMic,
+        language,
+        answerLanguageCode: language,
+      );
+
+      expect(playback.spoken, ['$language:$answerText']);
+    });
+  }
+
   test(
     'moves from listening to thinking before showing transcript and answer',
     () async {
@@ -207,7 +240,15 @@ class _FakeRecorder implements VoiceRecorderPort {
 }
 
 class _FakeClient extends VoiceQuestionClient {
-  _FakeClient() : super(apiBaseUrl: 'http://127.0.0.1:8000/api/v1/');
+  _FakeClient({
+    this.answer = const VoiceAnswer(
+      transcript: 'hello',
+      answerText: 'ok',
+      language: 'en',
+    ),
+  }) : super(apiBaseUrl: 'http://127.0.0.1:8000/api/v1/');
+
+  final VoiceAnswer answer;
   List<int>? lastWav;
 
   @override
@@ -219,11 +260,7 @@ class _FakeClient extends VoiceQuestionClient {
     bool speak = true,
   }) async {
     lastWav = wavBytes;
-    return const VoiceAnswer(
-      transcript: 'hello',
-      answerText: 'ok',
-      language: 'en',
-    );
+    return answer;
   }
 }
 
@@ -251,6 +288,8 @@ class _BlockingClient extends VoiceQuestionClient {
 }
 
 class _FakePlayback implements AnswerPlaybackPort {
+  final List<String> spoken = [];
+
   @override
   bool get isPlaying => false;
 
@@ -258,7 +297,9 @@ class _FakePlayback implements AnswerPlaybackPort {
   Future<void> playWav(Uint8List wav) async {}
 
   @override
-  Future<void> speakText(String text, {required String languageCode}) async {}
+  Future<void> speakText(String text, {required String languageCode}) async {
+    spoken.add('$languageCode:$text');
+  }
 
   @override
   Future<void> stop() async {}

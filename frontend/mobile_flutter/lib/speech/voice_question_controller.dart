@@ -178,9 +178,10 @@ class VoiceQuestionController {
         // Fall through to TTS when Piper bytes are invalid.
       }
     }
-    if (answer.speechError != null && (answer.spokenText ?? '').isNotEmpty) {
-      await _playback.speakText(answer.spokenText!, languageCode: languageCode);
-    }
+    final fallbackText = (answer.spokenText ?? '').trim().isNotEmpty
+        ? answer.spokenText!
+        : answer.answerText;
+    await _playback.speakText(fallbackText, languageCode: languageCode);
   }
 
   void setPlaybackConsent(bool value) {

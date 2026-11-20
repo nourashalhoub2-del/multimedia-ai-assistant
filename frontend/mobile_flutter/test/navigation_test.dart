@@ -26,6 +26,14 @@ void main() {
     expect(find.text('Language'), findsOneWidget);
     expect(find.text('Announce objects'), findsOneWidget);
     expect(find.text('Speak answers'), findsOneWidget);
+    expect(
+      tester
+          .widget<SwitchListTile>(
+            find.byKey(const Key('settings-speak-answers')),
+          )
+          .value,
+      isTrue,
+    );
 
     await tapTab(tester, 'nav-assist');
     expect(find.text('Session permissions'), findsOneWidget);
