@@ -122,6 +122,12 @@ abstract class AppLocalizations {
   /// **'Home'**
   String get navHome;
 
+  /// No description provided for @navAssist.
+  ///
+  /// In en, this message translates to:
+  /// **'Assist'**
+  String get navAssist;
+
   /// No description provided for @navCamera.
   ///
   /// In en, this message translates to:
@@ -209,8 +215,50 @@ abstract class AppLocalizations {
   /// No description provided for @cameraTitle.
   ///
   /// In en, this message translates to:
-  /// **'Camera'**
+  /// **'Assist'**
   String get cameraTitle;
+
+  /// No description provided for @assistPermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Session permissions'**
+  String get assistPermissions;
+
+  /// No description provided for @assistCameraPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get assistCameraPermission;
+
+  /// No description provided for @assistMicrophonePermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone'**
+  String get assistMicrophonePermission;
+
+  /// No description provided for @assistLiveStreamPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Live stream'**
+  String get assistLiveStreamPermission;
+
+  /// No description provided for @assistStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get assistStart;
+
+  /// No description provided for @assistStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get assistStop;
+
+  /// No description provided for @assistMoreOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'More options'**
+  String get assistMoreOptions;
 
   /// No description provided for @cameraDescription.
   ///
@@ -449,7 +497,7 @@ abstract class AppLocalizations {
   /// No description provided for @historyNoActiveSessionBody.
   ///
   /// In en, this message translates to:
-  /// **'Start a protected session from the Camera tab first. History loads from the backend using your owner credential.'**
+  /// **'Start a session in Assist to see recent activity.'**
   String get historyNoActiveSessionBody;
 
   /// No description provided for @historyActiveSessionLabel.
@@ -650,6 +698,24 @@ abstract class AppLocalizations {
   /// **'Speech recognition is not configured on the backend.'**
   String get voiceSpeechRecognitionNotConfigured;
 
+  /// No description provided for @voiceSpeechRecognitionUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech recognition unavailable: {reason}.'**
+  String voiceSpeechRecognitionUnavailable(String reason);
+
+  /// No description provided for @voiceHoldToAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold to ask'**
+  String get voiceHoldToAsk;
+
+  /// No description provided for @voiceHoldToAskHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold while speaking, then release to send. Double tap to start or stop with TalkBack.'**
+  String get voiceHoldToAskHint;
+
   /// No description provided for @voiceAnswerModelNotConfigured.
   ///
   /// In en, this message translates to:
@@ -721,6 +787,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The language choice applies until the app closes.'**
   String get settingsLanguageSessionOnly;
+
+  /// No description provided for @settingsSpeakAnswers.
+  ///
+  /// In en, this message translates to:
+  /// **'Speak answers'**
+  String get settingsSpeakAnswers;
+
+  /// No description provided for @settingsAdvancedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced / backend status'**
+  String get settingsAdvancedTitle;
+
+  /// No description provided for @settingsPrivacyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy and consent'**
+  String get settingsPrivacyTitle;
 
   /// No description provided for @settingsConnectionTitle.
   ///

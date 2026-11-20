@@ -4,7 +4,7 @@ import 'package:viewsense_flutter/widgets/screen_layout.dart';
 
 import 'helpers.dart';
 
-const _tabs = ['nav-home', 'nav-camera', 'nav-history', 'nav-settings'];
+const _tabs = ['nav-assist', 'nav-history', 'nav-settings'];
 
 Future<void> _expectGuidelines(WidgetTester tester) async {
   await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
@@ -33,15 +33,8 @@ void main() {
     final handle = tester.ensureSemantics();
     await pumpApp(tester);
 
-    expect(
-      tester.getSemantics(
-        find.bySemanticsLabel('ViewSense. Visual voice assistant.'),
-      ),
-      isSemantics(isHeader: true),
-    );
-
     for (final (tab, title) in [
-      ('nav-camera', 'Camera'),
+      ('nav-assist', 'Assist'),
       ('nav-history', 'History'),
       ('nav-settings', 'Settings'),
     ]) {
@@ -55,20 +48,6 @@ void main() {
         isSemantics(isHeader: true, label: title),
       );
     }
-    handle.dispose();
-  });
-
-  testWidgets('decorative logo is hidden from screen readers', (tester) async {
-    final handle = tester.ensureSemantics();
-    await pumpApp(tester);
-
-    expect(
-      find.ancestor(
-        of: find.byType(Image),
-        matching: find.byType(ExcludeSemantics),
-      ),
-      findsWidgets,
-    );
     handle.dispose();
   });
 

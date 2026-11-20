@@ -23,7 +23,8 @@ Map<String, Object?> report({
   'media_streaming_enabled': streaming,
   'answer_provider': 'grounded',
   'answer_languages': ['ar', 'en'],
-  'answer_language_certification': answerCertification ??
+  'answer_language_certification':
+      answerCertification ??
       {'en': 'certified', 'ar': 'draft_provider_only_not_benchmarked'},
   'decoder': {'provider': 'pillow', 'state': 'ready'},
   'object_detection': {'provider': 'yolo_onnx', 'state': detector},
@@ -74,6 +75,8 @@ Future<void> pumpSettings(
     ),
   );
   await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('settings-advanced')));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -87,12 +90,29 @@ void main() {
       expect(caps.answerLanguages, ['ar', 'en']);
     });
 
-    test('voice is only offered when enabled AND speech recognition is ready', () {
-      expect(BackendCapabilities.fromJson(report(voice: true)).canAskByVoice, isFalse);
-      expect(BackendCapabilities.fromJson(report(stt: 'ready')).canAskByVoice, isFalse);
+    test('voice accepts lazy STT and blocks real unavailable states', () {
       expect(
-        BackendCapabilities.fromJson(report(voice: true, stt: 'ready')).canAskByVoice,
+        BackendCapabilities.fromJson(report(voice: true)).canAskByVoice,
+        isFalse,
+      );
+      expect(
+        BackendCapabilities.fromJson(report(stt: 'ready')).canAskByVoice,
+        isFalse,
+      );
+      expect(
+        BackendCapabilities.fromJson(report(voice: true, stt: 'ready'))
+            .canAskByVoice,
         isTrue,
+      );
+      expect(
+        BackendCapabilities.fromJson(report(voice: true, stt: 'not_loaded'))
+            .canAskByVoice,
+        isTrue,
+      );
+      expect(
+        BackendCapabilities.fromJson(report(voice: true, stt: 'unavailable'))
+            .canAskByVoice,
+        isFalse,
       );
     });
 
@@ -103,19 +123,22 @@ void main() {
       );
     });
 
-    test('parses answer certification and does not treat languages as certified', () {
-      final caps = BackendCapabilities.fromJson(
-        report(
-          answerCertification: {
-            'en': 'certified',
-            'ar': 'not_certified_pending_tasks_21_33_34_47',
-          },
-        ),
-      );
-      expect(caps.isAnswerGenerationCertified('en'), isTrue);
-      expect(caps.isAnswerGenerationCertified('ar'), isFalse);
-      expect(caps.answerLanguages, contains('ar'));
-    });
+    test(
+      'parses answer certification and does not treat languages as certified',
+      () {
+        final caps = BackendCapabilities.fromJson(
+          report(
+            answerCertification: {
+              'en': 'certified',
+              'ar': 'not_certified_pending_tasks_21_33_34_47',
+            },
+          ),
+        );
+        expect(caps.isAnswerGenerationCertified('en'), isTrue);
+        expect(caps.isAnswerGenerationCertified('ar'), isFalse);
+        expect(caps.answerLanguages, contains('ar'));
+      },
+    );
 
     test('missing certification map fails closed', () {
       final json = report();
@@ -130,11 +153,17 @@ void main() {
     test('requests the public endpoint under the configured base', () async {
       final t = FakeGet((_) async => (200, report()));
       await client(t).fetch();
-      expect(t.calls.single.toString(), 'http://192.0.2.10:8000/api/v1/capabilities');
+      expect(
+        t.calls.single.toString(),
+        'http://192.0.2.10:8000/api/v1/capabilities',
+      );
     });
 
     test('maps failures without exposing details', () async {
-      Future<CapabilitiesFailure> failure(FakeGet t, {String base = 'http://192.0.2.10:8000/api/v1/'}) async {
+      Future<CapabilitiesFailure> failure(
+        FakeGet t, {
+        String base = 'http://192.0.2.10:8000/api/v1/',
+      }) async {
         try {
           await CapabilitiesClient(baseUrl: base, transport: t).fetch();
         } on CapabilitiesException catch (e) {
@@ -143,21 +172,39 @@ void main() {
         fail('expected a failure');
       }
 
-      expect(await failure(FakeGet((_) async => (200, report())), base: ''),
-          CapabilitiesFailure.notConfigured);
-      expect(await failure(FakeGet((_) => Future.error(TimeoutException('x')))),
-          CapabilitiesFailure.unavailable);
-      expect(await failure(FakeGet((_) async => (503, null))), CapabilitiesFailure.unavailable);
-      expect(await failure(FakeGet((_) async => (404, null))), CapabilitiesFailure.unavailable);
-      expect(await failure(FakeGet((_) async => (200, ['not', 'a', 'map']))),
-          CapabilitiesFailure.invalidResponse);
-      expect(await failure(FakeGet((_) async => (200, {'frame_ingestion_enabled': true}))),
-          CapabilitiesFailure.invalidResponse);
+      expect(
+        await failure(FakeGet((_) async => (200, report())), base: ''),
+        CapabilitiesFailure.notConfigured,
+      );
+      expect(
+        await failure(FakeGet((_) => Future.error(TimeoutException('x')))),
+        CapabilitiesFailure.unavailable,
+      );
+      expect(
+        await failure(FakeGet((_) async => (503, null))),
+        CapabilitiesFailure.unavailable,
+      );
+      expect(
+        await failure(FakeGet((_) async => (404, null))),
+        CapabilitiesFailure.unavailable,
+      );
+      expect(
+        await failure(FakeGet((_) async => (200, ['not', 'a', 'map']))),
+        CapabilitiesFailure.invalidResponse,
+      );
+      expect(
+        await failure(
+          FakeGet((_) async => (200, {'frame_ingestion_enabled': true})),
+        ),
+        CapabilitiesFailure.invalidResponse,
+      );
     });
   });
 
   group('Settings connection panel', () {
-    testWidgets('makes no request until the user taps the button', (tester) async {
+    testWidgets('makes no request until the user taps the button', (
+      tester,
+    ) async {
       final t = FakeGet((_) async => (200, report()));
       await pumpSettings(tester, client(t));
       expect(t.calls, isEmpty);
@@ -186,7 +233,10 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('check-connection')));
       await tester.tap(find.byKey(const Key('check-connection')));
       await tester.pump();
-      await tester.tap(find.byKey(const Key('check-connection')), warnIfMissed: false);
+      await tester.tap(
+        find.byKey(const Key('check-connection')),
+        warnIfMissed: false,
+      );
       await tester.pump();
       expect(t.calls, hasLength(1));
       expect(find.text('Checking the backend…'), findsOneWidget);
@@ -205,23 +255,30 @@ void main() {
       expect(find.text('الخادم متاح.'), findsOneWidget);
       expect(find.text('غير متاح'), findsOneWidget);
       expect(
-        Directionality.of(tester.element(find.byKey(const Key('connection-status')))),
+        Directionality.of(
+          tester.element(find.byKey(const Key('connection-status'))),
+        ),
         TextDirection.rtl,
       );
     });
 
-    testWidgets('the real app without a configured address says so', (tester) async {
+    testWidgets('the real app without a configured address says so', (
+      tester,
+    ) async {
       await pumpApp(tester);
       await tapTab(tester, 'nav-settings');
+      await scrollAndTap(tester, find.byKey(const Key('settings-advanced')));
       await scrollAndTap(tester, find.byKey(const Key('check-connection')));
-      expect(find.text('No backend address is configured in this build.'), findsOneWidget);
+      expect(
+        find.text('No backend address is configured in this build.'),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('shows answer certification after a successful check', (tester) async {
-      await pumpSettings(
-        tester,
-        client(FakeGet((_) async => (200, report()))),
-      );
+    testWidgets('shows answer certification after a successful check', (
+      tester,
+    ) async {
+      await pumpSettings(tester, client(FakeGet((_) async => (200, report()))));
       await scrollAndTap(tester, find.byKey(const Key('check-connection')));
       expect(find.text('Answer languages'), findsOneWidget);
       expect(find.text('Certified for grounded answers'), findsOneWidget);

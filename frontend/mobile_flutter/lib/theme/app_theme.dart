@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 
 /// Minimum interactive size used across the app (Android accessibility guideline).
-const double kMinTouchTarget = 48;
+const double kMinTouchTarget = 56;
 
 ThemeData buildAppTheme() {
   const colorScheme = ColorScheme(
@@ -38,6 +38,7 @@ ThemeData buildAppTheme() {
       titleLarge: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
       bodyLarge: textTheme.bodyLarge?.copyWith(height: 1.45),
       bodyMedium: textTheme.bodyMedium?.copyWith(
+        fontSize: 16,
         color: AppColors.textMuted,
         height: 1.45,
       ),
@@ -55,7 +56,7 @@ ThemeData buildAppTheme() {
       ),
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => TextStyle(
-          fontSize: 13,
+          fontSize: 16,
           fontWeight: states.contains(WidgetState.selected)
               ? FontWeight.w700
               : FontWeight.w500,

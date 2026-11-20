@@ -75,11 +75,10 @@ void main() {
   testWidgets('starting in Arabic renders Arabic copy in RTL', (tester) async {
     await pumpApp(tester, locale: const Locale('ar'));
 
-    expect(find.text('مساعد صوتي بصري'), findsOneWidget);
-    expect(find.text('الرئيسية'), findsOneWidget);
+    expect(find.text('المساعدة'), findsWidgets);
     expect(find.text('الإعدادات'), findsOneWidget);
     expect(
-      Directionality.of(tester.element(find.text('مساعد صوتي بصري'))),
+      Directionality.of(tester.element(find.text('المساعدة').first)),
       TextDirection.rtl,
     );
   });
@@ -99,13 +98,13 @@ void main() {
       );
 
       // Navigation labels are localized too.
-      await tapTab(tester, 'nav-camera');
-    expect(find.text('قبل استخدام الكاميرا'), findsOneWidget);
+      await tapTab(tester, 'nav-assist');
+      expect(find.text('أذونات الجلسة'), findsOneWidget);
 
-      // In RTL the navigation bar starts on the right: Home is right of Settings.
-      final home = tester.getCenter(find.byKey(const Key('nav-home')));
+      // In RTL the first destination is on the right.
+      final assist = tester.getCenter(find.byKey(const Key('nav-assist')));
       final settings = tester.getCenter(find.byKey(const Key('nav-settings')));
-      expect(home.dx, greaterThan(settings.dx));
+      expect(assist.dx, greaterThan(settings.dx));
 
       // Switch back to English.
       await tapTab(tester, 'nav-settings');

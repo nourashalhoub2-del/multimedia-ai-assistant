@@ -18,13 +18,21 @@ void main() {
     sessionId: '22222222-2222-4222-8222-222222222222',
     accessToken: 'token',
     expiresAt: DateTime.utc(2030, 1, 1),
-    consent: const SessionConsent(camera: true, microphone: true, liveStream: false),
+    consent: const SessionConsent(
+      camera: true,
+      microphone: true,
+      liveStream: false,
+    ),
   );
   final sessionNoMic = OwnerSession(
     sessionId: '33333333-3333-4333-8333-333333333333',
     accessToken: 'token',
     expiresAt: DateTime.utc(2030, 1, 1),
-    consent: const SessionConsent(camera: true, microphone: false, liveStream: false),
+    consent: const SessionConsent(
+      camera: true,
+      microphone: false,
+      liveStream: false,
+    ),
   );
 
   test('blocks recording without microphone consent', () async {
@@ -54,80 +62,102 @@ void main() {
     expect(validateWavBytes(Uint8List.fromList(client.lastWav!)), isNull);
   });
 
-  test('moves from listening to thinking before showing transcript and answer', () async {
-    final recorder = _FakeRecorder();
-    final client = _BlockingClient();
-    final states = <VoiceQuestionPhase>[];
-    final controller = VoiceQuestionController.test(
-      recorder: recorder,
-      client: client,
-      playback: _FakePlayback(),
-    )..onStateChanged = (state) => states.add(state.phase);
+  test(
+    'moves from listening to thinking before showing transcript and answer',
+    () async {
+      final recorder = _FakeRecorder();
+      final client = _BlockingClient();
+      final states = <VoiceQuestionPhase>[];
+      final controller = VoiceQuestionController.test(
+        recorder: recorder,
+        client: client,
+        playback: _FakePlayback(),
+      )..onStateChanged = (state) => states.add(state.phase);
 
-    await controller.startRecording(sessionWithMic);
-    final submission = controller.stopAndSubmit(sessionWithMic, 'en', speak: false);
-    await Future<void>.delayed(Duration.zero);
-    expect(controller.state.phase, VoiceQuestionPhase.thinking);
-    client.complete();
-    await submission;
+      await controller.startRecording(sessionWithMic);
+      final submission = controller.stopAndSubmit(
+        sessionWithMic,
+        'en',
+        speak: false,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.state.phase, VoiceQuestionPhase.thinking);
+      client.complete();
+      await submission;
 
-    expect(states, containsAllInOrder([
-      VoiceQuestionPhase.recording,
-      VoiceQuestionPhase.thinking,
-      VoiceQuestionPhase.success,
-    ]));
-    expect(controller.state.lastAnswer?.transcript, 'where is the bottle');
-    expect(controller.state.lastAnswer?.answerText, 'bottle');
-  });
+      expect(
+        states,
+        containsAllInOrder([
+          VoiceQuestionPhase.recording,
+          VoiceQuestionPhase.thinking,
+          VoiceQuestionPhase.success,
+        ]),
+      );
+      expect(controller.state.lastAnswer?.transcript, 'where is the bottle');
+      expect(controller.state.lastAnswer?.answerText, 'bottle');
+    },
+  );
 
-  testWidgets('panel shows listening indicator, thinking, transcript, and config error', (tester) async {
-    final controller = VoiceQuestionController.test(
-      recorder: _FakeRecorder(),
-      client: _FakeClient(),
-      playback: _FakePlayback(),
-    );
+  testWidgets(
+    'panel shows listening indicator, thinking, transcript, and config error',
+    (tester) async {
+      final controller = VoiceQuestionController.test(
+        recorder: _FakeRecorder(),
+        client: _FakeClient(),
+        playback: _FakePlayback(),
+      );
 
-    Future<void> pump(VoiceQuestionState state, {String? configurationError}) async {
-      controller.state = state;
-      await tester.pumpWidget(MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: VoiceQuestionPanel(
-            session: sessionWithMic,
-            controller: controller,
-            sttLanguageCode: 'en',
-            answerLanguageCode: 'en',
-            configurationError: configurationError,
+      Future<void> pump(
+        VoiceQuestionState state, {
+        String? configurationError,
+      }) async {
+        controller.state = state;
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: VoiceQuestionPanel(
+                session: sessionWithMic,
+                controller: controller,
+                sttLanguageCode: 'en',
+                answerLanguageCode: 'en',
+                configurationError: configurationError,
+              ),
+            ),
+          ),
+        );
+      }
+
+      await pump(const VoiceQuestionState(phase: VoiceQuestionPhase.recording));
+      expect(find.text('Listening…'), findsOneWidget);
+      expect(find.byKey(const Key('voice-listening-mic')), findsOneWidget);
+      expect(find.byKey(const Key('voice-listening-level')), findsOneWidget);
+
+      await pump(const VoiceQuestionState(phase: VoiceQuestionPhase.thinking));
+      expect(find.text('Thinking…'), findsOneWidget);
+
+      await pump(
+        const VoiceQuestionState(
+          phase: VoiceQuestionPhase.success,
+          lastAnswer: VoiceAnswer(
+            transcript: 'where is the bottle',
+            answerText: 'bottle',
+            language: 'en',
           ),
         ),
-      ));
-    }
-
-    await pump(const VoiceQuestionState(phase: VoiceQuestionPhase.recording));
-    expect(find.text('Listening…'), findsOneWidget);
-    expect(find.byKey(const Key('voice-listening-mic')), findsOneWidget);
-    expect(find.byKey(const Key('voice-listening-level')), findsOneWidget);
-
-    await pump(const VoiceQuestionState(phase: VoiceQuestionPhase.thinking));
-    expect(find.text('Thinking…'), findsOneWidget);
-
-    await pump(
-      const VoiceQuestionState(
-        phase: VoiceQuestionPhase.success,
-        lastAnswer: VoiceAnswer(
-          transcript: 'where is the bottle',
-          answerText: 'bottle',
-          language: 'en',
-        ),
-      ),
-      configurationError: 'Speech recognition is not configured on the backend.',
-    );
-    expect(find.text('You asked:'), findsOneWidget);
-    expect(find.text('where is the bottle'), findsOneWidget);
-    expect(find.text('bottle'), findsOneWidget);
-    expect(find.byKey(const Key('voice-configuration-error')), findsOneWidget);
-  });
+        configurationError:
+            'Speech recognition is not configured on the backend.',
+      );
+      expect(find.text('You asked: where is the bottle'), findsOneWidget);
+      expect(find.text('bottle'), findsOneWidget);
+      expect(find.byKey(const Key('voice-answer-card')), findsOneWidget);
+      expect(
+        find.byKey(const Key('voice-configuration-error')),
+        findsOneWidget,
+      );
+    },
+  );
 
   test('cancel releases recorder', () async {
     final recorder = _FakeRecorder();
@@ -202,11 +232,13 @@ class _BlockingClient extends VoiceQuestionClient {
 
   final Completer<VoiceAnswer> _answer = Completer<VoiceAnswer>();
 
-  void complete() => _answer.complete(const VoiceAnswer(
-        transcript: 'where is the bottle',
-        answerText: 'bottle',
-        language: 'en',
-      ));
+  void complete() => _answer.complete(
+    const VoiceAnswer(
+      transcript: 'where is the bottle',
+      answerText: 'bottle',
+      language: 'en',
+    ),
+  );
 
   @override
   Future<VoiceAnswer> askWithWav(

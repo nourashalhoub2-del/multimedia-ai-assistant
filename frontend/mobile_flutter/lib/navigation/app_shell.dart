@@ -4,13 +4,13 @@ import '../camera/local_camera.dart';
 import '../l10n/app_localizations.dart';
 import '../screens/camera_screen.dart';
 import '../screens/history_screen.dart';
-import '../screens/home_screen.dart';
 import '../screens/settings_screen.dart';
 import '../livekit/livekit_publisher.dart';
 import '../session/active_owner_session.dart';
 import '../session/owner_session.dart';
+import '../settings/app_preferences.dart';
 
-enum AppTab { home, camera, history, settings }
+enum AppTab { assist, history, settings }
 
 /// Bottom-tab shell. Tab order and labels mirror the Expo app.
 class AppShell extends StatefulWidget {
@@ -24,13 +24,16 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  AppTab _current = AppTab.home;
+  AppTab _current = AppTab.assist;
   final ValueNotifier<OwnerSession?> _activeOwnerSession = ValueNotifier(null);
-  final LiveKitPublisherController _liveKitPublisher = LiveKitPublisherController();
+  final LiveKitPublisherController _liveKitPublisher =
+      LiveKitPublisherController();
+  final AppPreferences _preferences = AppPreferences();
 
   @override
   void dispose() {
     _liveKitPublisher.dispose();
+    _preferences.dispose();
     _activeOwnerSession.dispose();
     super.dispose();
   }
@@ -52,47 +55,42 @@ class _AppShellState extends State<AppShell> {
         body: IndexedStack(
           index: _current.index,
           children: [
-            HomeScreen(onNavigate: _select),
             CameraScreen(
               gateway: widget.cameraGateway,
               sessionGateway: widget.sessionGateway,
               liveKitPublisher: _liveKitPublisher,
-              onOwnerSessionChanged: (session) => _activeOwnerSession.value = session,
-              isActive: _current == AppTab.camera,
+              onOwnerSessionChanged: (session) =>
+                  _activeOwnerSession.value = session,
+              preferences: _preferences,
+              isActive: _current == AppTab.assist,
             ),
             HistoryScreen(liveKitPublisher: _liveKitPublisher),
-            const SettingsScreen(),
+            SettingsScreen(preferences: _preferences),
           ],
         ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _current.index,
-        onDestinationSelected: (i) => _select(AppTab.values[i]),
-        destinations: [
-          NavigationDestination(
-            key: const Key('nav-home'),
-            icon: const Icon(Icons.home_outlined),
-            selectedIcon: const Icon(Icons.home),
-            label: l10n.navHome,
-          ),
-          NavigationDestination(
-            key: const Key('nav-camera'),
-            icon: const Icon(Icons.photo_camera_outlined),
-            selectedIcon: const Icon(Icons.photo_camera),
-            label: l10n.navCamera,
-          ),
-          NavigationDestination(
-            key: const Key('nav-history'),
-            icon: const Icon(Icons.history_outlined),
-            selectedIcon: const Icon(Icons.history),
-            label: l10n.navHistory,
-          ),
-          NavigationDestination(
-            key: const Key('nav-settings'),
-            icon: const Icon(Icons.settings_outlined),
-            selectedIcon: const Icon(Icons.settings),
-            label: l10n.navSettings,
-          ),
-        ],
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _current.index,
+          onDestinationSelected: (i) => _select(AppTab.values[i]),
+          destinations: [
+            NavigationDestination(
+              key: const Key('nav-assist'),
+              icon: const Icon(Icons.photo_camera_outlined),
+              selectedIcon: const Icon(Icons.photo_camera),
+              label: l10n.navAssist,
+            ),
+            NavigationDestination(
+              key: const Key('nav-history'),
+              icon: const Icon(Icons.history_outlined),
+              selectedIcon: const Icon(Icons.history),
+              label: l10n.navHistory,
+            ),
+            NavigationDestination(
+              key: const Key('nav-settings'),
+              icon: const Icon(Icons.settings_outlined),
+              selectedIcon: const Icon(Icons.settings),
+              label: l10n.navSettings,
+            ),
+          ],
         ),
       ),
     );

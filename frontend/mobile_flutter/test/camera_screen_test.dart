@@ -119,7 +119,7 @@ Future<void> _openCamera(
   _FakeOwnerSessionGateway sessions,
 ) async {
   await pumpApp(tester, cameraGateway: gateway, sessionGateway: sessions);
-  await tapTab(tester, 'nav-camera');
+  await tapTab(tester, 'nav-assist');
 }
 
 Future<void> _consentAndStart(WidgetTester tester) async {
@@ -163,7 +163,9 @@ CapabilitiesClient _capabilitiesClient({
   bool streaming = false,
   _FakeCapabilitiesGet? transport,
 }) {
-  final t = transport ?? _FakeCapabilitiesGet(_capabilitiesReport(streaming: streaming));
+  final t =
+      transport ??
+      _FakeCapabilitiesGet(_capabilitiesReport(streaming: streaming));
   return CapabilitiesClient(
     baseUrl: 'http://192.0.2.10:8000/api/v1/',
     transport: t,
@@ -216,55 +218,57 @@ void main() {
       expect(streaming.onChanged, isNull);
     });
 
-    testWidgets('disables streaming consent when media_streaming_enabled is false', (
-      tester,
-    ) async {
-      await _pumpCameraScreen(
-        tester,
-        gateway: _FakeCameraGateway(_FakeCameraSession()),
-        sessions: _FakeOwnerSessionGateway(),
-        capabilitiesClient: _capabilitiesClient(streaming: false),
-      );
+    testWidgets(
+      'disables streaming consent when media_streaming_enabled is false',
+      (tester) async {
+        await _pumpCameraScreen(
+          tester,
+          gateway: _FakeCameraGateway(_FakeCameraSession()),
+          sessions: _FakeOwnerSessionGateway(),
+          capabilitiesClient: _capabilitiesClient(streaming: false),
+        );
 
-      final streaming = tester.widget<CheckboxListTile>(
-        find.byKey(const Key('camera-consent-streaming')),
-      );
-      expect(streaming.onChanged, isNull);
-    });
+        final streaming = tester.widget<CheckboxListTile>(
+          find.byKey(const Key('camera-consent-streaming')),
+        );
+        expect(streaming.onChanged, isNull);
+      },
+    );
 
-    testWidgets('camera-only start uses local preview and never requests livekit token', (
-      tester,
-    ) async {
-      final camera = _FakeCameraSession();
-      final gateway = _FakeCameraGateway(camera);
-      final sessions = _FakeOwnerSessionGateway();
-      final tokenTransport = FakeJsonHttpTransport();
-      final publisher = LiveKitPublisherController(
-        tokenClient: LiveKitTokenClient(
-          baseUrl: 'http://192.0.2.10:8000/api/v1/',
-          transport: tokenTransport,
-        ),
-      );
+    testWidgets(
+      'camera-only start uses local preview and never requests livekit token',
+      (tester) async {
+        final camera = _FakeCameraSession();
+        final gateway = _FakeCameraGateway(camera);
+        final sessions = _FakeOwnerSessionGateway();
+        final tokenTransport = FakeJsonHttpTransport();
+        final publisher = LiveKitPublisherController(
+          tokenClient: LiveKitTokenClient(
+            baseUrl: 'http://192.0.2.10:8000/api/v1/',
+            transport: tokenTransport,
+          ),
+        );
 
-      await _pumpCameraScreen(
-        tester,
-        gateway: gateway,
-        sessions: sessions,
-        capabilitiesClient: _capabilitiesClient(streaming: false),
-        liveKitPublisher: publisher,
-      );
+        await _pumpCameraScreen(
+          tester,
+          gateway: gateway,
+          sessions: sessions,
+          capabilitiesClient: _capabilitiesClient(streaming: false),
+          liveKitPublisher: publisher,
+        );
 
-      await _consentAndStart(tester);
+        await _consentAndStart(tester);
 
-      expect(sessions.createdConsents.single.liveStream, isFalse);
-      expect(camera.initializeCalls, 1);
-      expect(
-        tokenTransport.requests.where(
-          (r) => r.uri.path.endsWith('livekit/token'),
-        ),
-        isEmpty,
-      );
-    });
+        expect(sessions.createdConsents.single.liveStream, isFalse);
+        expect(camera.initializeCalls, 1);
+        expect(
+          tokenTransport.requests.where(
+            (r) => r.uri.path.endsWith('livekit/token'),
+          ),
+          isEmpty,
+        );
+      },
+    );
   });
 
   testWidgets('does not touch camera hardware before explicit consent', (
@@ -280,13 +284,12 @@ void main() {
       find.byKey(const Key('camera-start')),
     );
     expect(start.onPressed, isNull);
+    expect(find.text('Session permissions'), findsOneWidget);
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Microphone'), findsOneWidget);
     expect(
       find.text('No photos or videos are captured or saved.'),
-      findsOneWidget,
-    );
-    expect(
-      find.text('Nothing is uploaded, streamed, or sent to the backend.'),
-      findsOneWidget,
+      findsNothing,
     );
   });
 
@@ -317,7 +320,7 @@ void main() {
     expect(sessions.replacementConsents.single.microphone, isFalse);
     expect(sessions.replacementConsents.single.liveStream, isFalse);
     expect(sessions.endCalls, 1);
-    expect(find.text('Before using the camera'), findsOneWidget);
+    expect(find.text('Session permissions'), findsOneWidget);
     expect(find.byKey(const Key('fake-camera-preview')), findsNothing);
   });
 
@@ -330,11 +333,11 @@ void main() {
     await _openCamera(tester, gateway, sessions);
     await _consentAndStart(tester);
 
-    await tapTab(tester, 'nav-home');
+    await tapTab(tester, 'nav-history');
     expect(session.disposeCalls, 0);
     expect(sessions.endCalls, 0);
 
-    await tapTab(tester, 'nav-camera');
+    await tapTab(tester, 'nav-assist');
     expect(find.byKey(const Key('fake-camera-preview')), findsOneWidget);
     expect(gateway.createCalls, 1, reason: 'the same session continues');
   });
@@ -376,7 +379,7 @@ void main() {
         }
         transition(AppLifecycleState.resumed);
         await tester.pumpAndSettle();
-        expect(find.text('Before using the camera'), findsOneWidget);
+        expect(find.text('Session permissions'), findsOneWidget);
         expect(
           gateway.createCalls,
           1,
@@ -469,7 +472,7 @@ void main() {
     expect(session.disposeCalls, 1);
     expect(sessions.endCalls, 1);
     expect(find.byKey(const Key('fake-camera-preview')), findsNothing);
-    expect(find.text('Before using the camera'), findsOneWidget);
+    expect(find.text('Session permissions'), findsOneWidget);
   });
 
   for (final (name, size) in [
@@ -488,7 +491,7 @@ void main() {
         cameraGateway: gateway,
         sessionGateway: sessions,
       );
-      await tapTab(tester, 'nav-camera');
+      await tapTab(tester, 'nav-assist');
       await _consentAndStart(tester);
 
       final viewfinder = tester.getRect(
@@ -551,14 +554,16 @@ void main() {
     final sessions = _FakeOwnerSessionGateway();
     final room = FakeLiveKitRoomPort();
     final transport = FakeJsonHttpTransport()
-      ..enqueue(const JsonHttpResponse(
-        statusCode: 200,
-        body: {
-          'token': 'jwt',
-          'livekit_url': 'wss://lk.example',
-          'room_name': 'assist-1',
-        },
-      ));
+      ..enqueue(
+        const JsonHttpResponse(
+          statusCode: 200,
+          body: {
+            'token': 'jwt',
+            'livekit_url': 'wss://lk.example',
+            'room_name': 'assist-1',
+          },
+        ),
+      );
     final publisher = LiveKitPublisherController(
       tokenClient: LiveKitTokenClient(
         baseUrl: 'https://backend.example/api/v1/',
@@ -566,18 +571,20 @@ void main() {
       ),
       roomPort: room,
     );
-    await tester.pumpWidget(MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(
-        body: CameraScreen(
-          gateway: gateway,
-          sessionGateway: sessions,
-          capabilitiesClient: _capabilitiesClient(streaming: true),
-          liveKitPublisher: publisher,
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: CameraScreen(
+            gateway: gateway,
+            sessionGateway: sessions,
+            capabilitiesClient: _capabilitiesClient(streaming: true),
+            liveKitPublisher: publisher,
+          ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
     await scrollAndTap(tester, find.byKey(const Key('camera-consent-camera')));
@@ -702,7 +709,7 @@ void main() {
 
       expect(session.disposeCalls, 1, reason: 'camera released first');
       expect(sessions.endCalls, 1, reason: 'end attempted despite failure');
-      expect(find.text('Before using the camera'), findsOneWidget);
+      expect(find.text('Session permissions'), findsOneWidget);
     });
 
     testWidgets('unreachable server on Stop never keeps the camera on', (
@@ -781,14 +788,14 @@ void main() {
       await tester.tap(find.byKey(const Key('camera-start')));
       await tester.pump();
 
-      await tester.tap(find.byKey(const Key('nav-home')));
+      await tester.tap(find.byKey(const Key('nav-history')));
       await tester.pump();
       createGate.complete();
       await tester.pumpAndSettle();
 
       expect(gateway.createCalls, 1, reason: 'tab switches keep the session');
       expect(sessions.endCalls, 0);
-      await tapTab(tester, 'nav-camera');
+      await tapTab(tester, 'nav-assist');
       expect(find.byKey(const Key('fake-camera-preview')), findsOneWidget);
     });
 
@@ -814,7 +821,7 @@ void main() {
 
       expect(gateway.createCalls, 0);
       expect(sessions.endCalls, 1);
-      expect(find.text('Before using the camera'), findsOneWidget);
+      expect(find.text('Session permissions'), findsOneWidget);
     });
   });
 }

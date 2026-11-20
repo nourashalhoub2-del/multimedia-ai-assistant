@@ -22,6 +22,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get navHome => 'الرئيسية';
 
   @override
+  String get navAssist => 'المساعدة';
+
+  @override
   String get navCamera => 'الكاميرا';
 
   @override
@@ -66,7 +69,28 @@ class AppLocalizationsAr extends AppLocalizations {
   String get homeOpenSettingsHint => 'يعرض شاشة الإعدادات، بما في ذلك اللغة';
 
   @override
-  String get cameraTitle => 'الكاميرا';
+  String get cameraTitle => 'المساعدة';
+
+  @override
+  String get assistPermissions => 'أذونات الجلسة';
+
+  @override
+  String get assistCameraPermission => 'الكاميرا';
+
+  @override
+  String get assistMicrophonePermission => 'الميكروفون';
+
+  @override
+  String get assistLiveStreamPermission => 'البث المباشر';
+
+  @override
+  String get assistStart => 'بدء';
+
+  @override
+  String get assistStop => 'إيقاف';
+
+  @override
+  String get assistMoreOptions => 'خيارات إضافية';
 
   @override
   String get cameraDescription =>
@@ -211,7 +235,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get historyNoActiveSessionBody =>
-      'ابدأ جلسة محمية من تبويب الكاميرا أولًا. يتم تحميل السجل من الخادم باستخدام بيانات اعتماد المالك.';
+      'ابدأ جلسة من المساعدة لعرض النشاط الأخير.';
 
   @override
   String historyActiveSessionLabel(String sessionId) {
@@ -330,6 +354,18 @@ class AppLocalizationsAr extends AppLocalizations {
       'التعرّف على الكلام غير مُعدّ في الخادم.';
 
   @override
+  String voiceSpeechRecognitionUnavailable(String reason) {
+    return 'التعرّف على الكلام غير متاح: $reason.';
+  }
+
+  @override
+  String get voiceHoldToAsk => 'اضغط مطولاً للسؤال';
+
+  @override
+  String get voiceHoldToAskHint =>
+      'اضغط مطولاً أثناء الكلام ثم ارفع إصبعك للإرسال. انقر مرتين للبدء أو الإيقاف باستخدام TalkBack.';
+
+  @override
   String get voiceAnswerModelNotConfigured =>
       'نموذج الإجابة غير مُعدّ. اختر local_smol لهذا الاختبار.';
 
@@ -369,6 +405,15 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get settingsLanguageSessionOnly =>
       'يُطبّق اختيار اللغة حتى إغلاق التطبيق.';
+
+  @override
+  String get settingsSpeakAnswers => 'نطق الإجابات';
+
+  @override
+  String get settingsAdvancedTitle => 'متقدم / حالة الخادم';
+
+  @override
+  String get settingsPrivacyTitle => 'الخصوصية والموافقة';
 
   @override
   String get settingsConnectionTitle => 'ميزات الخادم';
