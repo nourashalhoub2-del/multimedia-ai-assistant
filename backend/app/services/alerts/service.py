@@ -31,8 +31,13 @@ from app.core.datetime_utils import utc_now
 from app.schemas.alerts import AlertEvent, AlertType
 from app.schemas.evidence import FrameEvidence
 from app.services.alerts.change import FrameSignature, change_score, frame_signature
+from app.services.alerts.door import DoorPromptScorer
 
 TEMPLATES: dict[tuple[AlertType, bool], str] = {
+    ("closed_door", True): "Possibly a closed door ahead.",
+    ("closed_door", False): "Possibly a closed door ahead.",
+    ("sign", True): "Sign: {value}",
+    ("sign", False): "Sign: {value}",
     ("new_text", True): "New text visible: {value}",
     ("new_text", False): "Possibly new text visible: {value}",
     ("new_object", True): "New object in view: {value}",
@@ -40,6 +45,25 @@ TEMPLATES: dict[tuple[AlertType, bool], str] = {
     ("scene_change", True): "The camera view changed.",
     ("scene_change", False): "The camera view possibly changed.",
 }
+
+SIGN_TERMS = (
+    "NO ENTRY",
+    "WARNING",
+    "CAUTION",
+    "DANGER",
+    "EXIT",
+    "STOP",
+    "PUSH",
+    "PULL",
+    "ممنوع الدخول",
+    "تحذير",
+    "احذر",
+    "خطر",
+    "مخرج",
+    "توقف",
+    "ادفع",
+    "اسحب",
+)
 
 
 @dataclass(frozen=True)
@@ -50,14 +74,20 @@ class AlertPolicy:
     scene_change_threshold: float = 0.35
     max_events_per_session: int = 200
     max_sessions: int = 10_000
+    closed_door_min_probability: float = 0.55
+    closed_door_min_margin: float = 0.04
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.possible_min_confidence <= self.min_confidence <= 1.0:
             raise ValueError("need 0 <= possible_min_confidence <= min_confidence <= 1")
-        if self.cooldown_seconds < 0 or not 0.0 < self.scene_change_threshold <= 1.0:
+        if self.cooldown_seconds < 20 or not 0.0 < self.scene_change_threshold <= 1.0:
             raise ValueError("invalid cooldown or scene change threshold")
         if self.max_events_per_session < 1 or self.max_sessions < 1:
             raise ValueError("limits must be >= 1")
+        if not 0.0 <= self.closed_door_min_probability <= 1.0:
+            raise ValueError("closed-door probability must be between 0 and 1")
+        if not 0.0 <= self.closed_door_min_margin <= 2.0:
+            raise ValueError("closed-door margin must be between 0 and 2")
 
 
 def _norm(value: str) -> str:
@@ -71,17 +101,25 @@ class _SessionState:
     texts: dict[str, str] = field(default_factory=dict)  # norm -> display
     labels: set[str] = field(default_factory=set)
     signature: FrameSignature | None = None
+    signs: set[str] = field(default_factory=set)
     last_alerted: dict[str, datetime] = field(default_factory=dict)
     events: deque = field(default_factory=deque)
     seq: int = 0
 
 
 class ProactiveAlertService:
-    def __init__(self, policy: AlertPolicy | None = None, *, clock: Callable[[], datetime] = utc_now) -> None:
+    def __init__(
+        self,
+        policy: AlertPolicy | None = None,
+        *,
+        clock: Callable[[], datetime] = utc_now,
+        clip_text_encoder: object | None = None,
+    ) -> None:
         self._policy = policy or AlertPolicy()
         self._clock = clock
         self._lock = threading.Lock()
         self._sessions: dict[UUID, _SessionState] = {}
+        self._door_scorer = DoorPromptScorer(clip_text_encoder) if clip_text_encoder is not None else None
 
     # ----- configuration -------------------------------------------------------------
 
@@ -106,6 +144,7 @@ class ProactiveAlertService:
         p = self._policy
         texts = self._usable(((line.text, line.confidence) for line in evidence.ocr_lines))
         labels = self._usable(((d.label, d.confidence) for d in evidence.detections))
+        signs = self._signs(evidence)
         signature = None
         if preview_rgb is not None:
             try:
@@ -117,9 +156,15 @@ class ProactiveAlertService:
         with self._lock:
             state = self._state(evidence.session_id)
             candidates: list[tuple[AlertType, str, str, float]] = []
+            for key, (display, conf) in signs.items():
+                if key not in state.signs:
+                    candidates.append(("sign", key, display, conf))
+            door_score = self._score_door(evidence)
+            if door_score is not None:
+                candidates.append(("closed_door", "closed", "", door_score))
             if state.baseline_set:
                 for key, (display, conf) in texts.items():
-                    if key not in state.texts:
+                    if key not in state.texts and not any(sign_key in key for sign_key in signs):
                         candidates.append(("new_text", key, display, conf))
                 for key, (display, conf) in labels.items():
                     if key not in state.labels:
@@ -132,6 +177,7 @@ class ProactiveAlertService:
             state.baseline_set = True
             state.texts = {k: v[0] for k, v in texts.items()}
             state.labels = set(labels)
+            state.signs = set(signs)
             if signature is not None:
                 state.signature = signature
 
@@ -143,7 +189,7 @@ class ProactiveAlertService:
                 last = state.last_alerted.get(dedup_key)
                 if last is not None and now - last < timedelta(seconds=p.cooldown_seconds):
                     continue
-                confident = alert_type == "scene_change" or conf >= p.min_confidence
+                confident = alert_type in ("closed_door", "sign", "scene_change") or conf >= p.min_confidence
                 state.last_alerted[dedup_key] = now
                 state.seq += 1
                 event = AlertEvent(
@@ -191,6 +237,29 @@ class ProactiveAlertService:
             if key not in out or conf > out[key][1]:
                 out[key] = (" ".join(value.split()), float(conf))
         return out
+
+    def _signs(self, evidence: FrameEvidence) -> dict[str, tuple[str, float]]:
+        found: dict[str, tuple[str, float]] = {}
+        for line in evidence.ocr_lines:
+            normalised = _norm(line.text)
+            for term in SIGN_TERMS:
+                key = _norm(term)
+                if key in normalised and line.confidence >= self._policy.possible_min_confidence:
+                    previous = found.get(key)
+                    if previous is None or line.confidence > previous[1]:
+                        found[key] = (term, float(line.confidence))
+        return found
+
+    def _score_door(self, evidence: FrameEvidence) -> float | None:
+        if self._door_scorer is None or evidence.clip_embedding is None:
+            return None
+        score = self._door_scorer.score(evidence.clip_embedding)
+        if (
+            score.probability < self._policy.closed_door_min_probability
+            or score.margin < self._policy.closed_door_min_margin
+        ):
+            return None
+        return score.probability
 
     def _state(self, session_id: UUID) -> _SessionState:
         state = self._sessions.get(session_id)

@@ -22,7 +22,7 @@ from app.api.deps import (
 from app.config import get_settings
 from app.main import create_app
 from app.schemas.evidence import AnalysisRun, BoundingBox, EvidenceProvenance, FrameEvidence, ObjectDetection, OcrLine
-from app.services.alerts import AlertPolicy, ProactiveAlertService, change_score, frame_signature
+from app.services.alerts import AlertPolicy, DoorPromptScorer, ProactiveAlertService, change_score, frame_signature
 from app.services.alerts.service import TEMPLATES
 from app.services.memory.visual_memory import InMemoryVisualMemory
 from app.services.vision.decoder import PillowDecoder, frame_quality
@@ -46,13 +46,14 @@ class Clock:
         self.now += timedelta(seconds=seconds)
 
 
-def _frame(session_id: UUID, *, texts=(), labels=()) -> FrameEvidence:
+def _frame(session_id: UUID, *, texts=(), labels=(), embedding=None) -> FrameEvidence:
     return FrameEvidence(
         frame_id=uuid4(),
         session_id=session_id,
         captured_at=datetime.now(timezone.utc),
         ocr_lines=[OcrLine(text=t, confidence=c, bbox=BOX) for t, c in texts],
         detections=[ObjectDetection(label=lbl, confidence=c, bbox=BOX) for lbl, c in labels],
+        clip_embedding=embedding,
         provenance=EvidenceProvenance(
             pipeline_version="t", processed_width=64, processed_height=48,
             detection=AnalysisRun(provider="fake", status="ok"), ocr=AnalysisRun(provider="fake", status="ok"),
@@ -84,15 +85,18 @@ SID = UUID("7c9e6679-7425-40de-944b-e07fc1f90ae7")
 
 
 def test_static_scene_produces_zero_alerts(service: ProactiveAlertService, clock: Clock) -> None:
-    for _ in range(10):
+    first = service.observe(_frame(SID, texts=[("EXIT", 0.9)], labels=[("door", 0.9)]), preview_rgb=_rgb())
+    assert [alert.message for alert in first] == ["Sign: EXIT"]
+    for _ in range(9):
         alerts = service.observe(_frame(SID, texts=[("EXIT", 0.9)], labels=[("door", 0.9)]), preview_rgb=_rgb())
         assert alerts == []
         clock.advance(2)
-    assert service.list_alerts(SID)[0] == []
+    assert len(service.list_alerts(SID)[0]) == 1
 
 
-def test_first_frame_is_a_silent_baseline(service: ProactiveAlertService) -> None:
-    assert service.observe(_frame(SID, texts=[("EXIT", 0.9)], labels=[("door", 0.9)])) == []
+def test_first_frame_alerts_for_a_recognised_sign(service: ProactiveAlertService) -> None:
+    alerts = service.observe(_frame(SID, texts=[("EXIT", 0.9)], labels=[("door", 0.9)]))
+    assert [(alert.alert_type, alert.message) for alert in alerts] == [("sign", "Sign: EXIT")]
 
 
 def test_sign_a_then_sign_b_gives_exactly_one_new_text_alert(service: ProactiveAlertService, clock: Clock) -> None:
@@ -108,7 +112,7 @@ def test_sign_a_then_sign_b_gives_exactly_one_new_text_alert(service: ProactiveA
     assert alert.session_id == SID
     assert alert.confidence == pytest.approx(0.92)
     assert alert.dedup_key == "new_text:platform 3"
-    assert alert.seq == 1
+    assert alert.seq == 2
 
 
 def test_repeated_text_is_suppressed(service: ProactiveAlertService, clock: Clock) -> None:
@@ -157,7 +161,8 @@ def test_scene_change_only_when_no_text_or_object_alert(service: ProactiveAlertS
     assert changed[0].message == "The camera view changed."
     clock.advance(1)
     with_text = service.observe(_frame(SID, texts=[("EXIT", 0.9)]), preview_rgb=_rgb((20, 20, 20)))
-    assert [a.alert_type for a in with_text] == ["new_text"]
+    assert [a.alert_type for a in with_text] == ["sign"]
+    assert with_text[0].message == "Sign: EXIT"
 
 
 def test_per_session_switch_and_isolation(service: ProactiveAlertService, clock: Clock) -> None:
@@ -205,6 +210,55 @@ def test_policy_validation() -> None:
         AlertPolicy(min_confidence=0.3, possible_min_confidence=0.5)
     with pytest.raises(ValueError):
         AlertPolicy(scene_change_threshold=0)
+    with pytest.raises(ValueError):
+        AlertPolicy(cooldown_seconds=19.9)
+
+
+class PromptEncoder:
+    def embed_text(self, text: str) -> list[float]:
+        if "closed" in text:
+            return [1.0, 0.0, 0.0]
+        return [0.0, 1.0, 0.0]
+
+
+def test_closed_door_threshold_cooldown_and_wording(clock: Clock) -> None:
+    service = ProactiveAlertService(
+        AlertPolicy(closed_door_min_probability=0.55, closed_door_min_margin=0.04),
+        clock=clock,
+        clip_text_encoder=PromptEncoder(),
+    )
+    closed = [1.0, 0.0, 0.0]
+    first = service.observe(_frame(SID, embedding=closed))
+    assert [(a.alert_type, a.message) for a in first] == [
+        ("closed_door", "Possibly a closed door ahead."),
+    ]
+    clock.advance(19)
+    assert service.observe(_frame(SID, embedding=closed)) == []
+    clock.advance(1)
+    assert len(service.observe(_frame(SID, embedding=closed))) == 1
+
+
+def test_door_prompt_scorer_rejects_neutral_embedding() -> None:
+    scorer = DoorPromptScorer(PromptEncoder())
+    closed = scorer.score([1.0, 0.0, 0.0])
+    neutral = scorer.score([0.0, 1.0, 0.0])
+    assert closed.probability > 0.9 and closed.margin > 0.9
+    assert neutral.probability < 0.1 and neutral.margin < 0
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("EXIT", "Sign: EXIT"),
+        ("NO ENTRY", "Sign: NO ENTRY"),
+        ("تحذير", "Sign: تحذير"),
+        ("ممنوع الدخول", "Sign: ممنوع الدخول"),
+    ],
+)
+def test_target_signs_are_read_without_advice(text: str, expected: str, clock: Clock) -> None:
+    service = ProactiveAlertService(AlertPolicy(), clock=clock)
+    alerts = service.observe(_frame(SID, texts=[(text, 0.9)]))
+    assert [alert.message for alert in alerts] == [expected]
 
 
 # ----- HTTP + ingestion ----------------------------------------------------------------------
@@ -329,9 +383,9 @@ def test_ingest_to_poll_end_to_end(alerts_client) -> None:
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["enabled"] is True
-    assert [a["message"] for a in body["alerts"]] == ["New text visible: Platform 3"]
-    assert body["next_after_seq"] == 1
-    again = client.get(f"/api/v1/sessions/{sid}/alerts", params={"after_seq": 1}, headers=_auth(token)).json()
+    assert [a["message"] for a in body["alerts"]] == ["Sign: EXIT", "New text visible: Platform 3"]
+    assert body["next_after_seq"] == 2
+    again = client.get(f"/api/v1/sessions/{sid}/alerts", params={"after_seq": 2}, headers=_auth(token)).json()
     assert again["alerts"] == []
 
 
@@ -369,6 +423,6 @@ def test_session_delete_purges_alerts(alerts_client) -> None:
     ocr.text = "OPEN"
     _send(client, sid, token, clock)
     service = client.app.dependency_overrides[get_alert_service]()
-    assert len(service.list_alerts(UUID(sid))[0]) == 1
+    assert len(service.list_alerts(UUID(sid))[0]) == 2
     assert client.delete(f"/api/v1/sessions/{sid}", headers=_auth(token)).status_code == 200
     assert service.list_alerts(UUID(sid))[0] == []

@@ -788,6 +788,18 @@ abstract class AppLocalizations {
   /// **'Speak answers'**
   String get settingsSpeakAnswers;
 
+  /// No description provided for @settingsAutomaticWarnings.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic warnings'**
+  String get settingsAutomaticWarnings;
+
+  /// No description provided for @automaticWarningTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Warning'**
+  String get automaticWarningTitle;
+
   /// No description provided for @settingsAdvancedTitle.
   ///
   /// In en, this message translates to:

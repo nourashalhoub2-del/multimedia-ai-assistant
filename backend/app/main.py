@@ -113,6 +113,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         vlm_frame_cache = EphemeralVlmFrameCache()
     init_vlm_provider(create_vlm_provider(settings, image_cache=vlm_frame_cache))
+    ingestion = None
+    vision_runtime = None
+    if settings.frame_ingestion_enabled:
+        from app.services.vision.factory import VisionRuntime
+
+        vision_runtime = VisionRuntime(settings)
     alert_service = None
     if settings.proactive_alerts_enabled:
         from app.services.alerts import AlertPolicy, ProactiveAlertService
@@ -123,19 +129,21 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 possible_min_confidence=settings.alert_possible_min_confidence,
                 cooldown_seconds=settings.alert_cooldown_seconds,
                 scene_change_threshold=settings.alert_scene_change_threshold,
-            )
+                closed_door_min_probability=settings.alert_closed_door_min_probability,
+                closed_door_min_margin=settings.alert_closed_door_min_margin,
+            ),
+            clip_text_encoder=(
+                vision_runtime.pipeline().embedder if vision_runtime is not None else None
+            ),
         )
         logger.warning("PROACTIVE_ALERTS_ENABLED=true: proposed B-01 alert routes are mounted.")
     init_alert_service(alert_service)
-    ingestion = None
-    vision_runtime = None
     if settings.frame_ingestion_enabled:
         from datetime import timedelta
 
-        from app.services.vision.factory import VisionRuntime
         from app.services.vision.ingestion import FrameIngestionService
 
-        vision_runtime = VisionRuntime(settings)
+        assert vision_runtime is not None
         ingestion = FrameIngestionService(
             registry=registry,
             store=store,

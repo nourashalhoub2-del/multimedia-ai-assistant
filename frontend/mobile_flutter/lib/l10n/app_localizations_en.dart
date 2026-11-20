@@ -412,6 +412,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSpeakAnswers => 'Speak answers';
 
   @override
+  String get settingsAutomaticWarnings => 'Automatic warnings';
+
+  @override
+  String get automaticWarningTitle => 'Warning';
+
+  @override
   String get settingsAdvancedTitle => 'Advanced / backend status';
 
   @override

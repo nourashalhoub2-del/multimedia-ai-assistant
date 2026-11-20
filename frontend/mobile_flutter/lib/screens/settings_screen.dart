@@ -115,6 +115,13 @@ class _PreferencesPanelState extends State<_PreferencesPanel> {
             onChanged: _preferences.setSpeakAnswers,
             title: Text(l10n.settingsSpeakAnswers),
           ),
+          SwitchListTile(
+            key: const Key('settings-automatic-warnings'),
+            contentPadding: EdgeInsetsDirectional.zero,
+            value: _preferences.automaticWarnings,
+            onChanged: _preferences.setAutomaticWarnings,
+            title: Text(l10n.settingsAutomaticWarnings),
+          ),
         ],
       ),
     );

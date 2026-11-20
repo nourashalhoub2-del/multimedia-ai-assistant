@@ -127,6 +127,8 @@
   "settingsLanguageEnglishSemantics": "اللغة الإنجليزية",
   "settingsLanguageArabicSemantics": "اللغة العربية",
   "settingsSpeakAnswers": "نطق الإجابات",
+  "settingsAutomaticWarnings": "تحذيرات تلقائية",
+  "automaticWarningTitle": "تحذير",
   "settingsAdvancedTitle": "متقدم / حالة الخادم",
   "settingsPrivacyTitle": "الخصوصية والموافقة",
   "settingsConnectionTitle": "ميزات الخادم",

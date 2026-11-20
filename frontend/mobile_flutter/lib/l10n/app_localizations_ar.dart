@@ -407,6 +407,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsSpeakAnswers => 'نطق الإجابات';
 
   @override
+  String get settingsAutomaticWarnings => 'تحذيرات تلقائية';
+
+  @override
+  String get automaticWarningTitle => 'تحذير';
+
+  @override
   String get settingsAdvancedTitle => 'متقدم / حالة الخادم';
 
   @override

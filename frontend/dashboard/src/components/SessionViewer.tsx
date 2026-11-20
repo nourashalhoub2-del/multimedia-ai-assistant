@@ -20,7 +20,9 @@ import {
   type Session,
   type ViewerClient,
   type Health,
+  type ProactiveAlert,
 } from "../api/client";
+import { AlertsPanel } from "./AlertsPanel";
 import EvidenceTimeline from "./EvidenceTimeline";
 import { FramesTimeline } from "./FramesTimeline";
 import { LiveStreamPanel, type LiveStreamPhase } from "./LiveStreamPanel";
@@ -63,6 +65,7 @@ type Loaded = {
   capabilities: Capabilities | null;
   health: Health | null;
   loadedAt: Date;
+  alerts: ProactiveAlert[];
 };
 
 const PAGE_SIZE = 20;
@@ -140,11 +143,12 @@ export default function SessionViewer() {
     }
     setError(null);
     try {
-      const [session, frames, history, capabilities] = await Promise.all([
+      const [session, frames, history, capabilities, alerts] = await Promise.all([
         target.getSession(controller.signal),
         target.listFrames(PAGE_SIZE, controller.signal),
         target.listHistory(PAGE_SIZE, controller.signal),
         target.getCapabilities(controller.signal).catch(() => null),
+        target.listAlerts(0, controller.signal).catch(() => null),
       ]);
       const health = await target.getHealth(controller.signal).catch(() => null);
       if (generation !== loadGeneration.current) return;
@@ -157,6 +161,7 @@ export default function SessionViewer() {
         capabilities,
         health,
         loadedAt: new Date(),
+        alerts: alerts?.alerts ?? [],
       });
     } catch (caught) {
       const kind = caught instanceof ApiError ? caught.kind : "invalid_response";
@@ -384,6 +389,9 @@ export default function SessionViewer() {
             <p role="status" className="muted">
               {liveDataHint}
             </p>
+          )}
+          {data.capabilities?.proactive_alerts_enabled && (
+            <AlertsPanel alerts={data.alerts} />
           )}
           {data.session.consent.live_stream && data.capabilities && !data.capabilities.media_streaming_enabled && (
             <p className="muted">
