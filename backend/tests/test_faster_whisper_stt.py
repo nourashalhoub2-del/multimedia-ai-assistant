@@ -140,8 +140,18 @@ def test_model_inference_failure_surfaces(tmp_path: Path) -> None:
         stt.transcribe(validate_wav(_wav_16k()), "en")
 
 
-def test_faster_whisper_import_missing_raises(tmp_path: Path) -> None:
+def test_faster_whisper_import_missing_raises(tmp_path: Path, monkeypatch) -> None:
+    import builtins
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):  # noqa: ANN001
+        if name == "faster_whisper" or name.startswith("faster_whisper."):
+            raise ImportError("mocked missing faster-whisper")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
     model_dir = tmp_path / "m"
     model_dir.mkdir()
     with pytest.raises(SpeechUnavailable, match="not installed"):
-        FasterWhisperStt(str(model_dir))  # no factory; faster-whisper likely absent in CI
+        FasterWhisperStt(str(model_dir))

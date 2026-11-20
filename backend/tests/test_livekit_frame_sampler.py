@@ -139,6 +139,15 @@ def _wait_ingest(detector, timeout: float = 2.0) -> None:
         time.sleep(0.02)
 
 
+def _wait_for(predicate, *, timeout: float = 5.0) -> bool:  # noqa: ANN001
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.02)
+    return predicate()
+
+
 def test_sampling_rate_limit(sampler_stack) -> None:
     sampler, detector, mono, session_registry, fake_clock = sampler_stack
     sid, room, identity = _live(session_registry)
@@ -292,18 +301,19 @@ def test_fake_video_track_source_subscription(sampler_stack, session_registry) -
     _, room, identity = _live(session_registry)
     consumer = LiveKitStreamConsumer(sampler)
     source = InMemoryVideoTrackSource(
-        [
-            _p(fake_clock, color=(40, 40, 40)),
-            _p(fake_clock, color=(50, 50, 50)),
-            _p(fake_clock, color=(60, 60, 60)),
-        ],
-        interval_s=0.15,
+        [_p(fake_clock, color=(value, value, value)) for value in range(40, 60)],
+        interval_s=0.1,
     )
     consumer.attach(room_name=room, participant_identity=identity, source=source)
-    for _ in range(15):
-        time.sleep(0.1)
-        mono.advance(0.4)
-    consumer.detach()
+
+    def received_multiple_frames() -> bool:
+        mono.advance(0.2)
+        return detector.calls >= 2 and sampler.metrics.sampled >= 2
+
+    try:
+        assert _wait_for(received_multiple_frames, timeout=5.0)
+    finally:
+        consumer.detach()
     assert detector.calls >= 2
     assert sampler.metrics.sampled >= 2
 
