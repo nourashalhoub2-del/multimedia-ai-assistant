@@ -3,16 +3,17 @@
  * light background, ONE primary (navy), ONE accent (teal), red only for errors / stop.
  */
 :root {
-  --bg: #f5f7fa;
+  /* Values mirror frontend/mobile_flutter/lib/theme/app_colors.dart */
+  --bg: #f7f9fc;
   --surface: #ffffff;
-  --navy: #0b1f44;
+  --navy: #08234f;
   --navy-soft: #e8ecf3;
-  --teal: #0f8a7a;
-  --teal-bright: #2ec4ad;
-  --teal-soft: #e3f6f3;
-  --text: #0b1f44;
-  --muted: #5a6b82;
-  --border: #dde3ea;
+  --teal: #087565;
+  --teal-bright: #20c4a8;
+  --teal-soft: #ddf8f2;
+  --text: #061b45;
+  --muted: #40556f;
+  --border: #d5dee5;
   --red: #b3261e;
   --red-soft: #fdeceb;
   --radius: 0.75rem;
