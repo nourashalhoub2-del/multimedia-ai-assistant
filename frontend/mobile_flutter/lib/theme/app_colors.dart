@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 /// ViewSense brand palette. Values mirror `frontend/mobile/src/theme.ts`
 /// so the Flutter and Expo apps stay visually consistent.
 abstract final class AppColors {
-  static const Color background = Color(0xFFFEF9F1); // cream
+  static const Color background = Color(0xFFF7F9FC);
   static const Color surface = Color(0xFF08234F); // navy
   static const Color raised = Color(0xFFFFFFFF);
   static const Color border = Color(0xFFD5DEE5);

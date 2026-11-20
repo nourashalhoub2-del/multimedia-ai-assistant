@@ -22,6 +22,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navHome => 'Home';
 
   @override
+  String get navAssist => 'Assist';
+
+  @override
   String get navCamera => 'Camera';
 
   @override
@@ -67,7 +70,28 @@ class AppLocalizationsEn extends AppLocalizations {
       'Shows the Settings screen, including language';
 
   @override
-  String get cameraTitle => 'Camera';
+  String get cameraTitle => 'Assist';
+
+  @override
+  String get assistPermissions => 'Session permissions';
+
+  @override
+  String get assistCameraPermission => 'Camera';
+
+  @override
+  String get assistMicrophonePermission => 'Microphone';
+
+  @override
+  String get assistLiveStreamPermission => 'Live stream';
+
+  @override
+  String get assistStart => 'Start';
+
+  @override
+  String get assistStop => 'Stop';
+
+  @override
+  String get assistMoreOptions => 'More options';
 
   @override
   String get cameraDescription =>
@@ -212,7 +236,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get historyNoActiveSessionBody =>
-      'Start a protected session from the Camera tab first. History loads from the backend using your owner credential.';
+      'Start a session in Assist to see recent activity.';
 
   @override
   String historyActiveSessionLabel(String sessionId) {
@@ -334,6 +358,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'Speech recognition is not configured on the backend.';
 
   @override
+  String voiceSpeechRecognitionUnavailable(String reason) {
+    return 'Speech recognition unavailable: $reason.';
+  }
+
+  @override
+  String get voiceHoldToAsk => 'Hold to ask';
+
+  @override
+  String get voiceHoldToAskHint =>
+      'Hold while speaking, then release to send. Double tap to start or stop with TalkBack.';
+
+  @override
   String get voiceAnswerModelNotConfigured =>
       'The answer model is not configured. Select local_smol for this test.';
 
@@ -375,6 +411,15 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsLanguageSessionOnly =>
       'The language choice applies until the app closes.';
+
+  @override
+  String get settingsSpeakAnswers => 'Speak answers';
+
+  @override
+  String get settingsAdvancedTitle => 'Advanced / backend status';
+
+  @override
+  String get settingsPrivacyTitle => 'Privacy and consent';
 
   @override
   String get settingsConnectionTitle => 'Backend features';

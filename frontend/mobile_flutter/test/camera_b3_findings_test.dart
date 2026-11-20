@@ -16,6 +16,7 @@ import 'package:viewsense_flutter/platform/screen_wake_lock.dart';
 import 'package:viewsense_flutter/screens/camera_screen.dart';
 import 'package:viewsense_flutter/session/capabilities.dart';
 import 'package:viewsense_flutter/session/owner_session.dart';
+import 'package:viewsense_flutter/settings/app_preferences.dart';
 import 'package:viewsense_flutter/speech/answer_playback_port.dart';
 
 import 'livekit_token_client_test.dart' show FakeJsonHttpTransport;
@@ -183,6 +184,7 @@ class _Harness {
   final wakeLock = _FakeWakeLock();
   final detections = _FakeDetectionClient();
   final playback = _FakeAnswerPlayback();
+  final preferences = AppPreferences();
   final tokens = FakeJsonHttpTransport()
     ..enqueue(
       const JsonHttpResponse(
@@ -213,6 +215,7 @@ class _Harness {
     wakeLock: wakeLock,
     sessionDataClient: detections,
     answerPlayback: playback,
+    preferences: preferences,
     isActive: isActive,
   );
 }
@@ -273,52 +276,38 @@ void main() {
     expect(capture.maxFrameRate, 24);
   });
 
-  group('consent text matches the mode', () {
-    testWidgets('local-only server: local wording', (tester) async {
+  group('session controls match the mode', () {
+    testWidgets('local-only server keeps streaming unavailable', (
+      tester,
+    ) async {
       await _pump(tester, _Harness(streaming: false));
-      expect(
-        find.text('Nothing is uploaded, streamed, or sent to the backend.'),
-        findsOneWidget,
+      expect(find.text('Session permissions'), findsOneWidget);
+      expect(find.text('Start'), findsOneWidget);
+      final streaming = tester.widget<CheckboxListTile>(
+        find.byKey(const Key('camera-consent-streaming')),
       );
-      expect(find.text('Agree and start local preview'), findsOneWidget);
-      expect(
-        find.text(
-          'Your choice is recorded, but streaming is disabled and no media is transmitted.',
-        ),
-        findsOneWidget,
-      );
+      expect(streaming.onChanged, isNull);
     });
 
-    testWidgets('streaming server, live stream ticked: streaming wording', (
+    testWidgets('streaming server enables the live stream choice', (
       tester,
     ) async {
       await _pump(tester, _Harness(streaming: true));
-      // Before ticking Live stream: still a local-only start.
-      expect(find.text('Agree and start local preview'), findsOneWidget);
-      expect(find.textContaining('streaming is disabled'), findsNothing);
-      expect(
-        find.textContaining('Video is sent live to this session'),
-        findsOneWidget,
-      );
+      expect(find.text('Start'), findsOneWidget);
 
       await _tap(tester, const Key('camera-consent-camera'));
       await _tap(tester, const Key('camera-consent-streaming'));
-      expect(find.text('Agree and start live stream'), findsOneWidget);
-      expect(
-        find.textContaining('Live video is sent to the protected session room'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('Nothing is uploaded, streamed, or sent to the backend.'),
-        findsNothing,
-      );
+      expect(find.text('Start'), findsOneWidget);
 
       await _tap(tester, const Key('camera-consent-microphone'));
       expect(
-        find.text('Microphone audio is included in the live stream.'),
-        findsOneWidget,
+        tester
+            .widget<CheckboxListTile>(
+              find.byKey(const Key('camera-consent-microphone')),
+            )
+            .value,
+        isTrue,
       );
-      expect(find.text('The microphone is not used.'), findsNothing);
     });
 
     testWidgets(
@@ -383,15 +372,13 @@ void main() {
       await _startStreaming(tester);
 
       expect(h.detections.calls, 1);
-      expect(find.text('Detected: bottle'), findsOneWidget);
+      expect(find.text('Detected: bottle · EXIT'), findsOneWidget);
       expect(find.byKey(const Key('camera-detection-boxes')), findsOneWidget);
-      final toggle = tester.widget<SwitchListTile>(
-        find.byKey(const Key('camera-announce-objects')),
-      );
-      expect(toggle.value, isFalse);
+      expect(h.preferences.announceObjects, isFalse);
       expect(h.playback.spoken, isEmpty);
 
-      await _tap(tester, const Key('camera-announce-objects'));
+      h.preferences.setAnnounceObjects(true);
+      await tester.pump();
       await tester.pump(const Duration(seconds: 2));
       await _settle(tester);
       expect(h.playback.spoken, ['en:I can see: bottle. Text: EXIT']);
@@ -444,7 +431,7 @@ void main() {
       await _settle(tester);
       expect(h.gateway.session.disposeCalls, 1);
       expect(h.sessions.endCalls, 1);
-      expect(find.text('Before using the camera'), findsOneWidget);
+      expect(find.text('Session permissions'), findsOneWidget);
     },
   );
 
@@ -567,7 +554,7 @@ void main() {
     });
   });
 
-  group('Stop button label matches the mode', () {
+  group('Stop button is short and consistent', () {
     String stopLabel(WidgetTester tester) => tester
         .widget<Text>(
           find.descendant(
@@ -577,32 +564,27 @@ void main() {
         )
         .data!;
 
-    testWidgets('live streaming: "Stop live stream and withdraw consent"', (
-      tester,
-    ) async {
+    testWidgets('live streaming', (tester) async {
       final h = _Harness(streaming: true);
       await _pump(tester, h);
       await _startStreaming(tester);
       expect(find.byKey(const Key('camera-live-indicator')), findsOneWidget);
-      expect(stopLabel(tester), 'Stop live stream and withdraw consent');
-      expect(find.text('Stop preview and withdraw consent'), findsNothing);
+      expect(stopLabel(tester), 'Stop');
     });
 
-    testWidgets('local preview keeps "Stop preview and withdraw consent"', (
-      tester,
-    ) async {
+    testWidgets('local preview', (tester) async {
       final h = _Harness(streaming: false);
       await _pump(tester, h);
       await _tap(tester, const Key('camera-consent-camera'));
       await _tap(tester, const Key('camera-start'));
-      expect(stopLabel(tester), 'Stop preview and withdraw consent');
+      expect(stopLabel(tester), 'Stop');
     });
 
     testWidgets('Arabic (DRAFT) label while streaming', (tester) async {
       final h = _Harness(streaming: true);
       await _pump(tester, h, locale: const Locale('ar'));
       await _startStreaming(tester);
-      expect(stopLabel(tester), 'إيقاف البث المباشر وسحب الموافقة');
+      expect(stopLabel(tester), 'إيقاف');
     });
   });
 

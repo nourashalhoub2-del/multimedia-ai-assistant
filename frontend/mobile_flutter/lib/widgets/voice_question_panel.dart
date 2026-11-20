@@ -11,6 +11,7 @@ class VoiceQuestionPanel extends StatelessWidget {
     required this.sttLanguageCode,
     required this.answerLanguageCode,
     this.recordEnabled = true,
+    this.speakAnswers = true,
     this.configurationError,
     super.key,
   });
@@ -20,6 +21,7 @@ class VoiceQuestionPanel extends StatelessWidget {
   final String sttLanguageCode;
   final String answerLanguageCode;
   final bool recordEnabled;
+  final bool speakAnswers;
   final String? configurationError;
 
   @override
@@ -27,20 +29,26 @@ class VoiceQuestionPanel extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final state = controller.state;
     final phase = state.phase;
+    final canStart =
+        recordEnabled &&
+        phase != VoiceQuestionPhase.thinking &&
+        phase != VoiceQuestionPhase.recording;
+
+    Future<void> start() async {
+      controller.setPlaybackConsent(speakAnswers);
+      await controller.startRecording(session);
+    }
+
+    Future<void> stop() => controller.stopAndSubmit(
+      session,
+      sttLanguageCode,
+      answerLanguageCode: answerLanguageCode,
+      speak: speakAnswers,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.voiceAskTitle, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        CheckboxListTile(
-          value: state.playbackConsent,
-          onChanged: session.consent.microphone
-              ? (v) => controller.setPlaybackConsent(v ?? false)
-              : null,
-          title: Text(l10n.voicePlaybackConsent),
-          controlAffinity: ListTileControlAffinity.leading,
-        ),
         Semantics(
           liveRegion: true,
           child: Row(
@@ -55,7 +63,8 @@ class VoiceQuestionPanel extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
               ],
-              Flexible(child: Text(_statusText(l10n, phase, state.detail))),
+              if (phase != VoiceQuestionPhase.recording)
+                Flexible(child: Text(_statusText(l10n, phase, state.detail))),
             ],
           ),
         ),
@@ -67,62 +76,107 @@ class VoiceQuestionPanel extends StatelessWidget {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ],
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                key: const Key('voice-record-start'),
-                onPressed: !recordEnabled ||
-                        phase == VoiceQuestionPhase.recording ||
-                        phase == VoiceQuestionPhase.thinking
-                    ? null
-                    : () => controller.startRecording(session),
-                icon: const Icon(Icons.mic),
-                label: Text(l10n.voiceRecordStart),
+        const SizedBox(height: 12),
+        Semantics(
+          button: true,
+          enabled: canStart || phase == VoiceQuestionPhase.recording,
+          label: phase == VoiceQuestionPhase.recording
+              ? l10n.voiceRecordStop
+              : l10n.voiceHoldToAsk,
+          hint: l10n.voiceHoldToAskHint,
+          child: GestureDetector(
+            key: const Key('voice-hold-to-ask'),
+            onTap: phase == VoiceQuestionPhase.recording
+                ? stop
+                : canStart
+                ? start
+                : null,
+            onLongPressStart: canStart ? (_) => start() : null,
+            onLongPressEnd: recordEnabled
+                ? (_) {
+                    if (controller.state.phase ==
+                        VoiceQuestionPhase.recording) {
+                      stop();
+                    }
+                  }
+                : null,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              constraints: const BoxConstraints(minHeight: 72),
+              decoration: BoxDecoration(
+                color: phase == VoiceQuestionPhase.recording
+                    ? Theme.of(context).colorScheme.secondary
+                    : canStart
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).disabledColor,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    phase == VoiceQuestionPhase.recording
+                        ? Icons.stop_circle_outlined
+                        : Icons.mic,
+                    color: Colors.white,
+                    size: 32,
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      phase == VoiceQuestionPhase.recording
+                          ? l10n.voiceStatusRecording
+                          : l10n.voiceHoldToAsk,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton.icon(
-                key: const Key('voice-record-stop'),
-                onPressed: recordEnabled && phase == VoiceQuestionPhase.recording
-                    ? () => controller.stopAndSubmit(
-                          session,
-                          sttLanguageCode,
-                          answerLanguageCode: answerLanguageCode,
-                        )
-                    : null,
-                icon: const Icon(Icons.stop),
-                label: Text(l10n.voiceRecordStop),
-              ),
-            ),
-          ],
-        ),
-        TextButton(
-          key: const Key('voice-record-cancel'),
-          onPressed: phase == VoiceQuestionPhase.recording
-              ? controller.cancelRecording
-              : null,
-          child: Text(l10n.voiceRecordCancel),
+          ),
         ),
         if (state.lastAnswer != null) ...[
           const SizedBox(height: 12),
-          Text(l10n.voiceTranscriptLabel, style: Theme.of(context).textTheme.titleSmall),
-          Text(state.lastAnswer!.transcript),
-          Text(l10n.historyLatestAnswer, style: Theme.of(context).textTheme.titleSmall),
-          Text(state.lastAnswer!.answerText),
-          if (state.lastAnswer!.speechError != null)
-            Text(
-              l10n.voiceSpeechUnavailable(state.lastAnswer!.speechError!),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+          Card(
+            key: const Key('voice-answer-card'),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${l10n.voiceTranscriptLabel} ${state.lastAnswer!.transcript}',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(state.lastAnswer!.answerText),
+                  if (state.lastAnswer!.speechError != null)
+                    Text(
+                      l10n.voiceSpeechUnavailable(
+                        state.lastAnswer!.speechError!,
+                      ),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                ],
+              ),
             ),
+          ),
         ],
       ],
     );
   }
 
-  String _statusText(AppLocalizations l10n, VoiceQuestionPhase phase, String? detail) {
+  String _statusText(
+    AppLocalizations l10n,
+    VoiceQuestionPhase phase,
+    String? detail,
+  ) {
     return switch (phase) {
       VoiceQuestionPhase.idle => l10n.voiceStatusIdle,
       VoiceQuestionPhase.recording => l10n.voiceStatusRecording,

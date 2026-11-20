@@ -4,79 +4,63 @@ import 'package:flutter_test/flutter_test.dart';
 import 'helpers.dart';
 
 void main() {
-  testWidgets(
-    'starts on Home with branding and an honest assistant placeholder',
-    (tester) async {
-      await pumpApp(tester);
+  testWidgets('starts on Assist with three organised tabs', (tester) async {
+    await pumpApp(tester);
 
-      expect(find.text('ViewSense'), findsOneWidget);
-      expect(find.text('Visual voice assistant'), findsOneWidget);
-      expect(find.text('Assistant not connected yet'), findsOneWidget);
-      expect(find.text('NOT AVAILABLE YET'), findsOneWidget);
-      expect(find.byType(Image), findsOneWidget);
-    },
-  );
+    expect(find.text('Assist'), findsWidgets);
+    expect(find.text('Session permissions'), findsOneWidget);
+    expect(find.byType(NavigationDestination), findsNWidgets(3));
+    expect(_selectedIndex(tester), 0);
+    expect(find.text('Assistant not connected yet'), findsNothing);
+  });
 
-  testWidgets('bottom navigation switches between all four screens', (
+  testWidgets('bottom navigation switches between three screens', (
     tester,
   ) async {
     await pumpApp(tester);
-
-    await tapTab(tester, 'nav-camera');
-    expect(find.text('Before using the camera'), findsOneWidget);
-    expect(find.text('Assistant not connected yet'), findsNothing);
 
     await tapTab(tester, 'nav-history');
     expect(find.text('History not connected yet'), findsOneWidget);
-    expect(find.text('Before using the camera'), findsNothing);
 
     await tapTab(tester, 'nav-settings');
     expect(find.text('Language'), findsOneWidget);
-    expect(find.text('com.viewsense.flutterdev'), findsOneWidget);
+    expect(find.text('Announce objects'), findsOneWidget);
+    expect(find.text('Speak answers'), findsOneWidget);
+    expect(
+      tester
+          .widget<SwitchListTile>(
+            find.byKey(const Key('settings-speak-answers')),
+          )
+          .value,
+      isTrue,
+    );
 
-    await tapTab(tester, 'nav-home');
-    expect(find.text('Assistant not connected yet'), findsOneWidget);
+    await tapTab(tester, 'nav-assist');
+    expect(find.text('Session permissions'), findsOneWidget);
   });
 
-  testWidgets('Home quick actions open the matching tab', (tester) async {
-    await pumpApp(tester);
-
-    await scrollAndTap(tester, find.byKey(const Key('home-open-camera')));
-    expect(find.text('Before using the camera'), findsOneWidget);
-    expect(_selectedIndex(tester), 1);
-
-    await tapTab(tester, 'nav-home');
-    await scrollAndTap(tester, find.byKey(const Key('home-open-history')));
-    expect(find.text('History not connected yet'), findsOneWidget);
-    expect(_selectedIndex(tester), 2);
-
-    await tapTab(tester, 'nav-home');
-    await scrollAndTap(tester, find.byKey(const Key('home-open-settings')));
-    expect(find.text('Language'), findsOneWidget);
-    expect(_selectedIndex(tester), 3);
-  });
-
-  testWidgets('camera consent accurately states local-only boundaries', (
+  testWidgets('advanced backend status is collapsed by default', (
     tester,
   ) async {
     await pumpApp(tester);
-
-    await tapTab(tester, 'nav-camera');
-    expect(
-      find.text('Nothing is uploaded, streamed, or sent to the backend.'),
-      findsOneWidget,
-    );
-    expect(
-      find.text('No photos or videos are captured or saved.'),
-      findsOneWidget,
-    );
-    expect(find.text('The microphone is not used.'), findsOneWidget);
-
     await tapTab(tester, 'nav-settings');
-    // The connection check exists but never runs on its own.
-    expect(find.text('Backend features'), findsOneWidget);
+
+    expect(find.text('Advanced / backend status'), findsOneWidget);
+    expect(find.byKey(const Key('check-connection')), findsNothing);
+    await scrollAndTap(tester, find.byKey(const Key('settings-advanced')));
     expect(find.byKey(const Key('check-connection')), findsOneWidget);
     expect(find.byKey(const Key('connection-status')), findsNothing);
+  });
+
+  testWidgets('Arabic uses RTL across all three tabs', (tester) async {
+    await pumpApp(tester, locale: const Locale('ar'));
+    for (final tab in const ['nav-assist', 'nav-history', 'nav-settings']) {
+      await tapTab(tester, tab);
+      expect(
+        Directionality.of(tester.element(find.byType(Scaffold).first)),
+        TextDirection.rtl,
+      );
+    }
   });
 }
 

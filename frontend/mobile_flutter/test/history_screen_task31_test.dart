@@ -40,12 +40,18 @@ Widget _wrap(Widget child, {OwnerSession? session}) {
 }
 
 void main() {
-  testWidgets('History shows parsed API data when owner session active', (tester) async {
+  testWidgets('History shows parsed API data when owner session active', (
+    tester,
+  ) async {
     final owner = OwnerSession(
       sessionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       accessToken: 'vs_owner_token_abcdefghijklmnopqrst',
       expiresAt: DateTime.utc(2026, 12, 1),
-      consent: const SessionConsent(camera: true, microphone: false, liveStream: false),
+      consent: const SessionConsent(
+        camera: true,
+        microphone: false,
+        liveStream: false,
+      ),
     );
     final client = _FakeSessionDataClient(
       [
@@ -82,18 +88,26 @@ void main() {
     expect(find.text('What sign?'), findsOneWidget);
   });
 
-  testWidgets('History placeholder without active owner session', (tester) async {
+  testWidgets('History placeholder without active owner session', (
+    tester,
+  ) async {
     await tester.pumpWidget(_wrap(const HistoryScreen()));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Camera tab'), findsOneWidget);
+    expect(find.textContaining('Assist'), findsOneWidget);
   });
 
-  testWidgets('History shows error when API returns unauthorized', (tester) async {
+  testWidgets('History shows error when API returns unauthorized', (
+    tester,
+  ) async {
     final owner = OwnerSession(
       sessionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       accessToken: 'vs_owner_token_abcdefghijklmnopqrst',
       expiresAt: DateTime.utc(2026, 12, 1),
-      consent: const SessionConsent(camera: true, microphone: false, liveStream: false),
+      consent: const SessionConsent(
+        camera: true,
+        microphone: false,
+        liveStream: false,
+      ),
     );
     final client = _FailingSessionDataClient();
     await tester.pumpWidget(

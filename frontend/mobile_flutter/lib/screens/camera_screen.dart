@@ -13,13 +13,17 @@ import '../livekit/operator_messages.dart';
 import '../livekit/publisher_consent.dart';
 import '../platform/screen_wake_lock.dart';
 import '../session/capabilities.dart';
+import '../session/answer_language_guard.dart';
 import '../session/owner_session.dart';
+import '../settings/app_preferences.dart';
 import '../speech/answer_playback.dart';
 import '../speech/answer_playback_port.dart';
+import '../speech/voice_question_controller.dart';
 import '../theme/app_colors.dart';
 import '../widgets/detection_overlay.dart';
 import '../widgets/screen_layout.dart';
 import '../widgets/viewer_grant_dialog.dart';
+import '../widgets/voice_question_panel.dart';
 
 /// Layout width given to the plugin preview before BoxFit.cover scales it.
 const double _kPreviewLayoutWidth = 1000;
@@ -49,6 +53,8 @@ class CameraScreen extends StatefulWidget {
     this.wakeLock,
     this.sessionDataClient,
     this.answerPlayback,
+    this.voiceController,
+    this.preferences,
     this.onOwnerSessionChanged,
     this.isActive = true,
   });
@@ -61,6 +67,8 @@ class CameraScreen extends StatefulWidget {
   final ScreenWakeLock? wakeLock;
   final SessionDataClient? sessionDataClient;
   final AnswerPlaybackPort? answerPlayback;
+  final VoiceQuestionController? voiceController;
+  final AppPreferences? preferences;
   final ValueChanged<OwnerSession?>? onOwnerSessionChanged;
   final bool isActive;
 
@@ -87,6 +95,12 @@ class _CameraScreenState extends State<CameraScreen>
   late final AnswerPlaybackPort _answerPlayback =
       widget.answerPlayback ?? AnswerPlayback();
   late final bool _ownsAnswerPlayback = widget.answerPlayback == null;
+  late final VoiceQuestionController _voice =
+      widget.voiceController ?? VoiceQuestionController();
+  late final bool _ownsVoiceController = widget.voiceController == null;
+  late final AppPreferences _preferences =
+      widget.preferences ?? AppPreferences();
+  late final bool _ownsPreferences = widget.preferences == null;
   late final LiveDetectionPoller _detectionPoller;
   final ObjectAnnouncementDeduplicator _announcementDeduplicator =
       ObjectAnnouncementDeduplicator();
@@ -94,9 +108,11 @@ class _CameraScreenState extends State<CameraScreen>
       ObjectAnnouncementDeduplicator();
   bool _wakeLockHeld = false;
   bool _shareInFlight = false;
-  bool _announceObjects = false;
+  bool get _announceObjects => _preferences.announceObjects;
   LiveObservation? _latestObservation;
   SessionDataException? _shareFailure;
+  BackendCapabilities? _capabilities;
+  CapabilitiesFailure? _capabilitiesFailure;
 
   /// After the first capabilities fetch: `true` only when the backend enables streaming.
   /// Until then, and on failure, treat streaming as off (local-only).
@@ -125,11 +141,20 @@ class _CameraScreenState extends State<CameraScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _preferences.addListener(_handlePreferencesChanged);
+    _voice.onStateChanged = (_) {
+      if (mounted) setState(() {});
+    };
     _detectionPoller = LiveDetectionPoller(
       _sessionDataClient.latestObservation,
       _handleObservation,
     );
     unawaited(_loadServerCapabilities());
+  }
+
+  void _handlePreferencesChanged() {
+    if (!_announceObjects) unawaited(_answerPlayback.stop());
+    if (mounted) setState(() {});
   }
 
   void _handleObservation(LiveObservation? observation) {
@@ -159,7 +184,8 @@ class _CameraScreenState extends State<CameraScreen>
     }
     final l10n = AppLocalizations.of(context);
     final messages = <String>[
-      if (labels.isNotEmpty) l10n.cameraAnnounceObjectsMessage(labels.join(', ')),
+      if (labels.isNotEmpty)
+        l10n.cameraAnnounceObjectsMessage(labels.join(', ')),
       if (texts.isNotEmpty) l10n.cameraAnnounceTextMessage(texts.join(', ')),
     ];
     await _answerPlayback.speakText(
@@ -173,20 +199,26 @@ class _CameraScreenState extends State<CameraScreen>
       final caps = await _capabilitiesClient.fetch();
       if (!mounted) return;
       setState(() {
+        _capabilities = caps;
+        _capabilitiesFailure = null;
         _serverMediaStreamingEnabled = caps.liveStreamingEnabled;
         if (!_canOfferLiveStreaming) {
           _streamingConsent = false;
         }
       });
-    } on CapabilitiesException {
+    } on CapabilitiesException catch (error) {
       if (!mounted) return;
       setState(() {
+        _capabilities = null;
+        _capabilitiesFailure = error.failure;
         _serverMediaStreamingEnabled = false;
         _streamingConsent = false;
       });
     } on Object {
       if (!mounted) return;
       setState(() {
+        _capabilities = null;
+        _capabilitiesFailure = CapabilitiesFailure.unavailable;
         _serverMediaStreamingEnabled = false;
         _streamingConsent = false;
       });
@@ -391,10 +423,10 @@ class _CameraScreenState extends State<CameraScreen>
     _operation += 1;
     _detectionPoller.stop(clear: false);
     _latestObservation = null;
-    _announceObjects = false;
     _announcementDeduplicator.clear();
     _textAnnouncementDeduplicator.clear();
     unawaited(_answerPlayback.stop());
+    unawaited(_voice.onSessionEnded());
     _releaseWakeLock();
     _expiryTimer?.cancel();
     _expiryTimer = null;
@@ -497,9 +529,58 @@ class _CameraScreenState extends State<CameraScreen>
     }
   }
 
+  bool _voiceRecordEnabled(OwnerSession owner) {
+    final capabilities = _capabilities;
+    return owner.consent.microphone &&
+        capabilities != null &&
+        capabilities.canAskByVoice &&
+        capabilities.answerProvider == 'local_smol';
+  }
+
+  String _answerLanguageCode(BuildContext context) {
+    final locale = Localizations.localeOf(context).languageCode;
+    final capabilities = _capabilities;
+    if (capabilities == null) return 'en';
+    return AnswerLanguageGuard(capabilities).canRequestAnswersIn(locale)
+        ? locale
+        : 'en';
+  }
+
+  String? _voiceConfigurationError(AppLocalizations l10n) {
+    if (_capabilitiesFailure != null) {
+      return switch (_capabilitiesFailure!) {
+        CapabilitiesFailure.notConfigured =>
+          l10n.settingsConnectionNotConfigured,
+        CapabilitiesFailure.unavailable => l10n.settingsConnectionUnavailable,
+        CapabilitiesFailure.invalidResponse => l10n.settingsConnectionInvalid,
+      };
+    }
+    final capabilities = _capabilities;
+    if (capabilities == null) return null;
+    if (!capabilities.voiceQuestionsEnabled) {
+      return l10n.voiceQuestionsNotEnabled;
+    }
+    switch (capabilities.speechToText) {
+      case ComponentAvailability.notConfigured:
+        return l10n.voiceSpeechRecognitionNotConfigured;
+      case ComponentAvailability.unavailable:
+        return l10n.voiceSpeechRecognitionUnavailable(
+          capabilities.speechToTextReason ?? 'runtime_failed',
+        );
+      case ComponentAvailability.ready:
+      case ComponentAvailability.notLoaded:
+        break;
+    }
+    if (capabilities.answerProvider != 'local_smol') {
+      return l10n.voiceAnswerModelNotConfigured;
+    }
+    return null;
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _preferences.removeListener(_handlePreferencesChanged);
     final (session, owner) = _detachSessions();
     if (session != null) unawaited(session.dispose());
     unawaited(_liveKitPublisher.stop());
@@ -507,6 +588,8 @@ class _CameraScreenState extends State<CameraScreen>
     if (_ownsAnswerPlayback && _answerPlayback is AnswerPlayback) {
       unawaited(_answerPlayback.dispose());
     }
+    if (_ownsVoiceController) unawaited(_voice.dispose());
+    if (_ownsPreferences) _preferences.dispose();
     super.dispose();
   }
 
@@ -515,12 +598,7 @@ class _CameraScreenState extends State<CameraScreen>
     final l10n = AppLocalizations.of(context);
     return ScreenLayout(
       children: [
-        ScreenHeading(
-          l10n.cameraTitle,
-          description: _canOfferLiveStreaming
-              ? l10n.cameraDescriptionStreaming
-              : l10n.cameraDescription,
-        ),
+        ScreenHeading(l10n.cameraTitle),
         const SizedBox(height: 20),
         if (_phase == _CameraPhase.active &&
             (_session != null || _liveKitPublisher.isConnected))
@@ -583,7 +661,31 @@ class _CameraScreenState extends State<CameraScreen>
                   ),
                 ),
               ),
-            if (streaming && _objectNames.isNotEmpty)
+            if (_ownerSession != null)
+              PositionedDirectional(
+                top: 8,
+                end: 8,
+                child: PopupMenuButton<String>(
+                  key: const Key('camera-menu'),
+                  tooltip: l10n.assistMoreOptions,
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size.square(56),
+                  ),
+                  icon: const Icon(Icons.more_vert, color: Colors.white),
+                  onSelected: (value) {
+                    if (value == 'share') unawaited(_shareWithDashboard());
+                  },
+                  itemBuilder: (context) => [
+                    PopupMenuItem(
+                      key: const Key('camera-share-dashboard'),
+                      value: 'share',
+                      enabled: !_shareInFlight,
+                      child: Text(l10n.shareDashboardButton),
+                    ),
+                  ],
+                ),
+              ),
+            if (streaming && _detectedSummary.isNotEmpty)
               PositionedDirectional(
                 start: 12,
                 end: 12,
@@ -591,7 +693,9 @@ class _CameraScreenState extends State<CameraScreen>
                 child: Align(
                   alignment: AlignmentDirectional.bottomStart,
                   child: _DetectedObjectsChip(
-                    text: l10n.cameraDetectedObjects(_objectNames.join(', ')),
+                    text: l10n.cameraDetectedObjects(
+                      _detectedSummary.join(' · '),
+                    ),
                   ),
                 ),
               ),
@@ -600,15 +704,16 @@ class _CameraScreenState extends State<CameraScreen>
       ),
     );
 
-    final stopButton = FilledButton.tonalIcon(
+    final stopButton = FilledButton.icon(
       key: const Key('camera-stop'),
-      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(64),
+        backgroundColor: Theme.of(context).colorScheme.error,
+        foregroundColor: Theme.of(context).colorScheme.onError,
+      ),
       onPressed: _stopPreview,
       icon: const Icon(Icons.stop_circle_outlined),
-      label: Text(
-        streaming ? l10n.cameraStopLiveStream : l10n.cameraStopPreview,
-        textAlign: TextAlign.center,
-      ),
+      label: Text(l10n.assistStop),
     );
 
     final controls = <Widget>[
@@ -623,18 +728,6 @@ class _CameraScreenState extends State<CameraScreen>
             ? l10n.cameraLiveStreamActiveBody
             : l10n.cameraPreviewActiveBody,
       ),
-      if (streaming)
-        SwitchListTile(
-          key: const Key('camera-announce-objects'),
-          contentPadding: EdgeInsetsDirectional.zero,
-          value: _announceObjects,
-          onChanged: (value) {
-            setState(() => _announceObjects = value);
-            if (!value) unawaited(_answerPlayback.stop());
-          },
-          title: Text(l10n.cameraAnnounceObjects),
-          subtitle: Text(l10n.cameraAnnounceObjectsHint),
-        ),
       ValueListenableBuilder<OperatorMessage?>(
         valueListenable: _liveKitPublisher.operatorInboxMessage,
         builder: (context, message, _) {
@@ -653,28 +746,16 @@ class _CameraScreenState extends State<CameraScreen>
           );
         },
       ),
-      if (_ownerSession != null) ...[
+      if (_ownerSession case final owner?) ...[
         const SizedBox(height: 16),
-        Semantics(
-          hint: l10n.shareDashboardButtonHint,
-          child: FilledButton.tonalIcon(
-            key: const Key('camera-share-dashboard'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(56),
-            ),
-            onPressed: _shareInFlight ? null : _shareWithDashboard,
-            icon: _shareInFlight
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.share_outlined),
-            label: Text(
-              _shareInFlight
-                  ? l10n.shareDashboardCreating
-                  : l10n.shareDashboardButton,
-            ),
-          ),
+        VoiceQuestionPanel(
+          session: owner,
+          controller: _voice,
+          sttLanguageCode: Localizations.localeOf(context).languageCode,
+          answerLanguageCode: _answerLanguageCode(context),
+          speakAnswers: _preferences.speakAnswers,
+          recordEnabled: _voiceRecordEnabled(owner),
+          configurationError: _voiceConfigurationError(l10n),
         ),
         if (_shareFailure case final failure?) ...[
           const SizedBox(height: 12),
@@ -726,6 +807,16 @@ class _CameraScreenState extends State<CameraScreen>
     return names;
   }
 
+  List<String> get _detectedSummary {
+    final values = <String>[..._objectNames];
+    final seen = values.map((value) => value.toLowerCase()).toSet();
+    for (final line in _latestObservation?.ocrLines ?? const <LiveOcrLine>[]) {
+      final text = line.text.trim();
+      if (text.isNotEmpty && seen.add(text.toLowerCase())) values.add(text);
+    }
+    return values.take(4).toList(growable: false);
+  }
+
   Widget _buildViewfinderChild(LocalCameraSession? session, bool streaming) {
     if (streaming) {
       final livePreview = _liveKitPublisher.buildPreview();
@@ -769,8 +860,6 @@ class _CameraScreenState extends State<CameraScreen>
   Widget _buildConsentPanel(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    // Streaming mode: the server allows it and the user ticked Live stream.
-    final streamingMode = _canOfferLiveStreaming && _streamingConsent;
     final errorMessage = switch (_phase) {
       _CameraPhase.denied => l10n.cameraPermissionDenied,
       _CameraPhase.restricted => l10n.cameraPermissionRestricted,
@@ -796,50 +885,10 @@ class _CameraScreenState extends State<CameraScreen>
             Semantics(
               header: true,
               child: Text(
-                l10n.cameraConsentTitle,
+                l10n.assistPermissions,
                 style: theme.textTheme.titleLarge,
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              _canOfferLiveStreaming
-                  ? l10n.cameraConsentBodyStreaming
-                  : l10n.cameraConsentBody,
-              key: const Key('camera-consent-body'),
-              style: theme.textTheme.bodyLarge,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.cameraConsentPolicyDraft,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.textMuted,
-              ),
-            ),
-            const SizedBox(height: 12),
-            _PrivacyPoint(
-              icon: Icons.no_photography_outlined,
-              text: l10n.cameraNoCapture,
-            ),
-            if (streamingMode)
-              _PrivacyPoint(
-                icon: Icons.sensors,
-                text: l10n.cameraStreamingTransfer,
-              )
-            else
-              _PrivacyPoint(
-                icon: Icons.cloud_off_outlined,
-                text: l10n.cameraNoTransfer,
-              ),
-            if (streamingMode && _microphoneConsent)
-              _PrivacyPoint(
-                icon: Icons.mic_none_outlined,
-                text: l10n.cameraStreamingAudio,
-              )
-            else
-              _PrivacyPoint(
-                icon: Icons.mic_off_outlined,
-                text: l10n.cameraNoAudio,
-              ),
             const SizedBox(height: 8),
             CheckboxListTile(
               key: const Key('camera-consent-camera'),
@@ -849,7 +898,7 @@ class _CameraScreenState extends State<CameraScreen>
                   ? null
                   : (value) => setState(() => _cameraConsent = value ?? false),
               controlAffinity: ListTileControlAffinity.leading,
-              title: Text(l10n.cameraConsentCamera),
+              title: Text(l10n.assistCameraPermission),
             ),
             CheckboxListTile(
               key: const Key('camera-consent-microphone'),
@@ -860,12 +909,7 @@ class _CameraScreenState extends State<CameraScreen>
                   : (value) =>
                         setState(() => _microphoneConsent = value ?? false),
               controlAffinity: ListTileControlAffinity.leading,
-              title: Text(l10n.cameraConsentMicrophone),
-              subtitle: Text(
-                _canOfferLiveStreaming
-                    ? l10n.cameraConsentMicrophoneStreaming
-                    : l10n.cameraConsentMicrophoneUnavailable,
-              ),
+              title: Text(l10n.assistMicrophonePermission),
             ),
             CheckboxListTile(
               key: const Key('camera-consent-streaming'),
@@ -877,12 +921,7 @@ class _CameraScreenState extends State<CameraScreen>
                   : (value) =>
                         setState(() => _streamingConsent = value ?? false),
               controlAffinity: ListTileControlAffinity.leading,
-              title: Text(l10n.cameraConsentStreaming),
-              subtitle: Text(
-                _canOfferLiveStreaming
-                    ? l10n.cameraConsentStreamingAvailable
-                    : l10n.cameraConsentStreamingUnavailable,
-              ),
+              title: Text(l10n.assistLiveStreamPermission),
             ),
             if (errorMessage != null) ...[
               const SizedBox(height: 8),
@@ -897,6 +936,9 @@ class _CameraScreenState extends State<CameraScreen>
             const SizedBox(height: 12),
             FilledButton.icon(
               key: const Key('camera-start'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(64),
+              ),
               onPressed: _cameraConsent && _phase != _CameraPhase.starting
                   ? _startPreview
                   : null,
@@ -909,9 +951,7 @@ class _CameraScreenState extends State<CameraScreen>
               label: Text(
                 _phase == _CameraPhase.starting
                     ? l10n.cameraStartingPreview
-                    : streamingMode
-                    ? l10n.cameraAgreeAndStartStream
-                    : l10n.cameraAgreeAndStart,
+                    : l10n.assistStart,
               ),
             ),
           ],
@@ -1011,30 +1051,6 @@ class _DetectedObjectsChip extends StatelessWidget {
                 ?.copyWith(color: Colors.white),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _PrivacyPoint extends StatelessWidget {
-  const _PrivacyPoint({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsetsDirectional.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ExcludeSemantics(
-            child: Icon(icon, size: 22, color: AppColors.accentText),
-          ),
-          const SizedBox(width: 10),
-          Expanded(child: Text(text)),
-        ],
       ),
     );
   }

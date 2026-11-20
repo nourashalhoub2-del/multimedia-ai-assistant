@@ -52,19 +52,23 @@ class BackendCapabilities {
     required this.answerProvider,
     required this.answerLanguages,
     required this.answerLanguageCertification,
+    this.speechToTextReason,
     this.textToSpeechArabic,
   });
 
   final ComponentAvailability objectDetection;
   final ComponentAvailability textReading;
   final ComponentAvailability speechToText;
+  final String? speechToTextReason;
   final ComponentAvailability textToSpeech;
   final bool frameAnalysisEnabled;
   final bool voiceQuestionsEnabled;
   final bool liveStreamingEnabled;
   final String answerProvider;
+
   /// Languages the configured VLM may accept (not the same as certification).
   final List<String> answerLanguages;
+
   /// Backend-authoritative certification map (empty when absent — fail closed).
   final Map<String, String> answerLanguageCertification;
   final TextToSpeechArabicInfo? textToSpeechArabic;
@@ -72,9 +76,12 @@ class BackendCapabilities {
   /// Features the UI may offer. Anything not explicitly enabled stays off.
   bool get canAnalyseFrames => frameAnalysisEnabled;
   bool get canAskByVoice =>
-      voiceQuestionsEnabled && speechToText == ComponentAvailability.ready;
+      voiceQuestionsEnabled &&
+      (speechToText == ComponentAvailability.ready ||
+          speechToText == ComponentAvailability.notLoaded);
 
-  bool get hasAnswerCertificationReport => answerLanguageCertification.isNotEmpty;
+  bool get hasAnswerCertificationReport =>
+      answerLanguageCertification.isNotEmpty;
 
   /// True only when the backend explicitly labels the language `certified`.
   bool isAnswerGenerationCertified(String languageCode) {
@@ -93,6 +100,13 @@ class BackendCapabilities {
         throw const FormatException('component missing');
       }
       return _availability(component['state']);
+    }
+
+    String? reason(String key) {
+      final component = json[key];
+      if (component is! Map<String, Object?>) return null;
+      final value = component['reason'];
+      return value is String && value.isNotEmpty ? value : null;
     }
 
     bool flag(String key) => json[key] == true; // absent/invalid -> false
@@ -115,6 +129,7 @@ class BackendCapabilities {
       objectDetection: state('object_detection'),
       textReading: state('ocr'),
       speechToText: state('speech_to_text'),
+      speechToTextReason: reason('speech_to_text'),
       textToSpeech: state('text_to_speech'),
       frameAnalysisEnabled: flag('frame_ingestion_enabled'),
       voiceQuestionsEnabled: flag('voice_questions_enabled'),
@@ -124,7 +139,9 @@ class BackendCapabilities {
           ? languages.whereType<String>().toList(growable: false)
           : const [],
       answerLanguageCertification: certification,
-      textToSpeechArabic: TextToSpeechArabicInfo.fromJson(json['text_to_speech_arabic']),
+      textToSpeechArabic: TextToSpeechArabicInfo.fromJson(
+        json['text_to_speech_arabic'],
+      ),
     );
   }
 }
@@ -170,9 +187,11 @@ class DartIoJsonGetTransport implements JsonGetTransport {
 }
 
 class CapabilitiesClient {
-  CapabilitiesClient({String baseUrl = kApiBaseUrl, JsonGetTransport? transport})
-    : _base = _parse(baseUrl),
-      _transport = transport ?? DartIoJsonGetTransport();
+  CapabilitiesClient({
+    String baseUrl = kApiBaseUrl,
+    JsonGetTransport? transport,
+  }) : _base = _parse(baseUrl),
+       _transport = transport ?? DartIoJsonGetTransport();
 
   final Uri? _base;
   final JsonGetTransport _transport;
@@ -206,9 +225,14 @@ class CapabilitiesClient {
 
   static Uri? _parse(String value) {
     final uri = Uri.tryParse(value.trim());
-    if (value.trim().isEmpty || uri == null || !uri.hasScheme || uri.host.isEmpty) {
+    if (value.trim().isEmpty ||
+        uri == null ||
+        !uri.hasScheme ||
+        uri.host.isEmpty) {
       return null;
     }
-    return uri.replace(path: uri.path.endsWith('/') ? uri.path : '${uri.path}/');
+    return uri.replace(
+      path: uri.path.endsWith('/') ? uri.path : '${uri.path}/',
+    );
   }
 }

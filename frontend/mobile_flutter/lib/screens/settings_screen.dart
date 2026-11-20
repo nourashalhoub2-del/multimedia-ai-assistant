@@ -4,6 +4,7 @@ import '../l10n/app_localizations.dart';
 import '../localization/locale_controller.dart';
 import '../session/answer_language_guard.dart';
 import '../session/capabilities.dart';
+import '../settings/app_preferences.dart';
 import '../theme/app_colors.dart';
 import '../widgets/screen_layout.dart';
 
@@ -11,10 +12,11 @@ import '../widgets/screen_layout.dart';
 const String kAndroidApplicationId = 'com.viewsense.flutterdev';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, this.capabilitiesClient});
+  const SettingsScreen({super.key, this.capabilitiesClient, this.preferences});
 
   /// Injected in tests; defaults to the configured backend address.
   final CapabilitiesClient? capabilitiesClient;
+  final AppPreferences? preferences;
 
   @override
   Widget build(BuildContext context) {
@@ -30,31 +32,94 @@ class SettingsScreen extends StatelessWidget {
         const SizedBox(height: 24),
         const _LanguagePanel(),
         const SizedBox(height: 20),
-        _ConnectionPanel(client: capabilitiesClient),
+        _PreferencesPanel(preferences: preferences),
         const SizedBox(height: 20),
         _Panel(
           children: [
-            Semantics(
-              header: true,
-              child: Text(
-                l10n.settingsAboutTitle,
+            ExpansionTile(
+              key: const Key('settings-advanced'),
+              tilePadding: EdgeInsetsDirectional.zero,
+              childrenPadding: const EdgeInsetsDirectional.only(top: 8),
+              title: Text(
+                l10n.settingsAdvancedTitle,
                 style: theme.textTheme.titleLarge,
               ),
-            ),
-            const SizedBox(height: 12),
-            _InfoRow(
-              label: l10n.settingsBuildLabel,
-              value: l10n.settingsBuildValue,
-            ),
-            const SizedBox(height: 8),
-            _InfoRow(
-              label: l10n.settingsAppIdLabel,
-              value: kAndroidApplicationId,
-              valueIsLtr: true,
+              children: [
+                _ConnectionPanel(client: capabilitiesClient),
+                const SizedBox(height: 16),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    l10n.settingsPrivacyTitle,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(l10n.cameraNoCapture),
+                Text(l10n.cameraNoTransfer),
+                const SizedBox(height: 16),
+                _InfoRow(
+                  label: l10n.settingsBuildLabel,
+                  value: l10n.settingsBuildValue,
+                ),
+                const SizedBox(height: 8),
+                _InfoRow(
+                  label: l10n.settingsAppIdLabel,
+                  value: kAndroidApplicationId,
+                  valueIsLtr: true,
+                ),
+              ],
             ),
           ],
         ),
       ],
+    );
+  }
+}
+
+class _PreferencesPanel extends StatefulWidget {
+  const _PreferencesPanel({this.preferences});
+
+  final AppPreferences? preferences;
+
+  @override
+  State<_PreferencesPanel> createState() => _PreferencesPanelState();
+}
+
+class _PreferencesPanelState extends State<_PreferencesPanel> {
+  late final AppPreferences _preferences =
+      widget.preferences ?? AppPreferences();
+  late final bool _ownsPreferences = widget.preferences == null;
+
+  @override
+  void dispose() {
+    if (_ownsPreferences) _preferences.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AnimatedBuilder(
+      animation: _preferences,
+      builder: (context, _) => _Panel(
+        children: [
+          SwitchListTile(
+            key: const Key('settings-announce-objects'),
+            contentPadding: EdgeInsetsDirectional.zero,
+            value: _preferences.announceObjects,
+            onChanged: _preferences.setAnnounceObjects,
+            title: Text(l10n.cameraAnnounceObjects),
+          ),
+          SwitchListTile(
+            key: const Key('settings-speak-answers'),
+            contentPadding: EdgeInsetsDirectional.zero,
+            value: _preferences.speakAnswers,
+            onChanged: _preferences.setSpeakAnswers,
+            title: Text(l10n.settingsSpeakAnswers),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -340,10 +405,7 @@ class _ConnectionPanelState extends State<_ConnectionPanel> {
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: 4),
-          Text(
-            l10n.capabilityUiLanguageNote,
-            style: theme.textTheme.bodySmall,
-          ),
+          Text(l10n.capabilityUiLanguageNote, style: theme.textTheme.bodySmall),
           const SizedBox(height: 8),
           ..._answerLanguageRows(l10n, result),
           if (result.textToSpeechArabic != null) ...[
@@ -359,7 +421,9 @@ class _ConnectionPanelState extends State<_ConnectionPanel> {
             const SizedBox(height: 4),
             _InfoRow(
               label: l10n.capabilityPiperArabicTitle,
-              value: result.textToSpeechArabic!.demoStatus ?? l10n.capabilityAnswerCertificationUnknown,
+              value:
+                  result.textToSpeechArabic!.demoStatus ??
+                  l10n.capabilityAnswerCertificationUnknown,
             ),
           ],
         ],
@@ -374,8 +438,7 @@ class _ConnectionPanelState extends State<_ConnectionPanel> {
     final codes = <String>{
       ...result.answerLanguages,
       ...result.answerLanguageCertification.keys,
-    }.toList()
-      ..sort();
+    }.toList()..sort();
     if (codes.isEmpty) {
       return [
         Text(
@@ -394,11 +457,7 @@ class _ConnectionPanelState extends State<_ConnectionPanel> {
       );
       return Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: _InfoRow(
-          label: code,
-          value: status,
-          valueIsLtr: true,
-        ),
+        child: _InfoRow(label: code, value: status, valueIsLtr: true),
       );
     }).toList();
   }
