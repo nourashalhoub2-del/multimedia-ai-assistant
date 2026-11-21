@@ -118,6 +118,7 @@ export interface ProactiveAlert {
   message: string;
   frame_id: string;
   confidence: number;
+  announce: boolean;
 }
 
 export interface AlertsPage {

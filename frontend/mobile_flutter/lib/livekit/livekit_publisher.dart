@@ -51,8 +51,12 @@ class LiveKitPublisherController {
   LiveKitRoomPort? _activePort;
   SessionConsent? _activeConsent;
   OperatorMessageReceiver? _operatorInbox;
+  Future<void>? _automaticReconnect;
+  bool _intentionalDisconnect = false;
   final ValueNotifier<OperatorMessage?> operatorInboxMessage =
       ValueNotifier<OperatorMessage?>(null);
+  final ValueNotifier<LiveKitPublisherPhase> phaseNotifier =
+      ValueNotifier<LiveKitPublisherPhase>(LiveKitPublisherPhase.idle);
 
   LiveKitPublisherPhase get phase => _phase;
   String? get lastError => _lastError;
@@ -65,6 +69,11 @@ class LiveKitPublisherController {
 
   SessionConsent? get activeConsent => _activeConsent;
 
+  void _setPhase(LiveKitPublisherPhase next) {
+    _phase = next;
+    if (phaseNotifier.value != next) phaseNotifier.value = next;
+  }
+
   Future<void> start({
     required String sessionId,
     required String sessionBearer,
@@ -75,18 +84,19 @@ class LiveKitPublisherController {
     }
     _boundSessionId = sessionId;
     _boundBearer = sessionBearer;
-    _phase = LiveKitPublisherPhase.fetchingToken;
+    _setPhase(LiveKitPublisherPhase.fetchingToken);
     _lastError = null;
     final token = await _tokenClient.fetchPublisherToken(
       sessionId: sessionId,
       sessionBearer: sessionBearer,
     );
-    _phase = LiveKitPublisherPhase.connecting;
+    _setPhase(LiveKitPublisherPhase.connecting);
     final publishVideo = LiveKitPublishPlan.publishVideo(consent);
     final publishAudio = LiveKitPublishPlan.publishAudio(consent);
     final port = _roomPort ?? _NativeRoomAdapter(_roomFactory());
     _activePort = port;
-      try {
+    _bindConnectionHandlers(port);
+    try {
       try {
         await port.connect(url: token.livekitUrl, token: token.jwt);
       } on Object {
@@ -99,10 +109,10 @@ class LiveKitPublisherController {
         await port.setMicrophoneEnabled(true);
       }
       _activeConsent = consent;
-      _phase = LiveKitPublisherPhase.connected;
+      _setPhase(LiveKitPublisherPhase.connected);
       _bindOperatorInbox(sessionId, port);
     } on Object catch (error) {
-      _phase = LiveKitPublisherPhase.error;
+      _setPhase(LiveKitPublisherPhase.error);
       // Type name only: error text may contain the signalling URL/token.
       _lastError = error.runtimeType.toString();
       try {
@@ -111,6 +121,7 @@ class LiveKitPublisherController {
         // Best effort; the original failure is what matters.
       }
       _activePort = null;
+      port.setConnectionHandlers();
       rethrow;
     }
   }
@@ -153,6 +164,34 @@ class LiveKitPublisherController {
     (port ?? _activePort)?.setDataHandler(null);
   }
 
+  void _bindConnectionHandlers(LiveKitRoomPort port) {
+    port.setConnectionHandlers(
+      onReconnecting: () {
+        if (!_intentionalDisconnect && identical(_activePort, port)) {
+          _setPhase(LiveKitPublisherPhase.reconnecting);
+        }
+      },
+      onReconnected: () {
+        if (!_intentionalDisconnect && identical(_activePort, port)) {
+          _setPhase(LiveKitPublisherPhase.connected);
+        }
+      },
+      onDisconnected: () {
+        if (_intentionalDisconnect || !identical(_activePort, port)) return;
+        _setPhase(LiveKitPublisherPhase.reconnecting);
+        _automaticReconnect ??= _recoverDisconnectedStream();
+      },
+    );
+  }
+
+  Future<void> _recoverDisconnectedStream() async {
+    try {
+      await attemptReconnect();
+    } finally {
+      _automaticReconnect = null;
+    }
+  }
+
   /// Bounded LiveKit reconnect (Task 62). Returns true only when connected.
   Future<bool> attemptReconnect({int maxAttempts = 3}) async {
     final consent = _activeConsent;
@@ -163,9 +202,9 @@ class LiveKitPublisherController {
     if (_phase == LiveKitPublisherPhase.connected) return true;
 
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
-      _phase = LiveKitPublisherPhase.reconnecting;
+      _setPhase(LiveKitPublisherPhase.reconnecting);
       _lastError = null;
-      await stop(preserveBinding: true);
+      await stop(preserveBinding: true, preserveRecoveringPhase: true);
       try {
         await start(sessionId: sid, sessionBearer: bearer, consent: consent);
         if (_phase == LiveKitPublisherPhase.connected) return true;
@@ -173,7 +212,7 @@ class LiveKitPublisherController {
         _lastError = error.failure.name;
         if (error.failure == LiveKitTokenFailure.unauthorized ||
             error.failure == LiveKitTokenFailure.forbidden) {
-          _phase = LiveKitPublisherPhase.error;
+          _setPhase(LiveKitPublisherPhase.error);
           return false;
         }
       } on Object catch (error) {
@@ -184,13 +223,23 @@ class LiveKitPublisherController {
         Duration(milliseconds: backoffMs > 8000 ? 8000 : backoffMs),
       );
     }
-    _phase = LiveKitPublisherPhase.error;
+    _setPhase(LiveKitPublisherPhase.error);
     return false;
   }
 
-  Future<void> stop({bool preserveBinding = false}) async {
-    if (_phase == LiveKitPublisherPhase.idle) return;
-    _phase = LiveKitPublisherPhase.disconnecting;
+  Future<void> stop({
+    bool preserveBinding = false,
+    bool preserveRecoveringPhase = false,
+  }) async {
+    if (_phase == LiveKitPublisherPhase.idle ||
+        _phase == LiveKitPublisherPhase.disconnecting) {
+      return;
+    }
+    _setPhase(
+      preserveRecoveringPhase
+          ? LiveKitPublisherPhase.reconnecting
+          : LiveKitPublisherPhase.disconnecting,
+    );
     final port = _activePort;
     _clearOperatorInbox(port);
     _activePort = null;
@@ -200,17 +249,31 @@ class LiveKitPublisherController {
       _boundBearer = null;
     }
     if (port != null) {
-      await port.setCameraEnabled(false);
-      await port.setMicrophoneEnabled(false);
-      await port.disconnect();
+      _intentionalDisconnect = true;
+      port.setConnectionHandlers();
+      try {
+        await port.setCameraEnabled(false);
+        await port.setMicrophoneEnabled(false);
+        await port.disconnect();
+      } finally {
+        _intentionalDisconnect = false;
+      }
     }
-    _phase = LiveKitPublisherPhase.idle;
+    _setPhase(
+      preserveRecoveringPhase
+          ? LiveKitPublisherPhase.reconnecting
+          : LiveKitPublisherPhase.idle,
+    );
     _lastError = null;
   }
 
   void dispose() {
-    unawaited(stop());
-    operatorInboxMessage.dispose();
+    unawaited(
+      stop().whenComplete(() {
+        operatorInboxMessage.dispose();
+        phaseNotifier.dispose();
+      }),
+    );
   }
 
   Widget? buildPreview() {
@@ -242,6 +305,9 @@ class _NativeRoomAdapter implements LiveKitRoomPort {
   LocalVideoTrack? _cameraTrack;
   EventsListener<RoomEvent>? _listener;
   void Function(List<int> payload)? _dataHandler;
+  void Function()? _onReconnecting;
+  void Function()? _onReconnected;
+  void Function()? _onDisconnected;
 
   @override
   Future<void> connect({required String url, required String token}) async {
@@ -252,12 +318,26 @@ class _NativeRoomAdapter implements LiveKitRoomPort {
     _listener = _room.createListener()
       ..on<DataReceivedEvent>((event) {
         _dataHandler?.call(event.data);
-      });
+      })
+      ..on<RoomReconnectingEvent>((_) => _onReconnecting?.call())
+      ..on<RoomReconnectedEvent>((_) => _onReconnected?.call())
+      ..on<RoomDisconnectedEvent>((_) => _onDisconnected?.call());
   }
 
   @override
   void setDataHandler(void Function(List<int> payload)? handler) {
     _dataHandler = handler;
+  }
+
+  @override
+  void setConnectionHandlers({
+    void Function()? onReconnecting,
+    void Function()? onReconnected,
+    void Function()? onDisconnected,
+  }) {
+    _onReconnecting = onReconnecting;
+    _onReconnected = onReconnected;
+    _onDisconnected = onDisconnected;
   }
 
   @override
@@ -291,6 +371,7 @@ class _NativeRoomAdapter implements LiveKitRoomPort {
   @override
   Future<void> disconnect() async {
     _dataHandler = null;
+    setConnectionHandlers();
     _listener?.dispose();
     _listener = null;
     await _room.localParticipant?.setCameraEnabled(false);

@@ -1,9 +1,6 @@
 /// Testable boundary around the LiveKit native room (Task 29).
 abstract class LiveKitRoomPort {
-  Future<void> connect({
-    required String url,
-    required String token,
-  });
+  Future<void> connect({required String url, required String token});
 
   Future<void> setCameraEnabled(bool enabled);
 
@@ -16,6 +13,12 @@ abstract class LiveKitRoomPort {
 
   /// Task 51 — operator → mobile data (subscribe side on publisher participant).
   void setDataHandler(void Function(List<int> payload)? handler);
+
+  void setConnectionHandlers({
+    void Function()? onReconnecting,
+    void Function()? onReconnected,
+    void Function()? onDisconnected,
+  });
 
   /// Non-null when a camera track is published (for in-app preview).
   Object? get previewVideoTrack;
@@ -33,6 +36,9 @@ class FakeLiveKitRoomPort implements LiveKitRoomPort {
   final Object? connectError;
   Object? previewTrack;
   void Function(List<int> payload)? dataHandler;
+  void Function()? onReconnecting;
+  void Function()? onReconnected;
+  void Function()? onDisconnected;
 
   @override
   Future<void> connect({required String url, required String token}) async {
@@ -71,6 +77,23 @@ class FakeLiveKitRoomPort implements LiveKitRoomPort {
   void setDataHandler(void Function(List<int> payload)? handler) {
     dataHandler = handler;
   }
+
+  @override
+  void setConnectionHandlers({
+    void Function()? onReconnecting,
+    void Function()? onReconnected,
+    void Function()? onDisconnected,
+  }) {
+    this.onReconnecting = onReconnecting;
+    this.onReconnected = onReconnected;
+    this.onDisconnected = onDisconnected;
+  }
+
+  void simulateReconnecting() => onReconnecting?.call();
+
+  void simulateReconnected() => onReconnected?.call();
+
+  void simulateDisconnected() => onDisconnected?.call();
 
   /// Test-only injection of inbound operator data.
   void simulateInboundData(List<int> payload) {

@@ -159,6 +159,31 @@ class _UnavailableCapabilitiesGet implements JsonGetTransport {
   Future<(int, Object?)> get(Uri uri) async => (503, null);
 }
 
+class _GatedReconnectTransport implements JsonHttpTransport {
+  int calls = 0;
+  final reconnectResponse = Completer<JsonHttpResponse>();
+
+  @override
+  Future<JsonHttpResponse> send({
+    required String method,
+    required Uri uri,
+    required Map<String, String> headers,
+    Map<String, Object>? body,
+    Map<String, String>? queryParameters,
+  }) async {
+    calls += 1;
+    if (calls == 2) return reconnectResponse.future;
+    return const JsonHttpResponse(
+      statusCode: 200,
+      body: {
+        'token': 'jwt',
+        'livekit_url': 'wss://lk.example',
+        'room_name': 'assist-1',
+      },
+    );
+  }
+}
+
 CapabilitiesClient _capabilitiesClient({
   bool streaming = false,
   _FakeCapabilitiesGet? transport,
@@ -613,6 +638,143 @@ void main() {
     expect(room.microphoneEnabled, isTrue);
     expect(find.text('Live stream active'), findsOneWidget);
   });
+
+  testWidgets(
+    'disconnected stream shows reconnecting then one Start again action',
+    (tester) async {
+      final sessions = _FakeOwnerSessionGateway();
+      final room = FakeLiveKitRoomPort();
+      final transport = _GatedReconnectTransport();
+      final publisher = LiveKitPublisherController(
+        tokenClient: LiveKitTokenClient(
+          baseUrl: 'https://backend.example/api/v1/',
+          transport: transport,
+        ),
+        roomPort: room,
+      );
+      await _pumpCameraScreen(
+        tester,
+        gateway: _FakeCameraGateway(_FakeCameraSession()),
+        sessions: sessions,
+        capabilitiesClient: _capabilitiesClient(streaming: true),
+        liveKitPublisher: publisher,
+      );
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('camera-consent-camera')),
+      );
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('camera-consent-streaming')),
+      );
+      final start = find.byKey(const Key('camera-start'));
+      await tester.ensureVisible(start);
+      await tester.tap(start);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      room.simulateDisconnected();
+      await tester.pump();
+      expect(
+        find.byKey(const Key('camera-stream-reconnecting')),
+        findsOneWidget,
+      );
+      expect(find.text('Reconnecting live stream…'), findsWidgets);
+
+      transport.reconnectResponse.complete(
+        const JsonHttpResponse(statusCode: 401, body: {}),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('camera-stream-disconnected')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('camera-stream-start-again')),
+        findsOneWidget,
+      );
+      expect(find.text('Start again'), findsOneWidget);
+
+      final startAgain = find.byKey(const Key('camera-stream-start-again'));
+      await tester.ensureVisible(startAgain);
+      await tester.tap(startAgain);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(publisher.isConnected, isTrue);
+      expect(sessions.createCalls, 2);
+    },
+  );
+
+  testWidgets(
+    'paused live stream reconnects on resume without ending the session',
+    (tester) async {
+      final sessions = _FakeOwnerSessionGateway();
+      final room = FakeLiveKitRoomPort();
+      final transport = FakeJsonHttpTransport()
+        ..enqueue(
+          const JsonHttpResponse(
+            statusCode: 200,
+            body: {
+              'token': 'first',
+              'livekit_url': 'wss://lk.example',
+              'room_name': 'assist-1',
+            },
+          ),
+        )
+        ..enqueue(
+          const JsonHttpResponse(
+            statusCode: 200,
+            body: {
+              'token': 'second',
+              'livekit_url': 'wss://lk.example',
+              'room_name': 'assist-1',
+            },
+          ),
+        );
+      final publisher = LiveKitPublisherController(
+        tokenClient: LiveKitTokenClient(
+          baseUrl: 'https://backend.example/api/v1/',
+          transport: transport,
+        ),
+        roomPort: room,
+      );
+      await _pumpCameraScreen(
+        tester,
+        gateway: _FakeCameraGateway(_FakeCameraSession()),
+        sessions: sessions,
+        capabilitiesClient: _capabilitiesClient(streaming: true),
+        liveKitPublisher: publisher,
+      );
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('camera-consent-camera')),
+      );
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('camera-consent-streaming')),
+      );
+      final start = find.byKey(const Key('camera-start'));
+      await tester.ensureVisible(start);
+      await tester.tap(start);
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final transition = tester.binding.handleAppLifecycleStateChanged;
+      transition(AppLifecycleState.inactive);
+      transition(AppLifecycleState.hidden);
+      transition(AppLifecycleState.paused);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(publisher.phase, LiveKitPublisherPhase.idle);
+      expect(sessions.endCalls, 0);
+
+      transition(AppLifecycleState.hidden);
+      transition(AppLifecycleState.inactive);
+      transition(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(publisher.isConnected, isTrue);
+      expect(room.connectCalls, 2);
+      expect(sessions.endCalls, 0);
+    },
+  );
 
   testWidgets('401 drops the credential and returns to safe consent flow', (
     tester,

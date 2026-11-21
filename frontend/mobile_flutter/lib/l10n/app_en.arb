@@ -33,6 +33,7 @@
   "assistMicrophonePermission": "Microphone",
   "assistLiveStreamPermission": "Live stream",
   "assistStart": "Start",
+  "cameraStartAgain": "Start again",
   "assistStop": "Stop",
   "assistMoreOptions": "More options",
   "cameraDescription": "Local preview only. Camera media stays on this device.",

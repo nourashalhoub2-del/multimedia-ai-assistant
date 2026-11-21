@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import threading
 import unicodedata
+from difflib import SequenceMatcher
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Protocol
@@ -114,6 +115,27 @@ def _require_path(path: str | Path, what: str) -> Path:
 WhisperModelFactory = Callable[[str, str, str], object]
 
 
+def _drop_repeated_trailing_sentence(text: str) -> str:
+    """Remove one exact or near-exact sentence repeated at the transcript tail."""
+    sentences = [part.strip() for part in re.findall(r"[^.!?؟]+(?:[.!?؟]+|$)", text) if part.strip()]
+    if len(sentences) < 2:
+        return text.strip()
+
+    def words(value: str) -> list[str]:
+        return re.findall(r"\w+", unicodedata.normalize("NFKC", value).casefold())
+
+    previous, trailing = words(sentences[-2]), words(sentences[-1])
+    if not previous or not trailing:
+        return text.strip()
+    exact = previous == trailing
+    near = min(len(previous), len(trailing)) >= 4 and SequenceMatcher(
+        None, previous, trailing
+    ).ratio() >= 0.85
+    if exact or near:
+        return " ".join(sentences[:-1]).strip()
+    return text.strip()
+
+
 class FasterWhisperStt:
     """faster-whisper adapter (Task 33). Lazy load via SpeechRuntime; ``local_files_only`` — no downloads."""
 
@@ -162,9 +184,16 @@ class FasterWhisperStt:
         if audio.sample_rate != 16000:
             raise SpeechUnavailable("resampling to 16 kHz is not implemented; send 16 kHz audio")
         with self._infer_lock, heavy_inference("stt"):
-            segments, info = self._model.transcribe(samples, language=language, vad_filter=True)
+            segments, info = self._model.transcribe(
+                samples,
+                language=language,
+                condition_on_previous_text=False,
+                vad_filter=True,
+                vad_parameters={"min_silence_duration_ms": 500, "speech_pad_ms": 200},
+                beam_size=3,
+            )
             segments = list(segments)
-        text = " ".join(s.text.strip() for s in segments)
+        text = _drop_repeated_trailing_sentence(" ".join(s.text.strip() for s in segments))
         confidence = None
         if segments:
             confidence = float(sum(min(1.0, max(0.0, 1 - s.no_speech_prob)) for s in segments) / len(segments))

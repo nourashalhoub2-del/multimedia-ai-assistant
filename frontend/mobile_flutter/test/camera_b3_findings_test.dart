@@ -195,6 +195,16 @@ class _Harness {
           'room_name': 'assist-$_sessionId',
         },
       ),
+    )
+    ..enqueue(
+      const JsonHttpResponse(
+        statusCode: 200,
+        body: {
+          'token': _publisherJwt,
+          'livekit_url': 'ws://192.0.2.10:7880',
+          'room_name': 'assist-$_sessionId',
+        },
+      ),
     );
   late final publisher = LiveKitPublisherController(
     tokenClient: LiveKitTokenClient(
@@ -607,7 +617,7 @@ void main() {
       await _settle(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await _settle(tester);
-      expect(h.wakeLock.calls, ['enable', 'disable']);
+      expect(h.wakeLock.calls, ['enable', 'disable', 'enable']);
     });
 
     testWidgets('released when the session expires', (tester) async {

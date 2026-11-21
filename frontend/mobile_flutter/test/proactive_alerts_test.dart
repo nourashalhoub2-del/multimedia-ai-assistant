@@ -17,6 +17,7 @@ void main() {
     type: 'closed_door',
     message: 'Possibly a closed door ahead.',
     timestamp: DateTime.utc(2026, 11, 21),
+    announce: true,
   );
 
   test('automatic warning uses device speech only when enabled', () async {
@@ -28,6 +29,20 @@ void main() {
 
     await announcer.announce([alert], enabled: true, languageCode: 'ar');
     expect(playback.spoken, ['ar:Possibly a closed door ahead.']);
+
+    final informational = ProactiveAlert(
+      sequence: 2,
+      type: 'scene_change',
+      message: 'The camera view changed.',
+      timestamp: DateTime.utc(2026, 11, 21),
+      announce: false,
+    );
+    await announcer.announce(
+      [informational],
+      enabled: true,
+      languageCode: 'en',
+    );
+    expect(playback.spoken, hasLength(1));
   });
 
   testWidgets('Assist warning banner is a live region', (tester) async {
