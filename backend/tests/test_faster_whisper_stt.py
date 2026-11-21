@@ -46,9 +46,11 @@ class _FakeModel:
         self.segments = [_Seg("what is on the sign")] if segments is None else segments
         self.fail = fail
         self.calls = 0
+        self.last_options = {}
 
-    def transcribe(self, samples, language: str, vad_filter: bool = True):
+    def transcribe(self, samples, language: str, **options):
         self.calls += 1
+        self.last_options = options
         if self.fail:
             raise RuntimeError("model crashed")
         return iter(self.segments), _Info(language=language)
@@ -69,6 +71,31 @@ def test_transcribe_success_with_injected_model(tmp_path: Path) -> None:
     assert out.language == "en"
     assert out.confidence is not None
     assert stt.model_size == "tiny"
+    assert fake.last_options == {
+        "condition_on_previous_text": False,
+        "vad_filter": True,
+        "vad_parameters": {"min_silence_duration_ms": 500, "speech_pad_ms": 200},
+        "beam_size": 3,
+    }
+
+
+@pytest.mark.parametrize(
+    ("segments", "expected"),
+    [
+        (["What is in front of me?", "What is in front of me?"], "What is in front of me?"),
+        (["What is in front of me?", "Is in front of me?"], "What is in front of me?"),
+        (["Where is the exit?", "The exit is ahead."], "Where is the exit? The exit is ahead."),
+    ],
+)
+def test_repeated_trailing_sentence_is_dropped(
+    tmp_path: Path, segments: list[str], expected: str
+) -> None:
+    model_dir = tmp_path / "m"
+    model_dir.mkdir()
+    fake = _FakeModel(segments=[_Seg(text) for text in segments])
+    stt = FasterWhisperStt(str(model_dir), model_factory=lambda *_: fake)
+
+    assert stt.transcribe(validate_wav(_wav_16k()), "en").text == expected
 
 
 def test_transcribe_empty_segments_yields_empty_text(tmp_path: Path) -> None:

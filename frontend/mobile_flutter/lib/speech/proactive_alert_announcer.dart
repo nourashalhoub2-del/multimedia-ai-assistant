@@ -11,9 +11,10 @@ class ProactiveAlertAnnouncer {
     required bool enabled,
     required String languageCode,
   }) async {
-    if (!enabled || alerts.isEmpty) return;
+    final spoken = alerts.where((alert) => alert.announce).toList();
+    if (!enabled || spoken.isEmpty) return;
     await _playback.speakText(
-      alerts.map((alert) => alert.message).join('. '),
+      spoken.map((alert) => alert.message).join('. '),
       languageCode: languageCode,
     );
   }

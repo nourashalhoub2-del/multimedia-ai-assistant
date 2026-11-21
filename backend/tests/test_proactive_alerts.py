@@ -113,6 +113,7 @@ def test_sign_a_then_sign_b_gives_exactly_one_new_text_alert(service: ProactiveA
     assert alert.confidence == pytest.approx(0.92)
     assert alert.dedup_key == "new_text:platform 3"
     assert alert.seq == 2
+    assert alert.announce is False
 
 
 def test_repeated_text_is_suppressed(service: ProactiveAlertService, clock: Clock) -> None:
@@ -140,6 +141,7 @@ def test_low_confidence_is_phrased_possibly_and_very_low_is_ignored(service: Pro
     alerts = service.observe(_frame(SID, texts=[("PHARMACY", 0.45)], labels=[("bus", 0.2)]))
     assert [a.message for a in alerts] == ["Possibly new text visible: PHARMACY"]
     assert alerts[0].confidence == pytest.approx(0.45)
+    assert alerts[0].announce is False
 
 
 def test_new_object_alert(service: ProactiveAlertService, clock: Clock) -> None:
@@ -148,6 +150,22 @@ def test_new_object_alert(service: ProactiveAlertService, clock: Clock) -> None:
     alerts = service.observe(_frame(SID, labels=[("chair", 0.9), ("dog", 0.8)]))
     assert [a.message for a in alerts] == ["New object in view: dog"]
     assert alerts[0].alert_type == "new_object"
+    assert alerts[0].announce is True
+
+
+def test_only_configured_obstacle_objects_are_announced_at_minimum_confidence(clock: Clock) -> None:
+    service = ProactiveAlertService(
+        AlertPolicy(obstacle_labels=("suitcase",)),
+        clock=clock,
+    )
+    service.observe(_frame(SID))
+    clock.advance(1)
+    events = service.observe(
+        _frame(SID, labels=[("suitcase", 0.59), ("chair", 0.95), ("suitcase", 0.8)])
+    )
+    by_label = {event.dedup_key: event for event in events}
+    assert by_label["new_object:chair"].announce is False
+    assert by_label["new_object:suitcase"].announce is True
 
 
 def test_scene_change_only_when_no_text_or_object_alert(service: ProactiveAlertService, clock: Clock) -> None:
@@ -159,6 +177,7 @@ def test_scene_change_only_when_no_text_or_object_alert(service: ProactiveAlertS
     changed = service.observe(_frame(SID), preview_rgb=_rgb((230, 230, 230), square=(0, 0, 30, 20)))
     assert [a.alert_type for a in changed] == ["scene_change"]
     assert changed[0].message == "The camera view changed."
+    assert changed[0].announce is False
     clock.advance(1)
     with_text = service.observe(_frame(SID, texts=[("EXIT", 0.9)]), preview_rgb=_rgb((20, 20, 20)))
     assert [a.alert_type for a in with_text] == ["sign"]
@@ -221,6 +240,17 @@ class PromptEncoder:
         return [0.0, 1.0, 0.0]
 
 
+class CloseMarginPromptEncoder:
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    def embed_text(self, text: str) -> list[float]:
+        self.prompts.append(text)
+        if "closed" in text:
+            return [1.0, 0.0]
+        return [0.99, 0.141067]
+
+
 def test_closed_door_threshold_cooldown_and_wording(clock: Clock) -> None:
     service = ProactiveAlertService(
         AlertPolicy(closed_door_min_probability=0.55, closed_door_min_margin=0.04),
@@ -238,12 +268,40 @@ def test_closed_door_threshold_cooldown_and_wording(clock: Clock) -> None:
     assert len(service.observe(_frame(SID, embedding=closed))) == 1
 
 
+def test_near_duplicate_door_only_check_respects_cooldown(clock: Clock) -> None:
+    service = ProactiveAlertService(AlertPolicy(), clock=clock, clip_text_encoder=PromptEncoder())
+    closed = _frame(SID, embedding=[1.0, 0.0, 0.0])
+
+    assert len(service.observe_door(closed)) == 1
+    clock.advance(19)
+    assert service.observe_door(_frame(SID, embedding=closed.clip_embedding)) == []
+    clock.advance(1)
+    assert len(service.observe_door(_frame(SID, embedding=closed.clip_embedding))) == 1
+
+
 def test_door_prompt_scorer_rejects_neutral_embedding() -> None:
     scorer = DoorPromptScorer(PromptEncoder())
     closed = scorer.score([1.0, 0.0, 0.0])
     neutral = scorer.score([0.0, 1.0, 0.0])
     assert closed.probability > 0.9 and closed.margin > 0.9
     assert neutral.probability < 0.1 and neutral.margin < 0
+
+
+def test_door_prompt_scorer_uses_standard_logit_scale_and_specific_competitors() -> None:
+    encoder = CloseMarginPromptEncoder()
+    score = DoorPromptScorer(encoder).score([1.0, 0.0])
+
+    assert 0.57 < score.probability < 0.59
+    assert score.margin == pytest.approx(0.01, abs=0.001)
+    assert encoder.prompts == [
+        "a photo of a closed door",
+        "a closed interior door directly ahead",
+        "an open door",
+        "a doorway",
+        "a photo of a wall",
+        "a hallway",
+    ]
+    assert all("indoor scene" not in prompt for prompt in encoder.prompts)
 
 
 @pytest.mark.parametrize(
@@ -259,6 +317,25 @@ def test_target_signs_are_read_without_advice(text: str, expected: str, clock: C
     service = ProactiveAlertService(AlertPolicy(), clock=clock)
     alerts = service.observe(_frame(SID, texts=[(text, 0.9)]))
     assert [alert.message for alert in alerts] == [expected]
+    assert alerts[0].announce is True
+
+
+@pytest.mark.parametrize(
+    ("text", "confidence"),
+    [("EXIT", 0.59), ("WC", 0.95), ("ordinary text", 0.99)],
+)
+def test_sign_announcement_requires_keyword_length_and_confidence(
+    text: str, confidence: float, clock: Clock
+) -> None:
+    service = ProactiveAlertService(AlertPolicy(), clock=clock)
+    assert service.observe(_frame(SID, texts=[(text, confidence)])) == []
+
+
+def test_sign_keywords_are_configurable(clock: Clock) -> None:
+    service = ProactiveAlertService(AlertPolicy(sign_terms=("PLATFORM",)), clock=clock)
+    event = service.observe(_frame(SID, texts=[("PLATFORM 3", 0.9)]))[0]
+    assert event.message == "Sign: PLATFORM"
+    assert event.announce is True
 
 
 # ----- HTTP + ingestion ----------------------------------------------------------------------

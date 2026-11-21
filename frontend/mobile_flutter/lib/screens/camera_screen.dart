@@ -151,6 +151,7 @@ class _CameraScreenState extends State<CameraScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _preferences.addListener(_handlePreferencesChanged);
+    _liveKitPublisher.phaseNotifier.addListener(_handlePublisherPhaseChanged);
     _voice.onStateChanged = (_) {
       if (mounted) setState(() {});
     };
@@ -163,6 +164,10 @@ class _CameraScreenState extends State<CameraScreen>
       _handleProactiveAlerts,
     );
     unawaited(_loadServerCapabilities());
+  }
+
+  void _handlePublisherPhaseChanged() {
+    if (mounted) setState(() {});
   }
 
   void _handlePreferencesChanged() {
@@ -184,11 +189,13 @@ class _CameraScreenState extends State<CameraScreen>
 
   void _handleProactiveAlerts(List<ProactiveAlert> alerts) {
     if (!mounted || alerts.isEmpty || !_preferences.automaticWarnings) return;
-    setState(() => _latestAlert = alerts.last);
+    final announced = alerts.where((alert) => alert.announce).toList();
+    if (announced.isEmpty) return;
+    setState(() => _latestAlert = announced.last);
     unawaited(
       _alertAnnouncer
           .announce(
-            alerts,
+            announced,
             enabled: _preferences.automaticWarnings,
             languageCode: Localizations.localeOf(context).languageCode,
           )
@@ -272,20 +279,34 @@ class _CameraScreenState extends State<CameraScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Stop whenever the app is no longer visible: Home, screen lock, app
-    // switch (hidden/paused) or engine detach. `inactive` alone means the app
-    // is still in the foreground and visible but lost window focus (Android:
-    // the camera-permission dialog, the Samsung screenshot toolbar, the
-    // notification shade). Stopping there cancelled the first start and
-    // killed the preview on every screenshot (both reproduced on Samsung A51).
     switch (state) {
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
+        if (_ownerSession != null && _streamingConsent) {
+          _releaseWakeLock();
+          unawaited(_liveKitPublisher.stop(preserveBinding: true));
+        } else {
+          unawaited(_stopPreview());
+        }
       case AppLifecycleState.detached:
         unawaited(_stopPreview());
       case AppLifecycleState.inactive:
-      case AppLifecycleState.resumed:
         break;
+      case AppLifecycleState.resumed:
+        if (_phase == _CameraPhase.active &&
+            _ownerSession != null &&
+            _streamingConsent &&
+            !_liveKitPublisher.isConnected &&
+            !_liveKitPublisher.isRecovering) {
+          unawaited(_resumeStreamAfterBackground());
+        }
+    }
+  }
+
+  Future<void> _resumeStreamAfterBackground() async {
+    final connected = await _liveKitPublisher.attemptReconnect();
+    if (connected && mounted && _phase == _CameraPhase.active) {
+      _holdWakeLock();
     }
   }
 
@@ -472,6 +493,20 @@ class _CameraScreenState extends State<CameraScreen>
     if (owner != null) await _closeOwnerSession(owner);
   }
 
+  Future<void> _startAgainAfterStreamFailure() async {
+    final camera = _cameraConsent;
+    final microphone = _microphoneConsent;
+    final streaming = _streamingConsent;
+    await _stopPreview();
+    if (!mounted) return;
+    setState(() {
+      _cameraConsent = camera;
+      _microphoneConsent = microphone;
+      _streamingConsent = streaming;
+    });
+    await _startPreview();
+  }
+
   (LocalCameraSession?, OwnerSession?) _detachSessions() {
     _operation += 1;
     _detectionPoller.stop(clear: false);
@@ -636,6 +671,9 @@ class _CameraScreenState extends State<CameraScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _preferences.removeListener(_handlePreferencesChanged);
+    _liveKitPublisher.phaseNotifier.removeListener(
+      _handlePublisherPhaseChanged,
+    );
     final (session, owner) = _detachSessions();
     if (session != null) unawaited(session.dispose());
     unawaited(_liveKitPublisher.stop());
@@ -656,7 +694,7 @@ class _CameraScreenState extends State<CameraScreen>
         ScreenHeading(l10n.cameraTitle),
         const SizedBox(height: 20),
         if (_phase == _CameraPhase.active &&
-            (_session != null || _liveKitPublisher.isConnected))
+            (_session != null || _ownerSession != null))
           _buildActivePreview(context)
         else
           _buildConsentPanel(context),
@@ -668,6 +706,8 @@ class _CameraScreenState extends State<CameraScreen>
     final l10n = AppLocalizations.of(context);
     final session = _session;
     final streaming = _liveKitPublisher.isConnected;
+    final reconnecting = _liveKitPublisher.isRecovering;
+    final localPreview = session != null;
     final size = MediaQuery.sizeOf(context);
     final landscape = size.width > size.height;
     // A tall viewfinder in portrait; most of the short side in landscape.
@@ -775,14 +815,42 @@ class _CameraScreenState extends State<CameraScreen>
       stopButton,
       const SizedBox(height: 16),
       _StatusMessage(
-        icon: streaming ? Icons.wifi_tethering : Icons.visibility_outlined,
-        title: streaming
+        key: reconnecting
+            ? const Key('camera-stream-reconnecting')
+            : _liveKitPublisher.phase == LiveKitPublisherPhase.error
+            ? const Key('camera-stream-disconnected')
+            : null,
+        icon: localPreview
+            ? Icons.visibility_outlined
+            : streaming
+            ? Icons.wifi_tethering
+            : reconnecting
+            ? Icons.sync
+            : Icons.cloud_off_outlined,
+        title: localPreview
+            ? l10n.cameraPreviewActiveTitle
+            : streaming
             ? l10n.cameraLiveStreamActiveTitle
-            : l10n.cameraPreviewActiveTitle,
-        body: streaming
+            : reconnecting
+            ? l10n.connectionLiveStreamReconnecting
+            : l10n.connectionLiveStreamError,
+        body: localPreview
+            ? l10n.cameraPreviewActiveBody
+            : streaming
             ? l10n.cameraLiveStreamActiveBody
-            : l10n.cameraPreviewActiveBody,
+            : reconnecting
+            ? l10n.connectionLiveStreamReconnecting
+            : l10n.connectionLiveStreamError,
       ),
+      if (_liveKitPublisher.phase == LiveKitPublisherPhase.error) ...[
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          key: const Key('camera-stream-start-again'),
+          onPressed: _startAgainAfterStreamFailure,
+          icon: const Icon(Icons.refresh),
+          label: Text(l10n.cameraStartAgain),
+        ),
+      ],
       if (_latestAlert case final alert?) ...[
         const SizedBox(height: 16),
         ProactiveAlertBanner(alert: alert),
@@ -892,7 +960,10 @@ class _CameraScreenState extends State<CameraScreen>
       return const Center(child: CircularProgressIndicator(strokeWidth: 2));
     }
     if (session == null) {
-      return const SizedBox.shrink();
+      if (_liveKitPublisher.isRecovering) {
+        return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+      }
+      return const Center(child: Icon(Icons.cloud_off, color: Colors.white));
     }
     return FittedBox(
       fit: BoxFit.cover,

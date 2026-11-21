@@ -5,7 +5,7 @@ export function alertDisplayGroups(alerts: ProactiveAlert[]): {
   timeline: ProactiveAlert[];
 } {
   const timeline = [...alerts].sort((a, b) => b.seq - a.seq);
-  return { latest: timeline[0] ?? null, timeline };
+  return { latest: timeline.find((alert) => alert.announce) ?? null, timeline };
 }
 
 function formatTime(iso: string): string {
@@ -34,6 +34,7 @@ export function AlertsPanel({ alerts }: { alerts: ProactiveAlert[] }) {
               <li key={alert.event_id}>
                 <time dateTime={alert.timestamp}>{formatTime(alert.timestamp)}</time>
                 <p>{alert.message}</p>
+                {!alert.announce && <small>Information only — not announced</small>}
               </li>
             ))}
           </ol>

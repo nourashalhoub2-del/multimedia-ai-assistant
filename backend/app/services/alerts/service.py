@@ -46,7 +46,7 @@ TEMPLATES: dict[tuple[AlertType, bool], str] = {
     ("scene_change", False): "The camera view possibly changed.",
 }
 
-SIGN_TERMS = (
+DEFAULT_SIGN_TERMS = (
     "NO ENTRY",
     "WARNING",
     "CAUTION",
@@ -55,6 +55,10 @@ SIGN_TERMS = (
     "STOP",
     "PUSH",
     "PULL",
+    "TOILET",
+    "WC",
+    "ELEVATOR",
+    "STAIRS",
     "ممنوع الدخول",
     "تحذير",
     "احذر",
@@ -63,6 +67,27 @@ SIGN_TERMS = (
     "توقف",
     "ادفع",
     "اسحب",
+    "خروج",
+    "مرحاض",
+    "دورة مياه",
+    "مصعد",
+    "درج",
+    "سلالم",
+)
+
+DEFAULT_OBSTACLE_LABELS = (
+    "person",
+    "chair",
+    "bench",
+    "bicycle",
+    "car",
+    "dog",
+    "suitcase",
+    "potted plant",
+    "dining table",
+    "couch",
+    "bed",
+    "tv",
 )
 
 
@@ -74,8 +99,10 @@ class AlertPolicy:
     scene_change_threshold: float = 0.35
     max_events_per_session: int = 200
     max_sessions: int = 10_000
-    closed_door_min_probability: float = 0.55
-    closed_door_min_margin: float = 0.04
+    closed_door_min_probability: float = 0.32
+    closed_door_min_margin: float = -0.02
+    sign_terms: tuple[str, ...] = DEFAULT_SIGN_TERMS
+    obstacle_labels: tuple[str, ...] = DEFAULT_OBSTACLE_LABELS
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.possible_min_confidence <= self.min_confidence <= 1.0:
@@ -86,8 +113,8 @@ class AlertPolicy:
             raise ValueError("limits must be >= 1")
         if not 0.0 <= self.closed_door_min_probability <= 1.0:
             raise ValueError("closed-door probability must be between 0 and 1")
-        if not 0.0 <= self.closed_door_min_margin <= 2.0:
-            raise ValueError("closed-door margin must be between 0 and 2")
+        if not -2.0 <= self.closed_door_min_margin <= 2.0:
+            raise ValueError("closed-door margin must be between -2 and 2")
 
 
 def _norm(value: str) -> str:
@@ -120,6 +147,8 @@ class ProactiveAlertService:
         self._lock = threading.Lock()
         self._sessions: dict[UUID, _SessionState] = {}
         self._door_scorer = DoorPromptScorer(clip_text_encoder) if clip_text_encoder is not None else None
+        self._sign_terms = tuple((_norm(term), term) for term in self._policy.sign_terms if _norm(term))
+        self._obstacle_labels = {_norm(label) for label in self._policy.obstacle_labels if _norm(label)}
 
     # ----- configuration -------------------------------------------------------------
 
@@ -155,24 +184,25 @@ class ProactiveAlertService:
 
         with self._lock:
             state = self._state(evidence.session_id)
-            candidates: list[tuple[AlertType, str, str, float]] = []
+            candidates: list[tuple[AlertType, str, str, float, bool]] = []
             for key, (display, conf) in signs.items():
                 if key not in state.signs:
-                    candidates.append(("sign", key, display, conf))
+                    candidates.append(("sign", key, display, conf, True))
             door_score = self._score_door(evidence)
             if door_score is not None:
-                candidates.append(("closed_door", "closed", "", door_score))
+                candidates.append(("closed_door", "closed", "", door_score, True))
             if state.baseline_set:
                 for key, (display, conf) in texts.items():
                     if key not in state.texts and not any(sign_key in key for sign_key in signs):
-                        candidates.append(("new_text", key, display, conf))
+                        candidates.append(("new_text", key, display, conf, False))
                 for key, (display, conf) in labels.items():
                     if key not in state.labels:
-                        candidates.append(("new_object", key, display, conf))
+                        announce = key in self._obstacle_labels and conf >= p.min_confidence
+                        candidates.append(("new_object", key, display, conf, announce))
                 if not candidates and signature is not None and state.signature is not None:
                     score = change_score(state.signature, signature)
                     if score >= p.scene_change_threshold:
-                        candidates.append(("scene_change", "view", "", min(1.0, score)))
+                        candidates.append(("scene_change", "view", "", min(1.0, score), False))
 
             state.baseline_set = True
             state.texts = {k: v[0] for k, v in texts.items()}
@@ -183,31 +213,19 @@ class ProactiveAlertService:
 
             if not state.enabled:
                 return []
-            emitted: list[AlertEvent] = []
-            for alert_type, key, display, conf in candidates:
-                dedup_key = f"{alert_type}:{key}"
-                last = state.last_alerted.get(dedup_key)
-                if last is not None and now - last < timedelta(seconds=p.cooldown_seconds):
-                    continue
-                confident = alert_type in ("closed_door", "sign", "scene_change") or conf >= p.min_confidence
-                state.last_alerted[dedup_key] = now
-                state.seq += 1
-                event = AlertEvent(
-                    event_id=uuid4(),
-                    seq=state.seq,
-                    session_id=evidence.session_id,
-                    timestamp=now,
-                    alert_type=alert_type,
-                    message=TEMPLATES[(alert_type, confident)].format(value=display),
-                    frame_id=evidence.frame_id,
-                    confidence=round(conf, 4),
-                    dedup_key=dedup_key,
-                )
-                state.events.append(event)
-                while len(state.events) > p.max_events_per_session:
-                    state.events.popleft()
-                emitted.append(event)
-            return emitted
+            return self._emit(state, evidence, candidates, now)
+
+    def observe_door(self, evidence: FrameEvidence) -> list[AlertEvent]:
+        """Evaluate only the embedding-based door warning for an unstored frame."""
+        score = self._score_door(evidence)
+        if score is None:
+            return []
+        now = self._clock()
+        with self._lock:
+            state = self._state(evidence.session_id)
+            if not state.enabled:
+                return []
+            return self._emit(state, evidence, [("closed_door", "closed", "", score, True)], now)
 
     # ----- polling / lifecycle ----------------------------------------------------------
 
@@ -242,9 +260,10 @@ class ProactiveAlertService:
         found: dict[str, tuple[str, float]] = {}
         for line in evidence.ocr_lines:
             normalised = _norm(line.text)
-            for term in SIGN_TERMS:
-                key = _norm(term)
-                if key in normalised and line.confidence >= self._policy.possible_min_confidence:
+            if len(normalised) < 3 or line.confidence < self._policy.min_confidence:
+                continue
+            for key, term in self._sign_terms:
+                if key in normalised:
                     previous = found.get(key)
                     if previous is None or line.confidence > previous[1]:
                         found[key] = (term, float(line.confidence))
@@ -260,6 +279,40 @@ class ProactiveAlertService:
         ):
             return None
         return score.probability
+
+    def _emit(
+        self,
+        state: _SessionState,
+        evidence: FrameEvidence,
+        candidates: list[tuple[AlertType, str, str, float, bool]],
+        now: datetime,
+    ) -> list[AlertEvent]:
+        emitted: list[AlertEvent] = []
+        for alert_type, key, display, conf, announce in candidates:
+            dedup_key = f"{alert_type}:{key}"
+            last = state.last_alerted.get(dedup_key)
+            if last is not None and now - last < timedelta(seconds=self._policy.cooldown_seconds):
+                continue
+            confident = alert_type in ("closed_door", "sign", "scene_change") or conf >= self._policy.min_confidence
+            state.last_alerted[dedup_key] = now
+            state.seq += 1
+            event = AlertEvent(
+                event_id=uuid4(),
+                seq=state.seq,
+                session_id=evidence.session_id,
+                timestamp=now,
+                alert_type=alert_type,
+                message=TEMPLATES[(alert_type, confident)].format(value=display),
+                frame_id=evidence.frame_id,
+                confidence=round(conf, 4),
+                dedup_key=dedup_key,
+                announce=announce,
+            )
+            state.events.append(event)
+            while len(state.events) > self._policy.max_events_per_session:
+                state.events.popleft()
+            emitted.append(event)
+        return emitted
 
     def _state(self, session_id: UUID) -> _SessionState:
         state = self._sessions.get(session_id)

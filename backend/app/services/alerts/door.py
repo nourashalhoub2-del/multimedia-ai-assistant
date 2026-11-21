@@ -19,9 +19,8 @@ CLOSED_DOOR_PROMPTS = (
 COMPETING_PROMPTS = (
     "an open door",
     "a doorway",
-    "a photo of an indoor scene",
-    "a photo of an outdoor scene",
     "a photo of a wall",
+    "a hallway",
 )
 
 
@@ -36,7 +35,7 @@ class DoorPromptScore:
 class DoorPromptScorer:
     """Scores an existing image vector against fixed, local text prompts."""
 
-    def __init__(self, text_encoder: object, *, temperature: float = 20.0) -> None:
+    def __init__(self, text_encoder: object, *, temperature: float = 100.0) -> None:
         if temperature <= 0:
             raise ValueError("temperature must be positive")
         self._encoder = text_encoder

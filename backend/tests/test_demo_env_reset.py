@@ -57,7 +57,7 @@ def test_noop_when_already_safe_keeps_file_bytes(tmp_path: Path) -> None:
     out: list[str] = []
     mod.reset_env_file(env, echo=out.append)
     assert env.read_bytes() == text.encode("utf-8")
-    assert out == ["OK .env: voice/vision gates already safe."]
+    assert out == ["OK .env: requested demo gates already set."]
 
 
 def test_missing_keys_are_appended_and_reported(tmp_path: Path) -> None:
@@ -86,3 +86,33 @@ def test_safe_values_never_enable_ingest_or_sampler() -> None:
     assert mod.SAFE_VALUES["FRAME_INGESTION_ENABLED"] == "false"
     assert mod.SAFE_VALUES["LIVEKIT_FRAME_SAMPLER_ENABLED"] == "false"
     assert "MEDIA_STREAMING_ENABLED" not in mod.SAFE_VALUES
+
+
+def test_vision_mode_edits_only_ingest_and_sampler_without_printing_secrets(tmp_path: Path) -> None:
+    env = tmp_path / ".env"
+    env.write_text(
+        f"LIVEKIT_API_SECRET={SECRET}\nFRAME_INGESTION_ENABLED=false\n"
+        "LIVEKIT_FRAME_SAMPLER_ENABLED=false\nMEDIA_STREAMING_ENABLED=true\n",
+        encoding="utf-8",
+    )
+    out: list[str] = []
+    assert mod.set_demo_env_file(
+        env, mod.VISION_VALUES, action="enabled vision in", echo=out.append
+    ) == 0
+    values = mod.parse_env(env.read_text(encoding="utf-8"))
+    assert values["FRAME_INGESTION_ENABLED"] == "true"
+    assert values["LIVEKIT_FRAME_SAMPLER_ENABLED"] == "true"
+    assert values["MEDIA_STREAMING_ENABLED"] == "true"
+    assert values["LIVEKIT_API_SECRET"] == SECRET
+    printed = "\n".join(out)
+    assert "FRAME_INGESTION_ENABLED: false -> true" in printed
+    assert "LIVEKIT_FRAME_SAMPLER_ENABLED: false -> true" in printed
+    assert SECRET not in printed
+    assert "LIVEKIT_API_SECRET" not in printed
+
+
+def test_demo_start_vision_switch_runs_after_streaming_sync() -> None:
+    script = (_SCRIPTS / "demo_start.ps1").read_text(encoding="utf-8")
+    assert "[switch]$Vision" in script
+    assert script.index("--streaming', 'on'") < script.index("--vision-on")
+    assert "scripts\\demo_env_reset.py" in script

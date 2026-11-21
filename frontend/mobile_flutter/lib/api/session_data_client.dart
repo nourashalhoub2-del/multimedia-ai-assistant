@@ -143,12 +143,14 @@ class ProactiveAlert {
     required this.type,
     required this.message,
     required this.timestamp,
+    required this.announce,
   });
 
   final int sequence;
   final String type;
   final String message;
   final DateTime timestamp;
+  final bool announce;
 
   factory ProactiveAlert.fromJson(Map<String, Object?> json) {
     return ProactiveAlert(
@@ -156,6 +158,7 @@ class ProactiveAlert {
       type: json['alert_type']! as String,
       message: json['message']! as String,
       timestamp: DateTime.parse(json['timestamp']! as String).toUtc(),
+      announce: json['announce'] == true,
     );
   }
 }

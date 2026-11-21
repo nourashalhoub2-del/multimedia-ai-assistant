@@ -9,12 +9,13 @@ Run from the repo root in PowerShell. First-time setup still applies: `python sc
 | Script | What it does |
 |---|---|
 | `scripts\demo_check.ps1` | Read-only table: Docker, LiveKit container, backend `/health`, `/capabilities` states, model folders in `C:\viewsense-models`, Android phone in `flutter devices`. Use `-SkipFlutter` to skip the phone check. |
-| `scripts\demo_start.ps1 [-LanIp <ip>] [-Device <id>]` | Checks Docker → `docker compose up -d` in `livekit/` → `sync_backend_livekit_env.py --streaming on` → frees :8000 (stops it automatically only if the process is this repo's uvicorn/python backend; **asks** before stopping anything else) → opens a **backend** window and a **dashboard** window → prints the `flutter run` command with the LAN IP and the adb credential snippet. |
+| `scripts\demo_start.ps1 [-Vision] [-LanIp <ip>] [-Device <id>]` | Checks Docker → `docker compose up -d` in `livekit/` → `sync_backend_livekit_env.py --streaming on`. With `-Vision`, it then sets `FRAME_INGESTION_ENABLED=true` and `LIVEKIT_FRAME_SAMPLER_ENABLED=true` only in the gitignored root `.env`, printing old → new values for those non-secret keys. It then frees :8000, opens backend/dashboard windows, and prints the phone command. |
 | `scripts\demo_stop.ps1` | Closes those two windows, and stops leftover listeners only if they are this repo's backend or Vite → `--streaming off` → resets `VOICE_QUESTIONS_ENABLED=false`, `STT_PROVIDER=none`, `VLM_PROVIDER=mock`, `FRAME_INGESTION_ENABLED=false`, `LIVEKIT_FRAME_SAMPLER_ENABLED=false` in the root `.env` (only those keys; it prints old → new, never secrets). LiveKit keeps running. |
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\demo_check.ps1
 powershell -ExecutionPolicy Bypass -File scripts\demo_start.ps1
+powershell -ExecutionPolicy Bypass -File scripts\demo_start.ps1 -Vision
 powershell -ExecutionPolicy Bypass -File scripts\demo_stop.ps1
 ```
 
@@ -39,10 +40,10 @@ Window PIDs are kept in `%TEMP%\viewsense-demo\windows.json` (outside the repo).
    New-NetFirewallRule -DisplayName "ViewSense backend" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8000 -Profile Private
    ```
 
-3. Enable streaming and room creation. This sets `LIVEKIT_ROOM_CONTROL=livekit`; frame ingestion and sampling remain off:
+3. Enable streaming and room creation. For the complete local vision path, use `-Vision`; without it, frame ingestion and sampling remain off:
 
    ```powershell
-   python scripts/sync_backend_livekit_env.py --streaming on
+   powershell -ExecutionPolicy Bypass -File scripts\demo_start.ps1 -Vision
    ```
 
 4. Start the backend in terminal 1:
