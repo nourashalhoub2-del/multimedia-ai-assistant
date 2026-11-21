@@ -93,6 +93,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get assistStop => 'إيقاف';
 
   @override
+  String get cameraReadText => 'قراءة النص';
+
+  @override
   String get assistMoreOptions => 'خيارات إضافية';
 
   @override
@@ -413,6 +416,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsAutomaticWarnings => 'تحذيرات تلقائية';
 
   @override
+  String get settingsVibrateWarnings => 'الاهتزاز عند التحذيرات';
+
+  @override
+  String get settingsWarningSounds => 'أصوات التحذير';
+
+  @override
   String get automaticWarningTitle => 'تحذير';
 
   @override
@@ -573,6 +582,9 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get shareDialogWarning =>
       'يمكن لأي شخص يملك بيانات الاعتماد هذه مشاهدة الجلسة المباشرة حتى انتهاء صلاحيتها. شاركها فقط مع شخص تثق به.';
+
+  @override
+  String get shareScanQr => 'امسح رمز QR في لوحة المتابعة لملء الحقلين.';
 
   @override
   String get shareSessionIdLabel => 'معرّف الجلسة';

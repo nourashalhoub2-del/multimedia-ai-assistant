@@ -142,6 +142,8 @@ class ProactiveAlert {
     required this.sequence,
     required this.type,
     required this.message,
+    this.spokenMessage,
+    this.value,
     required this.timestamp,
     required this.announce,
   });
@@ -149,6 +151,8 @@ class ProactiveAlert {
   final int sequence;
   final String type;
   final String message;
+  final String? spokenMessage;
+  final String? value;
   final DateTime timestamp;
   final bool announce;
 
@@ -157,6 +161,8 @@ class ProactiveAlert {
       sequence: json['seq']! as int,
       type: json['alert_type']! as String,
       message: json['message']! as String,
+      spokenMessage: json['spoken_message'] as String?,
+      value: json['value'] as String?,
       timestamp: DateTime.parse(json['timestamp']! as String).toUtc(),
       announce: json['announce'] == true,
     );
@@ -210,6 +216,22 @@ class SessionDataClient {
     }
     try {
       return LiveObservation.fromJson(item);
+    } on FormatException {
+      throw const SessionDataException(SessionDataFailure.invalidResponse);
+    } on TypeError {
+      throw const SessionDataException(SessionDataFailure.invalidResponse);
+    }
+  }
+
+  Future<LiveTextReading> readLatestText(OwnerSession session) async {
+    final response = await _sendAuthorized(
+      session,
+      'sessions/${session.sessionId}/read-text',
+      {'session_id': session.sessionId},
+    );
+    _expectSessionId(response['session_id'], session.sessionId);
+    try {
+      return LiveTextReading.fromJson(response);
     } on FormatException {
       throw const SessionDataException(SessionDataFailure.invalidResponse);
     } on TypeError {

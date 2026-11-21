@@ -260,6 +260,12 @@ abstract class AppLocalizations {
   /// **'Stop'**
   String get assistStop;
 
+  /// No description provided for @cameraReadText.
+  ///
+  /// In en, this message translates to:
+  /// **'Read text'**
+  String get cameraReadText;
+
   /// No description provided for @assistMoreOptions.
   ///
   /// In en, this message translates to:
@@ -800,6 +806,18 @@ abstract class AppLocalizations {
   /// **'Automatic warnings'**
   String get settingsAutomaticWarnings;
 
+  /// No description provided for @settingsVibrateWarnings.
+  ///
+  /// In en, this message translates to:
+  /// **'Vibrate on warnings'**
+  String get settingsVibrateWarnings;
+
+  /// No description provided for @settingsWarningSounds.
+  ///
+  /// In en, this message translates to:
+  /// **'Warning sounds'**
+  String get settingsWarningSounds;
+
   /// No description provided for @automaticWarningTitle.
   ///
   /// In en, this message translates to:
@@ -1087,6 +1105,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Anyone with this credential can view the live session until it expires. Share it only with someone you trust.'**
   String get shareDialogWarning;
+
+  /// No description provided for @shareScanQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan this QR code on the dashboard to fill both fields.'**
+  String get shareScanQr;
 
   /// No description provided for @shareSessionIdLabel.
   ///

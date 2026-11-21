@@ -34,6 +34,7 @@ from app.services.vision.image_validation import ImageLimits  # noqa: E402
 from app.services.vision.ingestion import FrameIngestionService  # noqa: E402
 from app.services.vision.pipeline import VisionPipeline  # noqa: E402
 from app.services.vision.providers import RawDetection, RawOcrLine  # noqa: E402
+from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache  # noqa: E402
 
 
 class FakeDetector:
@@ -103,6 +104,7 @@ def ingestion(session_registry, memory_store, fake_clock, detector, monotonic) -
         retention=timedelta(hours=1),
         clock=fake_clock,
         monotonic=monotonic,
+        vlm_frame_cache=EphemeralVlmFrameCache(),
     )
 
 
@@ -144,6 +146,31 @@ def send(client, session_id, token, data=None, *, fake_clock=None, ctype="image/
         h["X-Captured-At"] = captured or fake_clock.now.isoformat()
     h.update(headers or {})
     return client.post(f"/api/v1/sessions/{session_id}/frames", content=png() if data is None else data, headers=h)
+
+
+def test_read_text_refreshes_stale_newest_frame(frame_client, fake_clock) -> None:
+    sid, token = start(frame_client)
+    assert send(frame_client, sid, token, fake_clock=fake_clock).status_code == 200
+    fake_clock.advance(4)
+    response = frame_client.post(
+        f"/api/v1/sessions/{sid}/read-text",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200
+    assert response.json()["refreshed"] is True
+    assert [line["text"] for line in response.json()["ocr_lines"]] == ["EXIT"]
+
+
+def test_latest_appearance_is_owner_scoped_and_derived_from_cached_frame(frame_client, fake_clock) -> None:
+    sid, token = start(frame_client)
+    assert send(frame_client, sid, token, png(color=(20, 80, 220)), fake_clock=fake_clock).status_code == 200
+    response = frame_client.get(
+        f"/api/v1/sessions/{sid}/appearance",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200
+    assert response.json()["primary_color"] in {"blue", "white"}
+    assert response.json()["brightness"] in {"normal", "bright"}
 
 
 # ----- gating -----------------------------------------------------------------------------

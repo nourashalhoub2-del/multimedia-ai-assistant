@@ -122,6 +122,20 @@ class _PreferencesPanelState extends State<_PreferencesPanel> {
             onChanged: _preferences.setAutomaticWarnings,
             title: Text(l10n.settingsAutomaticWarnings),
           ),
+          SwitchListTile(
+            key: const Key('settings-vibrate-warnings'),
+            contentPadding: EdgeInsetsDirectional.zero,
+            value: _preferences.vibrateOnWarnings,
+            onChanged: _preferences.setVibrateOnWarnings,
+            title: Text(l10n.settingsVibrateWarnings),
+          ),
+          SwitchListTile(
+            key: const Key('settings-warning-sounds'),
+            contentPadding: EdgeInsetsDirectional.zero,
+            value: _preferences.warningSounds,
+            onChanged: _preferences.setWarningSounds,
+            title: Text(l10n.settingsWarningSounds),
+          ),
         ],
       ),
     );

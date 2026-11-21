@@ -171,3 +171,16 @@ def test_read_text_keeps_reading_order() -> None:
     ]
     draft = ask("Read the sign", [frame(1, lines=lines)])
     assert draft.answer_text == 'The text reads: "EXIT", "Platform 2".'
+
+
+def test_read_text_reads_all_usable_lines_and_skips_junk() -> None:
+    lines = [
+        OcrLine(text=text, confidence=confidence, bbox=BoundingBox(
+            x_min=0.1, y_min=0.1 + index * 0.1, x_max=0.8, y_max=0.15 + index * 0.1
+        ))
+        for index, (text, confidence) in enumerate([
+            ("First", 0.9), ("Second", 0.8), ("x", 0.99), ("faint", 0.4), ("Fourth", 0.7)
+        ])
+    ]
+    draft = ask("what does it say", [frame(1, lines=lines)])
+    assert draft.answer_text == 'The text reads: "First", "Second", "Fourth".'

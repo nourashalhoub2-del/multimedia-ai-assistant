@@ -22,6 +22,18 @@ _REGISTRY: SessionRegistry | None = None
 _SESSION_RATE_LIMITER: SlidingWindowRateLimiter | None = None
 _ROOM_CONTROLLER: RoomController | None = None
 _VISUAL_MEMORY: VisualMemory | None = None
+_SEMANTIC_SEARCH_LIMITER: SlidingWindowRateLimiter | None = None
+
+
+def init_semantic_search_rate_limiter(limiter: SlidingWindowRateLimiter | None) -> None:
+    global _SEMANTIC_SEARCH_LIMITER
+    _SEMANTIC_SEARCH_LIMITER = limiter
+
+
+def get_semantic_search_rate_limiter() -> SlidingWindowRateLimiter:
+    if _SEMANTIC_SEARCH_LIMITER is None:
+        raise RuntimeError("Semantic search rate limiter is not initialized")
+    return _SEMANTIC_SEARCH_LIMITER
 
 
 def init_visual_memory(memory: VisualMemory | None) -> None:
@@ -205,8 +217,18 @@ def get_question_service(
     vlm: Annotated[VlmProvider, Depends(get_vlm_provider)],
     settings: Annotated[Settings, Depends(get_settings)],
     memory: Annotated[VisualMemory | None, Depends(get_visual_memory_optional)] = None,
+    ingestion: Annotated[object | None, Depends(get_frame_ingestion_optional)] = None,
 ) -> QuestionService:
-    return QuestionService(store=store, vlm=vlm, settings=settings, visual_memory=memory)
+    prepare = getattr(ingestion, "read_latest_text", None)
+    analyze = getattr(ingestion, "analyze_latest_appearance", None)
+    return QuestionService(
+        store=store,
+        vlm=vlm,
+        settings=settings,
+        visual_memory=memory,
+        prepare_current_text=prepare if callable(prepare) else None,
+        analyze_current_frame=analyze if callable(analyze) else None,
+    )
 
 
 def reset_dependency_caches_for_tests() -> None:

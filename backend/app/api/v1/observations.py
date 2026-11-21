@@ -16,12 +16,17 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from app.api.auth import PrincipalDep, authorize_session
-from app.api.deps import get_visual_memory
-from app.core.exceptions import FrameRejectedError
+from app.api.deps import (
+    get_frame_ingestion_optional,
+    get_semantic_search_rate_limiter,
+    get_visual_memory,
+)
+from app.core.exceptions import FrameRejectedError, ServiceUnavailableError, TooManyRequestsError
 from app.schemas.errors import ErrorResponse
 from app.schemas.evidence import AnalysisRun, FrameEvidence, ObjectDetection, OcrLine
 from app.services.memory.query import InvalidCursor, InvalidQuery, ObservationQuery
 from app.services.memory.visual_memory import VisualMemory
+from app.services.sessions.rate_limit import SlidingWindowRateLimiter
 
 router = APIRouter(tags=["observations"])
 
@@ -59,6 +64,42 @@ class ObservationsResponse(BaseModel):
     next_cursor: str | None = None
 
 
+class ReadTextResponse(BaseModel):
+    session_id: UUID
+    observation_id: UUID | None = None
+    captured_at: datetime | None = None
+    ocr_lines: list[OcrLine] = Field(default_factory=list)
+    refreshed: bool = False
+
+
+class AppearanceResponse(BaseModel):
+    session_id: UUID
+    observation_id: UUID
+    captured_at: datetime
+    primary_color: str
+    secondary_color: str | None = None
+    brightness: str
+    mixed: bool
+
+
+class SemanticSearchRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=200)
+    limit: int = Field(default=12, ge=1, le=20)
+
+
+class SemanticSearchMatch(BaseModel):
+    observation_id: UUID
+    captured_at: datetime
+    objects: list[str]
+    text: list[str]
+    similarity: float = Field(ge=0.0, le=1.0)
+
+
+class SemanticSearchResponse(BaseModel):
+    session_id: UUID
+    matches: list[SemanticSearchMatch]
+
+
 @router.get(
     "/sessions/{session_id}/observations",
     response_model=ObservationsResponse,
@@ -90,4 +131,96 @@ def list_observations(
         session_id=session_id,
         observations=[Observation.from_evidence(e) for e in page.observations],
         next_cursor=page.next_cursor,
+    )
+
+
+@router.post(
+    "/sessions/{session_id}/read-text",
+    response_model=ReadTextResponse,
+    summary="Read all text in the newest session frame",
+)
+def read_latest_text(
+    session_id: UUID,
+    principal: PrincipalDep,
+    ingestion: Annotated[object | None, Depends(get_frame_ingestion_optional)],
+) -> ReadTextResponse:
+    authorize_session(principal, session_id, ("owner",))
+    if ingestion is None:
+        raise ServiceUnavailableError("Frame analysis is unavailable.", error="frame_analysis_unavailable")
+    outcome = ingestion.read_latest_text(session_id, max_age_seconds=3.0)
+    return ReadTextResponse(
+        session_id=session_id,
+        observation_id=outcome.frame_id,
+        captured_at=outcome.captured_at,
+        ocr_lines=list(outcome.lines),
+        refreshed=outcome.refreshed,
+    )
+
+
+@router.get(
+    "/sessions/{session_id}/appearance",
+    response_model=AppearanceResponse,
+    summary="Analyze central colour and brightness in the newest frame",
+)
+def latest_appearance(
+    session_id: UUID,
+    principal: PrincipalDep,
+    ingestion: Annotated[object | None, Depends(get_frame_ingestion_optional)],
+) -> AppearanceResponse:
+    authorize_session(principal, session_id, ("owner",))
+    if ingestion is None:
+        raise ServiceUnavailableError("Frame analysis is unavailable.", error="frame_analysis_unavailable")
+    result = ingestion.analyze_latest_appearance(session_id)
+    if result is None:
+        raise ServiceUnavailableError("The newest frame is unavailable.", error="newest_frame_unavailable")
+    frame_id, captured_at, appearance = result
+    return AppearanceResponse(
+        session_id=session_id,
+        observation_id=frame_id,
+        captured_at=captured_at,
+        primary_color=appearance.primary_color,
+        secondary_color=appearance.secondary_color,
+        brightness=appearance.brightness,
+        mixed=appearance.mixed,
+    )
+
+
+@router.post(
+    "/sessions/{session_id}/semantic-search",
+    response_model=SemanticSearchResponse,
+    summary="Find this session's frames by text-to-image similarity",
+)
+def semantic_search(
+    session_id: UUID,
+    body: SemanticSearchRequest,
+    principal: PrincipalDep,
+    ingestion: Annotated[object | None, Depends(get_frame_ingestion_optional)],
+    limiter: Annotated[SlidingWindowRateLimiter, Depends(get_semantic_search_rate_limiter)],
+) -> SemanticSearchResponse:
+    authorize_session(principal, session_id, ("owner", "viewer"))
+    decision = limiter.check(f"{session_id}:{principal.role}")
+    if not decision.allowed:
+        raise TooManyRequestsError(
+            "Semantic search rate limit exceeded.",
+            retry_after_seconds=decision.retry_after_seconds,
+            error="semantic_search_rate_limited",
+        )
+    if ingestion is None:
+        raise ServiceUnavailableError("Semantic search is unavailable.", error="semantic_search_unavailable")
+    try:
+        hits = ingestion.search_by_meaning(session_id, body.text, limit=body.limit)
+    except (RuntimeError, ValueError) as exc:
+        raise ServiceUnavailableError("Semantic search is unavailable.", error="semantic_search_unavailable") from exc
+    return SemanticSearchResponse(
+        session_id=session_id,
+        matches=[
+            SemanticSearchMatch(
+                observation_id=hit.evidence.frame_id,
+                captured_at=hit.evidence.captured_at,
+                objects=[item.label for item in hit.evidence.detections],
+                text=[line.text for line in hit.evidence.ocr_lines],
+                similarity=hit.similarity,
+            )
+            for hit in hits
+        ],
     )

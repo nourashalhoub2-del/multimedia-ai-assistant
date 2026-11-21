@@ -8,11 +8,13 @@ import '../api/session_data_client.dart';
 import '../api/viewer_grant_client.dart';
 import '../camera/local_camera.dart';
 import '../l10n/app_localizations.dart';
+import '../localization/detector_label_localizer.dart';
 import '../livekit/livekit_publisher.dart';
 import '../livekit/livekit_token_client.dart';
 import '../livekit/operator_messages.dart';
 import '../livekit/publisher_consent.dart';
 import '../platform/screen_wake_lock.dart';
+import '../platform/warning_haptics.dart';
 import '../session/capabilities.dart';
 import '../session/answer_language_guard.dart';
 import '../session/owner_session.dart';
@@ -20,6 +22,7 @@ import '../settings/app_preferences.dart';
 import '../speech/answer_playback.dart';
 import '../speech/answer_playback_port.dart';
 import '../speech/proactive_alert_announcer.dart';
+import '../speech/warning_sounds.dart';
 import '../speech/voice_question_controller.dart';
 import '../theme/app_colors.dart';
 import '../widgets/detection_overlay.dart';
@@ -58,6 +61,7 @@ class CameraScreen extends StatefulWidget {
     this.answerPlayback,
     this.voiceController,
     this.preferences,
+    this.labelLocalizer,
     this.onOwnerSessionChanged,
     this.isActive = true,
   });
@@ -72,6 +76,7 @@ class CameraScreen extends StatefulWidget {
   final AnswerPlaybackPort? answerPlayback;
   final VoiceQuestionController? voiceController;
   final AppPreferences? preferences;
+  final DetectorLabelLocalizer? labelLocalizer;
   final ValueChanged<OwnerSession?>? onOwnerSessionChanged;
   final bool isActive;
 
@@ -108,6 +113,15 @@ class _CameraScreenState extends State<CameraScreen>
   late final ProactiveAlertPoller _alertPoller;
   late final ProactiveAlertAnnouncer _alertAnnouncer = ProactiveAlertAnnouncer(
     _answerPlayback,
+    haptics: const SystemWarningHaptics(),
+    sounds: _warningSoundOutput,
+    translateLabel: _labelLocalizer.translate,
+  );
+  late final DetectorLabelLocalizer _labelLocalizer =
+      widget.labelLocalizer ?? DetectorLabelLocalizer();
+  late final SystemWarningSoundOutput _warningSoundOutput = SystemWarningSoundOutput();
+  late final WarningToneRepeater _warningToneRepeater = WarningToneRepeater(
+    _warningSoundOutput.play,
   );
   final ObjectAnnouncementDeduplicator _announcementDeduplicator =
       ObjectAnnouncementDeduplicator();
@@ -115,6 +129,7 @@ class _CameraScreenState extends State<CameraScreen>
       ObjectAnnouncementDeduplicator();
   bool _wakeLockHeld = false;
   bool _shareInFlight = false;
+  bool _readTextInFlight = false;
   bool get _announceObjects => _preferences.announceObjects;
   LiveObservation? _latestObservation;
   ProactiveAlert? _latestAlert;
@@ -164,6 +179,16 @@ class _CameraScreenState extends State<CameraScreen>
       _handleProactiveAlerts,
     );
     unawaited(_loadServerCapabilities());
+    if (widget.labelLocalizer == null) unawaited(_loadDetectorLabels());
+  }
+
+  Future<void> _loadDetectorLabels() async {
+    try {
+      await _labelLocalizer.load();
+      if (mounted) setState(() {});
+    } on Object {
+      // English detector labels remain available if the optional map cannot load.
+    }
   }
 
   void _handlePublisherPhaseChanged() {
@@ -184,6 +209,10 @@ class _CameraScreenState extends State<CameraScreen>
       _latestAlert = null;
       unawaited(_answerPlayback.stop());
     }
+    if (!_preferences.warningSounds) {
+      _warningToneRepeater.stop();
+      unawaited(_warningSoundOutput.stop());
+    }
     if (mounted) setState(() {});
   }
 
@@ -198,6 +227,8 @@ class _CameraScreenState extends State<CameraScreen>
             announced,
             enabled: _preferences.automaticWarnings,
             languageCode: Localizations.localeOf(context).languageCode,
+            vibrate: _preferences.vibrateOnWarnings,
+            playSounds: _preferences.warningSounds,
           )
           .catchError((Object _) {}),
     );
@@ -210,6 +241,10 @@ class _CameraScreenState extends State<CameraScreen>
       return;
     }
     setState(() => _latestObservation = observation);
+    _warningToneRepeater.observe(
+      observation,
+      enabled: _preferences.automaticWarnings && _preferences.warningSounds,
+    );
     if (_announceObjects && observation != null) {
       unawaited(_announceNewEvidence(observation));
     }
@@ -238,6 +273,42 @@ class _CameraScreenState extends State<CameraScreen>
       messages.join('. '),
       languageCode: Localizations.localeOf(context).languageCode,
     );
+  }
+
+  Future<void> _readAllText() async {
+    final owner = _ownerSession;
+    if (owner == null || _readTextInFlight) return;
+    setState(() => _readTextInFlight = true);
+    try {
+      final reading = await _sessionDataClient.readLatestText(owner);
+      if (!mounted) return;
+      final lines = reading.lines
+          .where((line) => line.text.trim().length >= 2 && line.confidence >= 0.6)
+          .toList(growable: false);
+      if (lines.isEmpty) {
+        await _answerPlayback.speakText(
+          "I can't read any text right now.",
+          languageCode: 'en',
+        );
+      } else {
+        for (final line in lines) {
+          final language = line.language?.toLowerCase().startsWith('ar') == true ||
+                  RegExp(r'[\u0600-\u06ff]').hasMatch(line.text)
+              ? 'ar'
+              : 'en';
+          await _answerPlayback.speakText(line.text.trim(), languageCode: language);
+        }
+      }
+    } on Object {
+      if (mounted) {
+        await _answerPlayback.speakText(
+          "I can't read any text right now.",
+          languageCode: 'en',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _readTextInFlight = false);
+    }
   }
 
   Future<void> _loadServerCapabilities() async {
@@ -510,6 +581,8 @@ class _CameraScreenState extends State<CameraScreen>
   (LocalCameraSession?, OwnerSession?) _detachSessions() {
     _operation += 1;
     _detectionPoller.stop(clear: false);
+    _warningToneRepeater.stop();
+    unawaited(_warningSoundOutput.stop());
     _alertPoller.stop();
     _latestObservation = null;
     _latestAlert = null;
@@ -682,6 +755,7 @@ class _CameraScreenState extends State<CameraScreen>
       unawaited(_answerPlayback.dispose());
     }
     if (_ownsVoiceController) unawaited(_voice.dispose());
+    unawaited(_warningSoundOutput.dispose());
     if (_ownsPreferences) _preferences.dispose();
     super.dispose();
   }
@@ -741,6 +815,8 @@ class _CameraScreenState extends State<CameraScreen>
               DetectionOverlay(
                 detections: _latestObservation!.detections,
                 ocrLines: _latestObservation!.ocrLines,
+                labelTranslations: _labelLocalizer.arabicLabels,
+                languageCode: Localizations.localeOf(context).languageCode,
               ),
             if (streaming)
               PositionedDirectional(
@@ -813,6 +889,21 @@ class _CameraScreenState extends State<CameraScreen>
 
     final controls = <Widget>[
       stopButton,
+      const SizedBox(height: 12),
+      OutlinedButton.icon(
+        key: const Key('camera-read-text'),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(56),
+        ),
+        onPressed: _ownerSession == null || _readTextInFlight ? null : _readAllText,
+        icon: _readTextInFlight
+            ? const SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.record_voice_over_outlined),
+        label: Text(l10n.cameraReadText),
+      ),
       const SizedBox(height: 16),
       _StatusMessage(
         key: reconnecting
@@ -928,7 +1019,10 @@ class _CameraScreenState extends State<CameraScreen>
     final seen = <String>{};
     for (final detection
         in _latestObservation?.detections ?? const <LiveDetection>[]) {
-      final label = detection.label.trim();
+      final label = _labelLocalizer.translate(
+        detection.label,
+        Localizations.localeOf(context).languageCode,
+      );
       if (label.isNotEmpty && seen.add(label.toLowerCase())) names.add(label);
     }
     return names;

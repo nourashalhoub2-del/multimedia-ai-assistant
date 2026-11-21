@@ -37,6 +37,8 @@ def _kwargs(method: str, path: str, session_id: str) -> dict[str, Any]:
         return {"params": {"session_id": session_id}}
     if path == "/api/v1/livekit/token":
         return {"json": {"session_id": session_id, "role": "publisher"}}
+    if path.endswith("/semantic-search"):
+        return {"json": {"text": "door"}}
     if path.endswith("/consent"):
         return {"json": FULL_CONSENT}
     return {}
@@ -51,6 +53,9 @@ ROUTE_MATRIX: list[tuple[str, str]] = sorted(
         ("POST", "/api/v1/sessions/{session_id}/end"),
         ("DELETE", "/api/v1/sessions/{session_id}"),
         ("GET", "/api/v1/sessions/{session_id}/observations"),
+        ("POST", "/api/v1/sessions/{session_id}/read-text"),
+        ("GET", "/api/v1/sessions/{session_id}/appearance"),
+        ("POST", "/api/v1/sessions/{session_id}/semantic-search"),
     }
 )
 

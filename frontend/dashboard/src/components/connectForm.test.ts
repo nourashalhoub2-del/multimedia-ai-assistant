@@ -31,6 +31,14 @@ describe("connect form input", () => {
     },
   );
 
+  it("accepts the phone QR payload in the Paste both field", () => {
+    expect(connectValuesFromPaste("combined", `${sessionId} ${credential}`)).toEqual({
+      sessionId,
+      credential,
+    });
+    expect(connectValuesFromPaste("combined", sessionId)).toEqual({});
+  });
+
   it("trims a session ID pasted by itself", () => {
     expect(connectValuesFromPaste("sessionId", `\r\n ${sessionId} \n`)).toEqual({ sessionId });
   });

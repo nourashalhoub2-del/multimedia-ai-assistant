@@ -31,6 +31,7 @@ class AnswerPlayback implements AnswerPlaybackPort {
     await stop();
     final tts = _tts ??= FlutterTts();
     _playing = true;
+    await tts.awaitSpeakCompletion(true);
     await tts.setLanguage(languageCode.startsWith('ar') ? 'ar' : 'en-US');
     await tts.speak(text);
     _playing = false;

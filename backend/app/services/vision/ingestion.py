@@ -37,14 +37,16 @@ from app.core.exceptions import (
     ServiceUnavailableError,
     TooManyRequestsError,
 )
-from app.schemas.evidence import FrameEvidence
+from app.schemas.evidence import FrameEvidence, OcrLine
 from app.services.memory.visual_memory import VisualMemory, VisualMemoryRefused
 from app.services.sessions.rate_limit import SlidingWindowRateLimiter
 from app.services.sessions.registry import SessionRegistry
 from app.services.storage.memory_store import SessionStore
 from app.services.vision.embeddings.similarity import cosine_distance
+from app.services.vision.color_brightness import SceneAppearance, analyze_central_region
 from app.services.vision.image_validation import ImageValidationError
 from app.services.vision.pipeline import ConsentRequired, ProcessingCancelled, VisionResult
+from app.services.vision.preprocessing import DecodedImage
 from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
 from app.services.vision.factory import VisionRuntime
 from app.services.vision.frame_persistence import persist_frame_metadata
@@ -64,6 +66,20 @@ class IngestOutcome:
     quality_issues: tuple[str, ...]
     timings_ms: dict[str, float]
     stored: bool
+
+
+@dataclass(frozen=True)
+class ReadTextOutcome:
+    frame_id: UUID | None
+    captured_at: datetime | None
+    lines: tuple[OcrLine, ...]
+    refreshed: bool = False
+
+
+@dataclass(frozen=True)
+class SemanticFrameHit:
+    evidence: FrameEvidence
+    similarity: float
 
 
 @dataclass
@@ -256,6 +272,80 @@ class FrameIngestionService:
         removed = self._store.delete_frames(session_id)
         removed_memory = self._memory.delete_session(session_id)
         return removed + removed_memory
+
+    def read_latest_text(self, session_id: UUID, *, max_age_seconds: float = 3.0) -> ReadTextOutcome:
+        """Return readable OCR lines, refreshing stale OCR from the ephemeral newest frame."""
+        self._require_camera_consent(session_id)
+        recent = self._store.list_recent_frame_evidence(session_id, limit=1)
+        if not recent:
+            return ReadTextOutcome(None, None, ())
+        evidence = recent[0]
+        ocr_run = evidence.provenance.ocr if evidence.provenance is not None else None
+        stale = (
+            ocr_run is None
+            or ocr_run.status != "ok"
+            or (self._clock() - evidence.captured_at).total_seconds() > max_age_seconds
+        )
+        refreshed = False
+        if stale and self._vlm_frame_cache is not None:
+            cached = self._vlm_frame_cache.get(session_id, evidence.frame_id)
+            if cached is not None:
+                lines, run = self._runtime.pipeline().read_text(
+                    DecodedImage(cached.width, cached.height, cached.rgb)
+                )
+                if run.status == "ok" and evidence.provenance is not None:
+                    provenance = evidence.provenance.model_copy(update={"ocr": run})
+                    evidence = evidence.model_copy(update={"ocr_lines": lines, "provenance": provenance})
+                    self._store.refresh_frame(evidence)
+                    self._memory.refresh(evidence, retention=self._retention, now=self._clock())
+                    refreshed = True
+        lines = tuple(
+            sorted(
+                (line for line in evidence.ocr_lines if len(line.text.strip()) >= 2 and line.confidence >= 0.6),
+                key=lambda line: (round(line.bbox.y_min, 2), line.bbox.x_min),
+            )
+        )
+        return ReadTextOutcome(evidence.frame_id, evidence.captured_at, lines, refreshed)
+
+    def analyze_latest_appearance(self, session_id: UUID) -> tuple[UUID, datetime, SceneAppearance] | None:
+        """Analyze colour and luminance from the newest ephemeral frame preview."""
+        self._require_camera_consent(session_id)
+        recent = self._store.list_recent_frame_evidence(session_id, limit=1)
+        if not recent or self._vlm_frame_cache is None:
+            return None
+        evidence = recent[0]
+        cached = self._vlm_frame_cache.get(session_id, evidence.frame_id)
+        if cached is None:
+            return None
+        return (
+            evidence.frame_id,
+            evidence.captured_at,
+            analyze_central_region(cached.rgb, cached.width, cached.height),
+        )
+
+    def search_by_meaning(self, session_id: UUID, text: str, *, limit: int = 12) -> list[SemanticFrameHit]:
+        """Encode text with CLIP and search derived frame evidence in one session."""
+        query = text.strip()
+        if not query or len(query) > 200:
+            raise ValueError("search text must contain 1 to 200 characters")
+        embed_text = getattr(self._runtime.pipeline().embedder, "embed_text", None)
+        if not callable(embed_text):
+            raise RuntimeError("text-to-image search is unavailable")
+        vector = embed_text(query)
+        hits = self._memory.search_similar(session_id, vector, limit=max(1, min(limit, 20)))
+        evidence_by_id = {
+            item.frame_id: item
+            for item in self._memory.fetch_observations(session_id, [hit.frame_id for hit in hits])
+            if item.session_id == session_id
+        }
+        return [
+            SemanticFrameHit(
+                evidence=evidence_by_id[hit.frame_id],
+                similarity=max(0.0, min(1.0, 1.0 - hit.distance / 2.0)),
+            )
+            for hit in hits
+            if hit.frame_id in evidence_by_id
+        ]
 
     def sweep(self) -> int:
         """Forget sessions that are no longer active; purge expired visual memory.

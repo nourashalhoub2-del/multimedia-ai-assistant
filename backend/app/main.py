@@ -18,6 +18,7 @@ from app.api.deps import (
     init_room_controller,
     init_token_rate_limiter,
     init_session_rate_limiter,
+    init_semantic_search_rate_limiter,
     init_session_registry,
 )
 from app.services.vlm.factory import create_vlm_provider
@@ -70,6 +71,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             window_seconds=settings.session_create_rate_window_seconds,
         )
     )
+    init_semantic_search_rate_limiter(
+        SlidingWindowRateLimiter(
+            max_requests=settings.semantic_search_rate_limit_per_minute,
+            window_seconds=60,
+        )
+    )
     rooms = create_room_controller(settings)
     init_room_controller(rooms)
     init_token_rate_limiter(
@@ -108,7 +115,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.pg_visual_memory_conn = pg_visual_conn
     init_visual_memory(visual_memory)
     vlm_frame_cache = None
-    if settings.vlm_provider.strip().lower() == "local_smol":
+    if settings.frame_ingestion_enabled or settings.vlm_provider.strip().lower() == "local_smol":
         from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
 
         vlm_frame_cache = EphemeralVlmFrameCache()

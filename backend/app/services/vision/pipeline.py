@@ -401,6 +401,10 @@ class VisionPipeline:
             return [], AnalysisRun(status="failed", issue="error", latency_ms=_ms(started), **run)
         return result, AnalysisRun(status="ok", latency_ms=_ms(started), **run)
 
+    def read_text(self, image: DecodedImage) -> tuple[list[OcrLine], AnalysisRun]:
+        """Run only OCR for an already-decoded ephemeral frame."""
+        return self._read(image, [])
+
     def _embed(self, decoded, issues: list[str]) -> tuple[list[float] | None, AnalysisRun]:
         if self.embedder is None:
             return None, AnalysisRun(provider="none", status="unavailable")

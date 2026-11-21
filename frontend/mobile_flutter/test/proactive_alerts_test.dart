@@ -5,10 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:viewsense_flutter/api/session_data_client.dart';
 import 'package:viewsense_flutter/l10n/app_localizations.dart';
 import 'package:viewsense_flutter/localization/locale_controller.dart';
+import 'package:viewsense_flutter/localization/detector_label_localizer.dart';
 import 'package:viewsense_flutter/screens/settings_screen.dart';
+import 'package:viewsense_flutter/platform/warning_haptics.dart';
 import 'package:viewsense_flutter/settings/app_preferences.dart';
 import 'package:viewsense_flutter/speech/answer_playback_port.dart';
 import 'package:viewsense_flutter/speech/proactive_alert_announcer.dart';
+import 'package:viewsense_flutter/speech/warning_sounds.dart';
 import 'package:viewsense_flutter/widgets/proactive_alert_banner.dart';
 
 void main() {
@@ -16,6 +19,7 @@ void main() {
     sequence: 1,
     type: 'closed_door',
     message: 'Possibly a closed door ahead.',
+    spokenMessage: 'Maybe a closed door ahead.',
     timestamp: DateTime.utc(2026, 11, 21),
     announce: true,
   );
@@ -28,7 +32,7 @@ void main() {
     expect(playback.spoken, isEmpty);
 
     await announcer.announce([alert], enabled: true, languageCode: 'ar');
-    expect(playback.spoken, ['ar:Possibly a closed door ahead.']);
+    expect(playback.spoken, ['ar:ربما باب مغلق أمامك.']);
 
     final informational = ProactiveAlert(
       sequence: 2,
@@ -43,6 +47,70 @@ void main() {
       languageCode: 'en',
     );
     expect(playback.spoken, hasLength(1));
+  });
+
+  test('warning types select distinct vibration patterns', () async {
+    final playback = _Playback();
+    final haptics = _Haptics();
+    final announcer = ProactiveAlertAnnouncer(playback, haptics: haptics);
+    final alerts = [
+      alert,
+      ProactiveAlert(sequence: 2, type: 'sign', message: 'Sign: EXIT', spokenMessage: 'Text: EXIT', timestamp: alert.timestamp, announce: true),
+      ProactiveAlert(sequence: 3, type: 'new_object', message: 'New object in view: chair', spokenMessage: 'chair.', timestamp: alert.timestamp, announce: true),
+      ProactiveAlert(sequence: 4, type: 'new_text', message: 'Info', timestamp: alert.timestamp, announce: false),
+    ];
+
+    await announcer.announce(alerts, enabled: true, languageCode: 'en');
+    expect(haptics.patterns, [
+      WarningVibrationPattern.doorTwoShort,
+      WarningVibrationPattern.signOneLong,
+      WarningVibrationPattern.obstacleThreeShort,
+    ]);
+    haptics.patterns.clear();
+    await announcer.announce(alerts, enabled: true, languageCode: 'en', vibrate: false);
+    expect(haptics.patterns, isEmpty);
+  });
+
+  test('warning tone plays before spoken text and can be disabled', () async {
+    final events = <String>[];
+    final playback = _Playback(events: events);
+    final sounds = _Sounds(events);
+    final announcer = ProactiveAlertAnnouncer(playback, sounds: sounds);
+
+    await announcer.announce([alert], enabled: true, languageCode: 'en');
+    expect(events, ['tone:door', 'speak']);
+    events.clear();
+    await announcer.announce([alert], enabled: true, languageCode: 'en', playSounds: false);
+    expect(events, ['speak']);
+  });
+
+  test('wall warning uses Arabic speech when the app language is Arabic', () async {
+    final playback = _Playback();
+    final announcer = ProactiveAlertAnnouncer(playback);
+    final wall = ProactiveAlert(
+      sequence: 9,
+      type: 'wall',
+      message: 'Wall close ahead.',
+      spokenMessage: 'Wall close ahead.',
+      timestamp: alert.timestamp,
+      announce: true,
+    );
+    await announcer.announce([wall], enabled: true, languageCode: 'ar');
+    expect(playback.spoken, ['ar:حائط قريب أمامك']);
+  });
+
+  test('Arabic object and door warnings use translated concise phrases', () async {
+    final playback = _Playback();
+    final labels = DetectorLabelLocalizer.fromMap({'chair': 'كرسي'});
+    final announcer = ProactiveAlertAnnouncer(playback, translateLabel: labels.translate);
+    final warnings = [
+      ProactiveAlert(sequence: 10, type: 'new_object', message: 'New object in view: chair', spokenMessage: 'Chair.', value: 'chair', timestamp: alert.timestamp, announce: true),
+      ProactiveAlert(sequence: 11, type: 'new_object', message: 'Possibly a new object in view: chair', spokenMessage: 'Maybe a chair.', value: 'chair', timestamp: alert.timestamp, announce: true),
+      ProactiveAlert(sequence: 12, type: 'closed_door', message: 'Closed door detected ahead.', spokenMessage: 'Closed door ahead.', value: 'closed door', timestamp: alert.timestamp, announce: true),
+      ProactiveAlert(sequence: 13, type: 'closed_door', message: 'Possible closed door detected ahead.', spokenMessage: 'Maybe a closed door ahead.', value: 'closed door', timestamp: alert.timestamp, announce: true),
+    ];
+    await announcer.announce(warnings, enabled: true, languageCode: 'ar');
+    expect(playback.spoken, ['ar:كرسي. ربما كرسي. باب مغلق أمامك. ربما باب مغلق أمامك.']);
   });
 
   testWidgets('Assist warning banner is a live region', (tester) async {
@@ -79,15 +147,30 @@ void main() {
     final toggle = find.byKey(const Key('settings-automatic-warnings'));
     expect(toggle, findsOneWidget);
     expect(preferences.automaticWarnings, isTrue);
+    expect(preferences.vibrateOnWarnings, isTrue);
+    expect(preferences.warningSounds, isTrue);
     await tester.ensureVisible(toggle);
     await tester.tap(toggle);
     await tester.pump();
     expect(preferences.automaticWarnings, isFalse);
+    final vibration = find.byKey(const Key('settings-vibrate-warnings'));
+    await tester.ensureVisible(vibration);
+    await tester.tap(vibration);
+    await tester.pump();
+    expect(preferences.vibrateOnWarnings, isFalse);
+    final sounds = find.byKey(const Key('settings-warning-sounds'));
+    await tester.ensureVisible(sounds);
+    await tester.tap(sounds);
+    await tester.pump();
+    expect(preferences.warningSounds, isFalse);
   });
 }
 
 class _Playback implements AnswerPlaybackPort {
+  _Playback({this.events});
+
   final List<String> spoken = [];
+  final List<String>? events;
 
   @override
   bool get isPlaying => false;
@@ -97,9 +180,31 @@ class _Playback implements AnswerPlaybackPort {
 
   @override
   Future<void> speakText(String text, {required String languageCode}) async {
+    events?.add('speak');
     spoken.add('$languageCode:$text');
   }
 
   @override
   Future<void> stop() async {}
+}
+
+class _Sounds implements WarningSoundOutput {
+  _Sounds(this.events);
+
+  final List<String> events;
+
+  @override
+  Future<void> play(WarningTone tone) async => events.add('tone:${tone.name}');
+
+  @override
+  Future<void> stop() async {}
+}
+
+class _Haptics implements WarningHaptics {
+  final List<WarningVibrationPattern> patterns = [];
+
+  @override
+  Future<void> vibrate(WarningVibrationPattern pattern) async {
+    patterns.add(pattern);
+  }
 }

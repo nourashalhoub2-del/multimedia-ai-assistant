@@ -115,7 +115,8 @@ def test_closed_door_box_triggers_closed_door_alert_without_clip() -> None:
     events = svc.observe(_frame([("closed door", 0.72)]))
     assert [e.alert_type for e in events] == ["closed_door"]
     assert events[0].confidence == pytest.approx(0.72)
-    assert events[0].message == "Possibly a closed door ahead."
+    assert events[0].message == "Closed door detected ahead."
+    assert events[0].spoken_message == "Closed door ahead."
 
 
 def test_low_confidence_or_plain_door_box_does_not_claim_closed() -> None:

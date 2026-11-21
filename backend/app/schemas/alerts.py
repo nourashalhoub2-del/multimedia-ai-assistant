@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-AlertType = Literal["closed_door", "sign", "new_text", "new_object", "scene_change"]
+AlertType = Literal["closed_door", "wall", "sign", "new_text", "new_object", "scene_change"]
 
 
 class AlertEvent(BaseModel):
@@ -20,6 +20,8 @@ class AlertEvent(BaseModel):
     timestamp: datetime
     alert_type: AlertType
     message: str
+    spoken_message: str | None = None
+    value: str | None = None
     frame_id: UUID
     confidence: float = Field(ge=0.0, le=1.0)
     dedup_key: str

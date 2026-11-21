@@ -94,6 +94,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get assistStop => 'Stop';
 
   @override
+  String get cameraReadText => 'Read text';
+
+  @override
   String get assistMoreOptions => 'More options';
 
   @override
@@ -418,6 +421,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAutomaticWarnings => 'Automatic warnings';
 
   @override
+  String get settingsVibrateWarnings => 'Vibrate on warnings';
+
+  @override
+  String get settingsWarningSounds => 'Warning sounds';
+
+  @override
   String get automaticWarningTitle => 'Warning';
 
   @override
@@ -580,6 +589,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get shareDialogWarning =>
       'Anyone with this credential can view the live session until it expires. Share it only with someone you trust.';
+
+  @override
+  String get shareScanQr =>
+      'Scan this QR code on the dashboard to fill both fields.';
 
   @override
   String get shareSessionIdLabel => 'Session ID';

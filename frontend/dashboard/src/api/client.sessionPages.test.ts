@@ -198,3 +198,34 @@ describe("proactive warnings", () => {
     expect(init.headers).toMatchObject({ Authorization: `Bearer ${credential}` });
   });
 });
+
+describe("semantic frame search", () => {
+  it("posts a bounded query with viewer auth and checks session isolation", async () => {
+    const fetchImpl = mockFetch(200, {
+      session_id: sessionId,
+      matches: [
+        {
+          observation_id: "f1",
+          captured_at: "2026-11-21T12:00:00Z",
+          objects: ["door"],
+          text: ["EXIT"],
+          similarity: 0.82,
+        },
+      ],
+    });
+    const client = createViewerClient({
+      baseUrl: "http://localhost:8000/api/v1/",
+      sessionId,
+      credential,
+      fetchImpl,
+    });
+
+    const result = await client.searchFramesByMeaning(" exit door ", 50);
+    expect(result.matches[0]?.similarity).toBe(0.82);
+    const [url, init] = fetchImpl.mock.calls[0] as [URL | string, RequestInit];
+    expect(String(url)).toContain(`/sessions/${sessionId}/semantic-search`);
+    expect(init.method).toBe("POST");
+    expect(init.headers).toMatchObject({ Authorization: `Bearer ${credential}` });
+    expect(JSON.parse(String(init.body))).toEqual({ text: "exit door", limit: 20 });
+  });
+});

@@ -35,3 +35,4 @@ flutter:
   generate: true
   assets:
     - assets/images/viewsense_logo.png
+    - assets/labels_ar.json

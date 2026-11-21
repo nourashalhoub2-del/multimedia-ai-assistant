@@ -9,6 +9,7 @@ import 'package:viewsense_flutter/camera/local_camera.dart';
 import 'package:viewsense_flutter/api/live_detections.dart';
 import 'package:viewsense_flutter/api/session_data_client.dart';
 import 'package:viewsense_flutter/l10n/app_localizations.dart';
+import 'package:viewsense_flutter/localization/detector_label_localizer.dart';
 import 'package:viewsense_flutter/livekit/livekit_publisher.dart';
 import 'package:viewsense_flutter/livekit/livekit_room_port.dart';
 import 'package:viewsense_flutter/livekit/livekit_token_client.dart';
@@ -114,6 +115,31 @@ class _FakeDetectionClient extends SessionDataClient {
   _FakeDetectionClient() : super(baseUrl: 'http://192.0.2.10:8000/api/v1/');
 
   int calls = 0;
+
+  @override
+  Future<LiveTextReading> readLatestText(OwnerSession session) async =>
+      const LiveTextReading(
+        refreshed: true,
+        lines: [
+          LiveOcrLine(
+            text: 'EXIT',
+            confidence: 0.91,
+            bbox: DetectionBoundingBox(xMin: 0.1, yMin: 0.1, xMax: 0.5, yMax: 0.2),
+            language: 'en',
+          ),
+          LiveOcrLine(
+            text: 'خروج',
+            confidence: 0.88,
+            bbox: DetectionBoundingBox(xMin: 0.1, yMin: 0.3, xMax: 0.5, yMax: 0.4),
+            language: 'ar',
+          ),
+          LiveOcrLine(
+            text: 'x',
+            confidence: 0.99,
+            bbox: DetectionBoundingBox(xMin: 0.1, yMin: 0.5, xMax: 0.2, yMax: 0.6),
+          ),
+        ],
+      );
 
   @override
   Future<LiveObservation?> latestObservation(OwnerSession session) async {
@@ -226,6 +252,7 @@ class _Harness {
     sessionDataClient: detections,
     answerPlayback: playback,
     preferences: preferences,
+    labelLocalizer: DetectorLabelLocalizer.fromMap({'bottle': 'زجاجة'}),
     isActive: isActive,
   );
 }
@@ -284,6 +311,14 @@ void main() {
       VideoParametersPresets.h720_169.dimensions,
     );
     expect(capture.maxFrameRate, 24);
+  });
+
+  testWidgets('Read text speaks every usable line with its language', (tester) async {
+    final h = _Harness(streaming: true);
+    await _pump(tester, h);
+    await _startStreaming(tester);
+    await _tap(tester, const Key('camera-read-text'));
+    expect(h.playback.spoken, ['en:EXIT', 'ar:خروج']);
   });
 
   group('session controls match the mode', () {
@@ -595,6 +630,7 @@ void main() {
       await _pump(tester, h, locale: const Locale('ar'));
       await _startStreaming(tester);
       expect(stopLabel(tester), 'إيقاف');
+      expect(find.textContaining('زجاجة'), findsOneWidget);
     });
   });
 
