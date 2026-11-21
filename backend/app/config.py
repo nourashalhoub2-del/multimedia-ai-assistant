@@ -267,6 +267,14 @@ class Settings(BaseSettings):
     alert_closed_door_min_margin: float = Field(
         default=-0.02, alias="ALERT_CLOSED_DOOR_MIN_MARGIN", ge=-2.0, le=2.0
     )
+    alert_sign_keywords: str = Field(
+        default="EXIT,STOP,DANGER,CAUTION,WARNING,PUSH,PULL,NO ENTRY,TOILET,WC,ELEVATOR,STAIRS,خروج,توقف,خطر,تحذير,احذر,ادفع,اسحب,ممنوع الدخول,مرحاض,دورة مياه,مصعد,درج,سلالم",
+        alias="ALERT_SIGN_KEYWORDS",
+    )
+    alert_obstacle_classes: str = Field(
+        default="person,chair,bench,bicycle,car,dog,suitcase,potted plant,dining table,couch,bed,tv",
+        alias="ALERT_OBSTACLE_CLASSES",
+    )
     # Max cosine distance vs recent session embeddings to treat a frame as near-duplicate (Task 41).
     frame_embedding_duplicate_max_distance: float = Field(
         default=0.06,

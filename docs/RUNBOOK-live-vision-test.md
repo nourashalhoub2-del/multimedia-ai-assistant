@@ -151,8 +151,12 @@ closed-door, open-door, doorway, wall and hallway prompts. It uses CLIP's
 standard logit scale of 100. The default probability and margin were calibrated
 from the 2026-11-21 phone-test pair; keep local calibration frames gitignored.
 OCR warnings
-read only these newly observed sign terms: EXIT, STOP, DANGER, CAUTION,
-WARNING, PUSH, PULL, NO ENTRY and their configured Arabic equivalents.
+announce only configured sign keywords whose OCR text is at least three
+characters and confidence is at least 0.6. Object announcements use only the
+configured obstacle-class list at confidence 0.6 or higher. Generic text,
+other objects and scene changes remain information-only dashboard events.
+Override the comma-separated lists with `ALERT_SIGN_KEYWORDS` and
+`ALERT_OBSTACLE_CLASSES`.
 
 To inspect prompt scores without committing images, point the local scoring
 script at a folder outside the repository and an approved checkpoint already

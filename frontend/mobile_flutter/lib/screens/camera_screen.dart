@@ -184,11 +184,13 @@ class _CameraScreenState extends State<CameraScreen>
 
   void _handleProactiveAlerts(List<ProactiveAlert> alerts) {
     if (!mounted || alerts.isEmpty || !_preferences.automaticWarnings) return;
-    setState(() => _latestAlert = alerts.last);
+    final announced = alerts.where((alert) => alert.announce).toList();
+    if (announced.isEmpty) return;
+    setState(() => _latestAlert = announced.last);
     unawaited(
       _alertAnnouncer
           .announce(
-            alerts,
+            announced,
             enabled: _preferences.automaticWarnings,
             languageCode: Localizations.localeOf(context).languageCode,
           )
