@@ -19,6 +19,10 @@ enum VoiceQuestionFailure {
   sessionMismatch,
   invalidResponse,
   routeDisabled,
+  /// The user spoke a different language than the app language.
+  languageMismatch,
+  /// No speech, or speech too unclear to recognise.
+  notUnderstood,
 }
 
 class VoiceQuestionException implements Exception {
@@ -135,7 +139,7 @@ class VoiceQuestionClient {
       throw const VoiceQuestionException(VoiceQuestionFailure.routeDisabled);
     }
     if (response.statusCode == 422) {
-      throw const VoiceQuestionException(VoiceQuestionFailure.validationError);
+      throw VoiceQuestionException(_failureFor422(response.body));
     }
     if (response.statusCode == 429) {
       final retry = response.headers['retry-after'];
@@ -164,4 +168,23 @@ class VoiceQuestionClient {
     }
     return VoiceQuestionClient.parseResponse(body);
   }
+}
+
+/// Maps a 422 error body (`{"error": "...", "message": "..."}`) to a failure.
+VoiceQuestionFailure _failureFor422(String body) {
+  try {
+    final decoded = jsonDecode(body);
+    if (decoded is Map<String, dynamic>) {
+      switch (decoded['error']) {
+        case 'language_mismatch':
+          return VoiceQuestionFailure.languageMismatch;
+        case 'empty_speech':
+        case 'unintelligible_speech':
+          return VoiceQuestionFailure.notUnderstood;
+      }
+    }
+  } on FormatException {
+    // Fall through to the generic validation error.
+  }
+  return VoiceQuestionFailure.validationError;
 }

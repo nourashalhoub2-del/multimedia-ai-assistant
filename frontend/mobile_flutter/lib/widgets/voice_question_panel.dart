@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../session/owner_session.dart';
+import '../api/voice_question_client.dart';
 import '../speech/voice_question_controller.dart';
 
 class VoiceQuestionPanel extends StatelessWidget {
@@ -170,6 +171,14 @@ class VoiceQuestionPanel extends StatelessWidget {
     );
   }
 
+  String? _notUnderstoodText(AppLocalizations l10n, String? detail) {
+    final failure = VoiceQuestionFailure.values
+        .where((f) => f.name == detail)
+        .firstOrNull;
+    if (failure == null) return null;
+    return voiceNotUnderstoodMessage(failure, l10n.localeName);
+  }
+
   String _statusText(
     AppLocalizations l10n,
     VoiceQuestionPhase phase,
@@ -183,7 +192,8 @@ class VoiceQuestionPanel extends StatelessWidget {
       VoiceQuestionPhase.consentRequired => l10n.voiceStatusConsentRequired,
       VoiceQuestionPhase.permissionDenied => l10n.voiceStatusPermissionDenied,
       VoiceQuestionPhase.unavailable => l10n.voiceStatusUnavailable,
-      VoiceQuestionPhase.error => l10n.voiceStatusError(detail ?? ''),
+      VoiceQuestionPhase.error =>
+        _notUnderstoodText(l10n, detail) ?? l10n.voiceStatusError(detail ?? ''),
     };
   }
 }

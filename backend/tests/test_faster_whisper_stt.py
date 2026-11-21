@@ -182,3 +182,41 @@ def test_faster_whisper_import_missing_raises(tmp_path: Path, monkeypatch) -> No
     model_dir.mkdir()
     with pytest.raises(SpeechUnavailable, match="not installed"):
         FasterWhisperStt(str(model_dir))
+
+class _DetectingModel(_FakeModel):
+    def __init__(self, detected: tuple[str, float], **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.detected = detected
+
+    def detect_language(self, samples, **options):
+        return self.detected[0], self.detected[1], []
+
+
+def _stt_with(model, tmp_path: Path) -> FasterWhisperStt:
+    model_dir = tmp_path / "whisper-tiny"
+    model_dir.mkdir()
+    return FasterWhisperStt(str(model_dir), model_factory=lambda _p, _d, _c: model)
+
+
+def test_clearly_other_language_is_refused(tmp_path: Path) -> None:
+    from app.services.speech.providers import UnsupportedSpeechLanguage
+
+    model = _DetectingModel(("ar", 0.95))
+    stt = _stt_with(model, tmp_path)
+    with pytest.raises(UnsupportedSpeechLanguage):
+        stt.transcribe(validate_wav(_wav_16k()), "en")
+    assert model.calls == 0  # never forced into the wrong language
+
+
+def test_uncertain_language_detection_still_transcribes(tmp_path: Path) -> None:
+    model = _DetectingModel(("ar", 0.4))
+    stt = _stt_with(model, tmp_path)
+    out = stt.transcribe(validate_wav(_wav_16k()), "en")
+    assert out.text == "what is on the sign"
+    assert out.language == "en"
+
+
+def test_matching_language_transcribes(tmp_path: Path) -> None:
+    model = _DetectingModel(("en", 0.99))
+    stt = _stt_with(model, tmp_path)
+    assert stt.transcribe(validate_wav(_wav_16k()), "en").text == "what is on the sign"

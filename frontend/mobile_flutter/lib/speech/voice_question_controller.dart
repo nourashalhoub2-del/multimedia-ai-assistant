@@ -198,6 +198,14 @@ class VoiceQuestionController {
         _ => VoiceQuestionPhase.error,
       };
       _emit(state.copyWith(phase: phase, detail: e.failure.name));
+      final message = voiceNotUnderstoodMessage(e.failure, sttLanguageCode);
+      if (message != null) {
+        try {
+          await _playback.speakText(message, languageCode: sttLanguageCode);
+        } on Object {
+          // The message is still shown on screen.
+        }
+      }
     } on VoiceRecorderException catch (e) {
       _emit(
         state.copyWith(phase: VoiceQuestionPhase.error, detail: e.failure.name),
@@ -241,5 +249,23 @@ class VoiceQuestionController {
     if (_ownPlayback && _playback is AnswerPlayback) {
       await _playback.dispose();
     }
+  }
+}
+
+/// Spoken + on-screen message when the question was not understood, in the app language.
+/// Returns null for other failures.
+String? voiceNotUnderstoodMessage(VoiceQuestionFailure failure, String languageCode) {
+  final arabic = languageCode.toLowerCase().startsWith('ar');
+  switch (failure) {
+    case VoiceQuestionFailure.languageMismatch:
+      return arabic
+          ? 'عذرًا، لم أفهم. يرجى التحدث بالعربية.'
+          : "Sorry, I couldn't understand. Please speak English.";
+    case VoiceQuestionFailure.notUnderstood:
+      return arabic
+          ? 'عذرًا، لم أفهم. يرجى المحاولة مرة أخرى.'
+          : "Sorry, I couldn't understand. Please try again.";
+    default:
+      return null;
   }
 }
