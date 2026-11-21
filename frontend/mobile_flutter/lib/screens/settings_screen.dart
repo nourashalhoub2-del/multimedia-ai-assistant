@@ -25,10 +25,7 @@ class SettingsScreen extends StatelessWidget {
 
     return ScreenLayout(
       children: [
-        ScreenHeading(
-          l10n.settingsTitle,
-          description: l10n.settingsDescription,
-        ),
+        ScreenHeading(l10n.settingsTitle),
         const SizedBox(height: 24),
         const _LanguagePanel(),
         const SizedBox(height: 20),
@@ -118,6 +115,13 @@ class _PreferencesPanelState extends State<_PreferencesPanel> {
             onChanged: _preferences.setSpeakAnswers,
             title: Text(l10n.settingsSpeakAnswers),
           ),
+          SwitchListTile(
+            key: const Key('settings-automatic-warnings'),
+            contentPadding: EdgeInsetsDirectional.zero,
+            value: _preferences.automaticWarnings,
+            onChanged: _preferences.setAutomaticWarnings,
+            title: Text(l10n.settingsAutomaticWarnings),
+          ),
         ],
       ),
     );
@@ -170,11 +174,6 @@ class _LanguagePanel extends StatelessWidget {
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          l10n.settingsLanguageSessionOnly,
-          style: theme.textTheme.bodyMedium,
         ),
       ],
     );

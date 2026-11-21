@@ -163,3 +163,37 @@ describe("createViewerClient frames/history (Task 32)", () => {
     expect(href.startsWith("https://viewsense.lan:8000/api/v1/")).toBe(true);
   });
 });
+
+describe("proactive warnings", () => {
+  it("loads the session-scoped warning timeline with viewer auth", async () => {
+    const fetchImpl = mockFetch(200, {
+      session_id: sessionId,
+      enabled: true,
+      alerts: [
+        {
+          event_id: "e1",
+          seq: 1,
+          session_id: sessionId,
+          timestamp: "2026-11-21T00:00:00Z",
+          alert_type: "sign",
+          message: "Sign: EXIT",
+          frame_id: "f1",
+          confidence: 0.95,
+        },
+      ],
+      next_after_seq: 1,
+    });
+    const client = createViewerClient({
+      baseUrl: "http://localhost:8000/api/v1/",
+      sessionId,
+      credential,
+      fetchImpl,
+    });
+
+    const page = await client.listAlerts();
+    expect(page.alerts[0]?.message).toBe("Sign: EXIT");
+    const [url, init] = fetchImpl.mock.calls[0] as [URL | string, RequestInit];
+    expect(String(url)).toContain(`/sessions/${sessionId}/alerts`);
+    expect(init.headers).toMatchObject({ Authorization: `Bearer ${credential}` });
+  });
+});

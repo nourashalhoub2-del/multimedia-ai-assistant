@@ -154,11 +154,9 @@ class VoiceQuestionPanel extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(state.lastAnswer!.answerText),
-                  if (state.lastAnswer!.speechError != null)
+                  if (state.playbackError != null)
                     Text(
-                      l10n.voiceSpeechUnavailable(
-                        state.lastAnswer!.speechError!,
-                      ),
+                      l10n.voiceDeviceTtsUnavailable,
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.error,
                       ),

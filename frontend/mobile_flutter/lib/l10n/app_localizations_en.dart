@@ -383,11 +383,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get settingsTitle => 'Settings';
+  String get voiceDeviceTtsUnavailable =>
+      'Phone speech is unavailable. Text answer is still shown.';
 
   @override
-  String get settingsDescription =>
-      'Language and information about this build.';
+  String get settingsTitle => 'Settings';
 
   @override
   String get settingsLanguageTitle => 'Language';
@@ -409,11 +409,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLanguageArabicSemantics => 'Arabic language';
 
   @override
-  String get settingsLanguageSessionOnly =>
-      'The language choice applies until the app closes.';
+  String get settingsSpeakAnswers => 'Speak answers';
 
   @override
-  String get settingsSpeakAnswers => 'Speak answers';
+  String get settingsAutomaticWarnings => 'Automatic warnings';
+
+  @override
+  String get automaticWarningTitle => 'Warning';
 
   @override
   String get settingsAdvancedTitle => 'Advanced / backend status';

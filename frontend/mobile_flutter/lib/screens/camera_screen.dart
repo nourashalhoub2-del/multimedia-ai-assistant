@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api/live_detections.dart';
+import '../api/proactive_alert_poller.dart';
 import '../api/session_data_client.dart';
 import '../api/viewer_grant_client.dart';
 import '../camera/local_camera.dart';
@@ -18,9 +19,11 @@ import '../session/owner_session.dart';
 import '../settings/app_preferences.dart';
 import '../speech/answer_playback.dart';
 import '../speech/answer_playback_port.dart';
+import '../speech/proactive_alert_announcer.dart';
 import '../speech/voice_question_controller.dart';
 import '../theme/app_colors.dart';
 import '../widgets/detection_overlay.dart';
+import '../widgets/proactive_alert_banner.dart';
 import '../widgets/screen_layout.dart';
 import '../widgets/viewer_grant_dialog.dart';
 import '../widgets/voice_question_panel.dart';
@@ -102,6 +105,10 @@ class _CameraScreenState extends State<CameraScreen>
       widget.preferences ?? AppPreferences();
   late final bool _ownsPreferences = widget.preferences == null;
   late final LiveDetectionPoller _detectionPoller;
+  late final ProactiveAlertPoller _alertPoller;
+  late final ProactiveAlertAnnouncer _alertAnnouncer = ProactiveAlertAnnouncer(
+    _answerPlayback,
+  );
   final ObjectAnnouncementDeduplicator _announcementDeduplicator =
       ObjectAnnouncementDeduplicator();
   final ObjectAnnouncementDeduplicator _textAnnouncementDeduplicator =
@@ -110,6 +117,7 @@ class _CameraScreenState extends State<CameraScreen>
   bool _shareInFlight = false;
   bool get _announceObjects => _preferences.announceObjects;
   LiveObservation? _latestObservation;
+  ProactiveAlert? _latestAlert;
   SessionDataException? _shareFailure;
   BackendCapabilities? _capabilities;
   CapabilitiesFailure? _capabilitiesFailure;
@@ -117,6 +125,7 @@ class _CameraScreenState extends State<CameraScreen>
   /// After the first capabilities fetch: `true` only when the backend enables streaming.
   /// Until then, and on failure, treat streaming as off (local-only).
   bool? _serverMediaStreamingEnabled;
+  bool _serverAlertsEnabled = false;
   LocalCameraSession? _session;
   OwnerSession? _ownerSession;
   Timer? _expiryTimer;
@@ -149,12 +158,42 @@ class _CameraScreenState extends State<CameraScreen>
       _sessionDataClient.latestObservation,
       _handleObservation,
     );
+    _alertPoller = ProactiveAlertPoller(
+      _sessionDataClient.listProactiveAlerts,
+      _handleProactiveAlerts,
+    );
     unawaited(_loadServerCapabilities());
   }
 
   void _handlePreferencesChanged() {
     if (!_announceObjects) unawaited(_answerPlayback.stop());
+    final owner = _ownerSession;
+    if (_serverAlertsEnabled && owner != null) {
+      unawaited(
+        _sessionDataClient
+            .setProactiveAlertsEnabled(owner, _preferences.automaticWarnings)
+            .catchError((Object _) {}),
+      );
+    }
+    if (!_preferences.automaticWarnings) {
+      _latestAlert = null;
+      unawaited(_answerPlayback.stop());
+    }
     if (mounted) setState(() {});
+  }
+
+  void _handleProactiveAlerts(List<ProactiveAlert> alerts) {
+    if (!mounted || alerts.isEmpty || !_preferences.automaticWarnings) return;
+    setState(() => _latestAlert = alerts.last);
+    unawaited(
+      _alertAnnouncer
+          .announce(
+            alerts,
+            enabled: _preferences.automaticWarnings,
+            languageCode: Localizations.localeOf(context).languageCode,
+          )
+          .catchError((Object _) {}),
+    );
   }
 
   void _handleObservation(LiveObservation? observation) {
@@ -202,6 +241,7 @@ class _CameraScreenState extends State<CameraScreen>
         _capabilities = caps;
         _capabilitiesFailure = null;
         _serverMediaStreamingEnabled = caps.liveStreamingEnabled;
+        _serverAlertsEnabled = caps.proactiveAlertsEnabled;
         if (!_canOfferLiveStreaming) {
           _streamingConsent = false;
         }
@@ -212,6 +252,7 @@ class _CameraScreenState extends State<CameraScreen>
         _capabilities = null;
         _capabilitiesFailure = error.failure;
         _serverMediaStreamingEnabled = false;
+        _serverAlertsEnabled = false;
         _streamingConsent = false;
       });
     } on Object {
@@ -220,6 +261,7 @@ class _CameraScreenState extends State<CameraScreen>
         _capabilities = null;
         _capabilitiesFailure = CapabilitiesFailure.unavailable;
         _serverMediaStreamingEnabled = false;
+        _serverAlertsEnabled = false;
         _streamingConsent = false;
       });
     }
@@ -309,6 +351,17 @@ class _CameraScreenState extends State<CameraScreen>
       if (streamViaLiveKit) {
         _holdWakeLock();
         _detectionPoller.start(owner);
+        if (_serverAlertsEnabled) {
+          try {
+            await _sessionDataClient.setProactiveAlertsEnabled(
+              owner,
+              _preferences.automaticWarnings,
+            );
+          } on Object {
+            // Warning delivery is optional and never blocks the camera session.
+          }
+          _alertPoller.start(owner);
+        }
       }
       _revealViewfinder();
     } on LiveKitConnectionException {
@@ -422,7 +475,9 @@ class _CameraScreenState extends State<CameraScreen>
   (LocalCameraSession?, OwnerSession?) _detachSessions() {
     _operation += 1;
     _detectionPoller.stop(clear: false);
+    _alertPoller.stop();
     _latestObservation = null;
+    _latestAlert = null;
     _announcementDeduplicator.clear();
     _textAnnouncementDeduplicator.clear();
     unawaited(_answerPlayback.stop());
@@ -728,6 +783,10 @@ class _CameraScreenState extends State<CameraScreen>
             ? l10n.cameraLiveStreamActiveBody
             : l10n.cameraPreviewActiveBody,
       ),
+      if (_latestAlert case final alert?) ...[
+        const SizedBox(height: 16),
+        ProactiveAlertBanner(alert: alert),
+      ],
       ValueListenableBuilder<OperatorMessage?>(
         valueListenable: _liveKitPublisher.operatorInboxMessage,
         builder: (context, message, _) {

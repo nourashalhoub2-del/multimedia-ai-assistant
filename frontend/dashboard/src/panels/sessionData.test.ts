@@ -45,7 +45,7 @@ describe("polling interval", () => {
     expect(assertPollIntervalMs(1000)).toBe(MIN_SESSION_POLL_MS);
     expect(assertPollIntervalMs(4999)).toBe(MIN_SESSION_POLL_MS);
     expect(assertPollIntervalMs(5000)).toBe(5000);
-    expect(assertPollIntervalMs(DEFAULT_SESSION_POLL_MS)).toBe(15_000);
+    expect(assertPollIntervalMs(DEFAULT_SESSION_POLL_MS)).toBe(5_000);
   });
 });
 

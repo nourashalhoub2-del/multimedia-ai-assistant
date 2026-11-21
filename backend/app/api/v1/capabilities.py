@@ -35,6 +35,7 @@ class CapabilitiesResponse(BaseModel):
     frame_ingestion_enabled: bool
     voice_questions_enabled: bool = False
     media_streaming_enabled: bool
+    proactive_alerts_enabled: bool = False
     answer_provider: str
     answer_languages: list[str]
     answer_language_certification: dict[str, str]
@@ -108,6 +109,7 @@ def get_capabilities(
     return CapabilitiesResponse(
         frame_ingestion_enabled=settings.frame_ingestion_enabled,
         media_streaming_enabled=settings.media_streaming_enabled,
+        proactive_alerts_enabled=settings.proactive_alerts_enabled,
         answer_provider=effective_vlm_provider_key(settings),
         answer_languages=sorted(supported_answer_languages(settings)),
         answer_language_certification=answer_language_certification(settings),

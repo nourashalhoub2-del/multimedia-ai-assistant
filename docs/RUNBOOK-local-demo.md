@@ -2,6 +2,24 @@
 
 Use this checklist for the live LAN setup verified on **2026-11-18**. The Windows laptop and Android phone must be on the same Wi-Fi. Replace `<LAN_IP>` and `<device>` below; never paste viewer credentials into chat, tickets, logs, or commits.
 
+## One-click scripts
+
+Run from the repo root in PowerShell. First-time setup still applies: `python scripts/livekit_lan_setup.py`, the firewall rules (step 2), and `npm ci` in `frontend/dashboard`.
+
+| Script | What it does |
+|---|---|
+| `scripts\demo_check.ps1` | Read-only table: Docker, LiveKit container, backend `/health`, `/capabilities` states, model folders in `C:\viewsense-models`, Android phone in `flutter devices`. Use `-SkipFlutter` to skip the phone check. |
+| `scripts\demo_start.ps1 [-LanIp <ip>] [-Device <id>]` | Checks Docker → `docker compose up -d` in `livekit/` → `sync_backend_livekit_env.py --streaming on` → frees :8000 (stops it automatically only if the process is this repo's uvicorn/python backend; **asks** before stopping anything else) → opens a **backend** window and a **dashboard** window → prints the `flutter run` command with the LAN IP and the adb credential snippet. |
+| `scripts\demo_stop.ps1` | Closes those two windows, and stops leftover listeners only if they are this repo's backend or Vite → `--streaming off` → resets `VOICE_QUESTIONS_ENABLED=false`, `STT_PROVIDER=none`, `VLM_PROVIDER=mock`, `FRAME_INGESTION_ENABLED=false`, `LIVEKIT_FRAME_SAMPLER_ENABLED=false` in the root `.env` (only those keys; it prints old → new, never secrets). LiveKit keeps running. |
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\demo_check.ps1
+powershell -ExecutionPolicy Bypass -File scripts\demo_start.ps1
+powershell -ExecutionPolicy Bypass -File scripts\demo_stop.ps1
+```
+
+Window PIDs are kept in `%TEMP%\viewsense-demo\windows.json` (outside the repo). The manual steps below remain the reference.
+
 ## Before the demo
 
 1. Start **Docker Desktop** and wait for **Engine running**. From the repository root, prepare LiveKit for the current Wi-Fi:

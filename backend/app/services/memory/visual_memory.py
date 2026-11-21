@@ -115,6 +115,10 @@ class VisualMemory(Protocol):
         """True if newly stored, False if this frame was already stored (idempotent)."""
         ...
 
+    def refresh(self, evidence: FrameEvidence, *, retention: timedelta, now: datetime) -> bool:
+        """Replace an existing observation and extend its derived-data retention."""
+        ...
+
     def search(self, session_id: UUID, query: str, *, limit: int = 20) -> list[MemoryHit]: ...
 
     def search_similar(
@@ -179,6 +183,17 @@ class InMemoryVisualMemory:
             while len(frames) > self._max:
                 frames.popitem(last=False)
                 self.evicted += 1
+            return True
+
+    def refresh(self, evidence, *, retention, now) -> bool:
+        if retention <= timedelta(0):
+            raise ValueError("retention must be positive")
+        with self._lock:
+            frames = self._sessions.get(evidence.session_id)
+            if frames is None or evidence.frame_id not in frames:
+                return False
+            frames[evidence.frame_id] = (evidence, now + retention)
+            frames.move_to_end(evidence.frame_id)
             return True
 
     def _frames(self, session_id: UUID) -> list[FrameEvidence]:
@@ -351,6 +366,10 @@ _MIN_UUID = UUID(int=0)
 _MAX_UUID = UUID(int=(1 << 128) - 1)
 DELETE_SESSION = "DELETE FROM visual_observations WHERE session_id = %s"
 PURGE_EXPIRED = "DELETE FROM visual_observations WHERE purge_after <= %s"
+REFRESH_OBSERVATION = (
+    "UPDATE visual_observations SET captured_at = %s, purge_after = %s "
+    "WHERE session_id = %s AND observation_id = %s RETURNING observation_id"
+)
 
 
 def escape_like(value: str) -> str:
@@ -412,6 +431,16 @@ class PostgresVisualMemory:
                      line.bbox.x_min, line.bbox.y_min, line.bbox.x_max, line.bbox.y_max, p.ocr.provider, p.ocr.model_version),
                 )
         return True
+
+    def refresh(self, evidence, *, retention, now) -> bool:
+        if retention <= timedelta(0):
+            raise ValueError("retention must be positive")
+        with self._db.transaction():
+            rows = self._db.execute(
+                REFRESH_OBSERVATION,
+                (evidence.captured_at, now + retention, evidence.session_id, evidence.frame_id),
+            )
+        return bool(rows)
 
     def search(self, session_id, query, *, limit=20) -> list[MemoryHit]:
         q = query.strip()

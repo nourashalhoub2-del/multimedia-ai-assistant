@@ -91,12 +91,15 @@ class FrameIngestionService:
         embedding_duplicate_max_distance: float = 0.06,
         embedding_dedup_lookback: int = 8,
         vlm_frame_cache: EphemeralVlmFrameCache | None = None,
+        alerts: object | None = None,
     ) -> None:
         self._registry = registry
         self._store = store
         self._memory = visual_memory
         self._runtime = runtime
         self._vlm_frame_cache = vlm_frame_cache
+        # Bonus B-01 (PROPOSED): ProactiveAlertService, only when PROACTIVE_ALERTS_ENABLED=true.
+        self._alerts = alerts
         self._min_interval = min_interval_ms / 1000.0
         self._limiter = SlidingWindowRateLimiter(
             max_requests=rate_limit_per_minute, window_seconds=60, clock=clock, max_tracked_keys=max_tracked_sessions
@@ -172,6 +175,7 @@ class FrameIngestionService:
             result = self._process(session_id, image_bytes, content_type, captured_at, run_ocr)
             near = self._near_duplicate_match(session_id, result)
             if near is not None:
+                self._refresh_near_duplicate(session_id, near, result)
                 self._count("near_duplicate")
                 with self._lock:
                     self._state(session_id).last_accepted = previous_accepted
@@ -193,6 +197,11 @@ class FrameIngestionService:
             ):
                 rgb, width, height = result.preview_rgb
                 self._vlm_frame_cache.put(session_id, result.evidence.frame_id, rgb, width, height)
+            if stored and result.evidence is not None and self._alerts is not None:
+                try:
+                    self._alerts.observe(result.evidence, preview_rgb=result.preview_rgb)
+                except Exception as exc:  # noqa: BLE001 - alerts are best-effort, never block ingest
+                    logger.warning("frame ingest: alert evaluation failed (%s)", type(exc).__name__)
         except ImageValidationError:
             # A rejected (invalid/stale) frame does not use up the sampling slot,
             # so the client's next valid frame is not delayed. It still counted
@@ -237,6 +246,8 @@ class FrameIngestionService:
             self._sessions.pop(session_id, None)
         if self._vlm_frame_cache is not None:
             self._vlm_frame_cache.forget_session(session_id)
+        if self._alerts is not None:
+            self._alerts.forget_session(session_id)
         removed = self._store.delete_frames(session_id)
         removed_memory = self._memory.delete_session(session_id)
         return removed + removed_memory
@@ -305,6 +316,32 @@ class FrameIngestionService:
         except Exception:
             return None
         return batch[0] if batch else None
+
+    def _refresh_near_duplicate(
+        self,
+        session_id: UUID,
+        previous: FrameEvidence,
+        result: VisionResult,
+    ) -> None:
+        """Keep unchanged live scenes current without storing duplicate evidence."""
+        current = result.evidence
+        if current is None or current.captured_at <= previous.captured_at:
+            return
+        if not self._still_consented(session_id):
+            self._count("discarded_after_withdrawal")
+            raise ForbiddenError(
+                "Camera consent was withdrawn during processing; the result was discarded.",
+                error="consent_withdrawn",
+            )
+        refreshed = previous.model_copy(update={"captured_at": current.captured_at})
+        store_updated = self._store.refresh_frame(refreshed)
+        memory_updated = self._memory.refresh(
+            refreshed,
+            retention=self._retention,
+            now=self._clock(),
+        )
+        if not store_updated or not memory_updated:
+            logger.warning("near-duplicate freshness refresh missed stored evidence")
 
     def _state(self, session_id: UUID) -> _SessionState:
         state = self._sessions.get(session_id)

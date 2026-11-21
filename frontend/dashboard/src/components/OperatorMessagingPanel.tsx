@@ -31,10 +31,10 @@ export function OperatorMessagingPanel({
     try {
       const result = await onSend!(draft);
       if (result.ok) {
-        setStatus("Message sent via LiveKit data channel (if the room is connected).");
+        setStatus("Sent (delivery not confirmed).");
         setDraft("");
       } else {
-        setStatus(result.error ?? "Could not send operator message.");
+        setStatus(result.error ?? "Could not send.");
       }
     } finally {
       setBusy(false);
@@ -43,43 +43,41 @@ export function OperatorMessagingPanel({
 
   const helper =
     streamPhase === "disabled"
-      ? "Live stream is disabled or consent is off."
+      ? "Live stream off"
       : !operatorGrantsAvailable
-        ? "Operator messaging requires LiveKit operator grants on the backend (Task 28)."
+        ? "Operator grants not enabled on backend"
         : streamPhase !== "connected"
-          ? "Connect to the LiveKit room before sending operator messages (Task 14)."
-          : "Send a short text hint to the mobile client. The dashboard never publishes camera or microphone.";
+          ? "Join the live stream first"
+          : "Text only — the dashboard never publishes camera or microphone";
 
   return (
-    <section className="operator-panel" aria-labelledby="operator-messaging-title">
-      <h2 id="operator-messaging-title">Operator messaging</h2>
-      <p className="muted" role="status">
+    <section aria-labelledby="operator-messaging-title">
+      <h3 id="operator-messaging-title">Operator message</h3>
+      <p className="note" role="status" title={`Session ${sessionId}`}>
         {helper}
       </p>
-      <form onSubmit={(e) => void submit(e)}>
-        <label htmlFor="operator-message-input" className="filter-label">
-          Message to mobile (max 500 characters)
+      <form className="operator-form" onSubmit={(e) => void submit(e)}>
+        <label htmlFor="operator-message-input" className="visually-hidden">
+          Message to phone (max 500 characters)
         </label>
         <textarea
           id="operator-message-input"
-          className="filter-input"
-          rows={3}
+          rows={2}
           maxLength={500}
           value={draft}
           disabled={!canSend || busy}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={OPERATOR_MESSAGE_PLACEHOLDER}
         />
-        <button type="submit" className="secondary" disabled={!canSend || busy || !draft.trim()}>
-          {busy ? "Sending…" : "Send via data channel"}
+        <button type="submit" disabled={!canSend || busy || !draft.trim()}>
+          {busy ? "Sending…" : "Send"}
         </button>
       </form>
       {status && (
-        <p role="status" className="muted">
+        <p role="status" className="note">
           {status}
         </p>
       )}
-      <p className="hint">Session {sessionId}. Delivery is not confirmed until the mobile client reports the event (Task 52).</p>
     </section>
   );
 }

@@ -5,7 +5,7 @@ import type { EvidenceRef, FramePreview, HistoryItem } from "../api/client";
 
 /** Team guide: polling must not run faster than once every 5 seconds. */
 export const MIN_SESSION_POLL_MS = 5_000;
-export const DEFAULT_SESSION_POLL_MS = 15_000;
+export const DEFAULT_SESSION_POLL_MS = 5_000;
 
 export function assertPollIntervalMs(intervalMs: number): number {
   if (!Number.isFinite(intervalMs) || intervalMs < MIN_SESSION_POLL_MS) {

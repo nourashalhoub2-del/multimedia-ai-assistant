@@ -1,0 +1,90 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:viewsense_flutter/api/session_data_client.dart';
+import 'package:viewsense_flutter/l10n/app_localizations.dart';
+import 'package:viewsense_flutter/localization/locale_controller.dart';
+import 'package:viewsense_flutter/screens/settings_screen.dart';
+import 'package:viewsense_flutter/settings/app_preferences.dart';
+import 'package:viewsense_flutter/speech/answer_playback_port.dart';
+import 'package:viewsense_flutter/speech/proactive_alert_announcer.dart';
+import 'package:viewsense_flutter/widgets/proactive_alert_banner.dart';
+
+void main() {
+  final alert = ProactiveAlert(
+    sequence: 1,
+    type: 'closed_door',
+    message: 'Possibly a closed door ahead.',
+    timestamp: DateTime.utc(2026, 11, 21),
+  );
+
+  test('automatic warning uses device speech only when enabled', () async {
+    final playback = _Playback();
+    final announcer = ProactiveAlertAnnouncer(playback);
+
+    await announcer.announce([alert], enabled: false, languageCode: 'en');
+    expect(playback.spoken, isEmpty);
+
+    await announcer.announce([alert], enabled: true, languageCode: 'ar');
+    expect(playback.spoken, ['ar:Possibly a closed door ahead.']);
+  });
+
+  testWidgets('Assist warning banner is a live region', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: ProactiveAlertBanner(alert: alert)),
+      ),
+    );
+
+    expect(find.byKey(const Key('automatic-warning-banner')), findsOneWidget);
+    expect(find.text('Warning'), findsOneWidget);
+    expect(find.text('Possibly a closed door ahead.'), findsOneWidget);
+    final semantics = tester.getSemantics(find.byType(ProactiveAlertBanner));
+    expect(semantics.label, contains('Warning'));
+  });
+
+  testWidgets('automatic warnings default on and can be disabled', (
+    tester,
+  ) async {
+    final preferences = AppPreferences();
+    await tester.pumpWidget(
+      LocaleScope(
+        controller: LocaleController(const Locale('en')),
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SettingsScreen(preferences: preferences),
+        ),
+      ),
+    );
+
+    final toggle = find.byKey(const Key('settings-automatic-warnings'));
+    expect(toggle, findsOneWidget);
+    expect(preferences.automaticWarnings, isTrue);
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pump();
+    expect(preferences.automaticWarnings, isFalse);
+  });
+}
+
+class _Playback implements AnswerPlaybackPort {
+  final List<String> spoken = [];
+
+  @override
+  bool get isPlaying => false;
+
+  @override
+  Future<void> playWav(Uint8List wav) async {}
+
+  @override
+  Future<void> speakText(String text, {required String languageCode}) async {
+    spoken.add('$languageCode:$text');
+  }
+
+  @override
+  Future<void> stop() async {}
+}
