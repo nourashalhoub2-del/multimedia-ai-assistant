@@ -150,6 +150,29 @@ def test_new_object_alert(service: ProactiveAlertService, clock: Clock) -> None:
     assert alerts[0].alert_type == "new_object"
 
 
+def test_wall_speaks_only_at_sixty_percent_and_respects_cooldown(
+    service: ProactiveAlertService, clock: Clock
+) -> None:
+    def wall_frame(area_box: BoundingBox) -> FrameEvidence:
+        frame = _frame(SID)
+        return frame.model_copy(update={
+            "detections": [ObjectDetection(label="wall", confidence=0.9, bbox=area_box)]
+        })
+
+    below = BoundingBox(x_min=0.0, y_min=0.0, x_max=0.59, y_max=1.0)
+    threshold = BoundingBox(x_min=0.0, y_min=0.0, x_max=0.60, y_max=1.0)
+    assert service.observe(wall_frame(below)) == []
+    clock.advance(1)
+    first = service.observe(wall_frame(threshold))
+    assert [(alert.alert_type, alert.message) for alert in first] == [
+        ("wall", "Wall close ahead."),
+    ]
+    clock.advance(19)
+    assert service.observe(wall_frame(threshold)) == []
+    clock.advance(1)
+    assert [alert.alert_type for alert in service.observe(wall_frame(threshold))] == ["wall"]
+
+
 def test_scene_change_only_when_no_text_or_object_alert(service: ProactiveAlertService, clock: Clock) -> None:
     service.observe(_frame(SID), preview_rgb=_rgb((20, 20, 20)))
     clock.advance(1)

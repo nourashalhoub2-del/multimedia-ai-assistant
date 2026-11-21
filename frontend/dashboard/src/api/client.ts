@@ -127,7 +127,7 @@ export interface ProactiveAlert {
   seq: number;
   session_id: string;
   timestamp: string;
-  alert_type: "closed_door" | "sign" | "new_text" | "new_object" | "scene_change";
+  alert_type: "closed_door" | "wall" | "sign" | "new_text" | "new_object" | "scene_change";
   message: string;
   frame_id: string;
   confidence: number;

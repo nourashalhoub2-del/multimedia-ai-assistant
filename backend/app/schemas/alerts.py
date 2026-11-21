@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-AlertType = Literal["closed_door", "sign", "new_text", "new_object", "scene_change"]
+AlertType = Literal["closed_door", "wall", "sign", "new_text", "new_object", "scene_change"]
 
 
 class AlertEvent(BaseModel):

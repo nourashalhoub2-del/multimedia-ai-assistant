@@ -36,6 +36,8 @@ from app.services.alerts.door import DoorPromptScorer
 TEMPLATES: dict[tuple[AlertType, bool], str] = {
     ("closed_door", True): "Possibly a closed door ahead.",
     ("closed_door", False): "Possibly a closed door ahead.",
+    ("wall", True): "Wall close ahead.",
+    ("wall", False): "Wall close ahead.",
     ("sign", True): "Sign: {value}",
     ("sign", False): "Sign: {value}",
     ("new_text", True): "New text visible: {value}",
@@ -162,12 +164,15 @@ class ProactiveAlertService:
             door_score = self._score_door(evidence)
             if door_score is not None:
                 candidates.append(("closed_door", "closed", "", door_score))
+            wall_confidence = self._large_wall_confidence(evidence)
+            if wall_confidence is not None:
+                candidates.append(("wall", "large", "", wall_confidence))
             if state.baseline_set:
                 for key, (display, conf) in texts.items():
                     if key not in state.texts and not any(sign_key in key for sign_key in signs):
                         candidates.append(("new_text", key, display, conf))
                 for key, (display, conf) in labels.items():
-                    if key not in state.labels:
+                    if key != "wall" and key not in state.labels:
                         candidates.append(("new_object", key, display, conf))
                 if not candidates and signature is not None and state.signature is not None:
                     score = change_score(state.signature, signature)
@@ -189,7 +194,7 @@ class ProactiveAlertService:
                 last = state.last_alerted.get(dedup_key)
                 if last is not None and now - last < timedelta(seconds=p.cooldown_seconds):
                     continue
-                confident = alert_type in ("closed_door", "sign", "scene_change") or conf >= p.min_confidence
+                confident = alert_type in ("closed_door", "wall", "sign", "scene_change") or conf >= p.min_confidence
                 state.last_alerted[dedup_key] = now
                 state.seq += 1
                 event = AlertEvent(
@@ -260,6 +265,18 @@ class ProactiveAlertService:
         ):
             return None
         return score.probability
+
+    def _large_wall_confidence(self, evidence: FrameEvidence) -> float | None:
+        candidates = [
+            detection.confidence
+            for detection in evidence.detections
+            if _norm(detection.label) == "wall"
+            and (detection.bbox.x_max - detection.bbox.x_min)
+            * (detection.bbox.y_max - detection.bbox.y_min)
+            >= 0.60
+            and detection.confidence >= self._policy.min_confidence
+        ]
+        return max(candidates, default=None)
 
     def _state(self, session_id: UUID) -> _SessionState:
         state = self._sessions.get(session_id)

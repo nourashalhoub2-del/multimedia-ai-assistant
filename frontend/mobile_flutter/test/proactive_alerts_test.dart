@@ -67,6 +67,19 @@ void main() {
     expect(events, ['speak']);
   });
 
+  test('wall warning uses Arabic speech when the app language is Arabic', () async {
+    final playback = _Playback();
+    final announcer = ProactiveAlertAnnouncer(playback);
+    final wall = ProactiveAlert(
+      sequence: 9,
+      type: 'wall',
+      message: 'Wall close ahead.',
+      timestamp: alert.timestamp,
+    );
+    await announcer.announce([wall], enabled: true, languageCode: 'ar');
+    expect(playback.spoken, ['ar:حائط قريب أمامك']);
+  });
+
   testWidgets('Assist warning banner is a live region', (tester) async {
     await tester.pumpWidget(
       MaterialApp(

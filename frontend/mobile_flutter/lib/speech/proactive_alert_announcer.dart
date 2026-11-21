@@ -31,8 +31,15 @@ class ProactiveAlertAnnouncer {
       }
     }
     await _playback.speakText(
-      alerts.map((alert) => alert.message).join('. '),
+      alerts.map((alert) => _spokenMessage(alert, languageCode)).join('. '),
       languageCode: languageCode,
     );
+  }
+
+  String _spokenMessage(ProactiveAlert alert, String languageCode) {
+    if (alert.type == 'wall' && languageCode.toLowerCase().startsWith('ar')) {
+      return 'حائط قريب أمامك';
+    }
+    return alert.message;
   }
 }
