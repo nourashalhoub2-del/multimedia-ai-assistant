@@ -172,6 +172,7 @@ class FrameIngestionService:
             result = self._process(session_id, image_bytes, content_type, captured_at, run_ocr)
             near = self._near_duplicate_match(session_id, result)
             if near is not None:
+                self._refresh_near_duplicate(session_id, near, result)
                 self._count("near_duplicate")
                 with self._lock:
                     self._state(session_id).last_accepted = previous_accepted
@@ -305,6 +306,32 @@ class FrameIngestionService:
         except Exception:
             return None
         return batch[0] if batch else None
+
+    def _refresh_near_duplicate(
+        self,
+        session_id: UUID,
+        previous: FrameEvidence,
+        result: VisionResult,
+    ) -> None:
+        """Keep unchanged live scenes current without storing duplicate evidence."""
+        current = result.evidence
+        if current is None or current.captured_at <= previous.captured_at:
+            return
+        if not self._still_consented(session_id):
+            self._count("discarded_after_withdrawal")
+            raise ForbiddenError(
+                "Camera consent was withdrawn during processing; the result was discarded.",
+                error="consent_withdrawn",
+            )
+        refreshed = previous.model_copy(update={"captured_at": current.captured_at})
+        store_updated = self._store.refresh_frame(refreshed)
+        memory_updated = self._memory.refresh(
+            refreshed,
+            retention=self._retention,
+            now=self._clock(),
+        )
+        if not store_updated or not memory_updated:
+            logger.warning("near-duplicate freshness refresh missed stored evidence")
 
     def _state(self, session_id: UUID) -> _SessionState:
         state = self._sessions.get(session_id)

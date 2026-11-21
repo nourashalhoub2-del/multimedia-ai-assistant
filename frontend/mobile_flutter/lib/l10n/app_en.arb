@@ -125,9 +125,9 @@
   "voiceQuestionsNotEnabled": "Voice questions are not enabled on the backend.",
   "voiceSpeechUnavailable": "Spoken answer audio unavailable ({reason}). Text answer is still shown.",
   "@voiceSpeechUnavailable": { "placeholders": { "reason": { "type": "String" } } },
+  "voiceDeviceTtsUnavailable": "Phone speech is unavailable. Text answer is still shown.",
 
   "settingsTitle": "Settings",
-  "settingsDescription": "Language and information about this build.",
   "settingsLanguageTitle": "Language",
   "settingsLanguageDescription": "Choose the ViewSense interface language.",
   "settingsLanguageEnglish": "English",
@@ -136,7 +136,6 @@
   "@settingsLanguageArabic": { "description": "Always shown in Arabic so speakers can find it." },
   "settingsLanguageEnglishSemantics": "English language",
   "settingsLanguageArabicSemantics": "Arabic language",
-  "settingsLanguageSessionOnly": "The language choice applies until the app closes.",
   "settingsSpeakAnswers": "Speak answers",
   "settingsAdvancedTitle": "Advanced / backend status",
   "settingsPrivacyTitle": "Privacy and consent",

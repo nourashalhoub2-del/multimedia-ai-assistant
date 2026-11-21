@@ -63,6 +63,10 @@ class SessionStore(Protocol):
 
     def add_frame(self, evidence: FrameEvidence) -> None: ...
 
+    def refresh_frame(self, evidence: FrameEvidence) -> bool:
+        """Replace stored evidence for an existing frame. Returns whether it existed."""
+        ...
+
     def list_frames(
         self,
         session_id: UUID,
@@ -117,6 +121,16 @@ class MemoryStore:
             while len(frames) > self._max_frames:
                 frames.pop()
                 self.evicted_frames += 1
+
+    def refresh_frame(self, evidence: FrameEvidence) -> bool:
+        with self._lock:
+            frames = self._frames.get(evidence.session_id, [])
+            for index, frame in enumerate(frames):
+                if frame.frame_id == evidence.frame_id:
+                    frames[index] = evidence
+                    frames.sort(key=_frame_sort_key, reverse=True)
+                    return True
+        return False
 
     def delete_frames(self, session_id: UUID) -> int:
         with self._lock:

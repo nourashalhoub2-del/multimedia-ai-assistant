@@ -92,8 +92,56 @@ void main() {
       );
 
       expect(playback.spoken, ['$language:$answerText']);
+      expect(controller.state.playbackError, isNull);
+      expect(controller.state.phase, VoiceQuestionPhase.success);
     });
   }
+
+  test('prefers backend spoken text for the device TTS fallback', () async {
+    final playback = _FakePlayback();
+    final controller = VoiceQuestionController.test(
+      recorder: _FakeRecorder(),
+      client: _FakeClient(
+        answer: const VoiceAnswer(
+          transcript: 'question',
+          answerText: 'Long answer.',
+          spokenText: 'Short spoken answer.',
+          language: 'en',
+          speechError: 'tts_unavailable',
+        ),
+      ),
+      playback: playback,
+    );
+    controller.setPlaybackConsent(true);
+
+    await controller.startRecording(sessionWithMic);
+    await controller.stopAndSubmit(sessionWithMic, 'en');
+
+    expect(playback.spoken, ['en:Short spoken answer.']);
+  });
+
+  test('keeps the text answer and reports only a device TTS failure', () async {
+    final controller = VoiceQuestionController.test(
+      recorder: _FakeRecorder(),
+      client: _FakeClient(
+        answer: const VoiceAnswer(
+          transcript: 'question',
+          answerText: 'A bottle is visible.',
+          language: 'en',
+          speechError: 'tts_unavailable',
+        ),
+      ),
+      playback: _FakePlayback(failSpeak: true),
+    );
+    controller.setPlaybackConsent(true);
+
+    await controller.startRecording(sessionWithMic);
+    await controller.stopAndSubmit(sessionWithMic, 'en');
+
+    expect(controller.state.phase, VoiceQuestionPhase.success);
+    expect(controller.state.lastAnswer?.answerText, 'A bottle is visible.');
+    expect(controller.state.playbackError, 'device_tts_failed');
+  });
 
   test(
     'moves from listening to thinking before showing transcript and answer',
@@ -187,6 +235,38 @@ void main() {
       expect(find.byKey(const Key('voice-answer-card')), findsOneWidget);
       expect(
         find.byKey(const Key('voice-configuration-error')),
+        findsOneWidget,
+      );
+
+      await pump(
+        const VoiceQuestionState(
+          phase: VoiceQuestionPhase.success,
+          lastAnswer: VoiceAnswer(
+            transcript: 'where is the bottle',
+            answerText: 'bottle',
+            language: 'en',
+            speechError: 'tts_unavailable',
+          ),
+        ),
+      );
+      expect(
+        find.textContaining('Spoken answer audio unavailable'),
+        findsNothing,
+      );
+
+      await pump(
+        const VoiceQuestionState(
+          phase: VoiceQuestionPhase.success,
+          playbackError: 'device_tts_failed',
+          lastAnswer: VoiceAnswer(
+            transcript: 'where is the bottle',
+            answerText: 'bottle',
+            language: 'en',
+          ),
+        ),
+      );
+      expect(
+        find.text('Phone speech is unavailable. Text answer is still shown.'),
         findsOneWidget,
       );
     },
@@ -288,6 +368,9 @@ class _BlockingClient extends VoiceQuestionClient {
 }
 
 class _FakePlayback implements AnswerPlaybackPort {
+  _FakePlayback({this.failSpeak = false});
+
+  final bool failSpeak;
   final List<String> spoken = [];
 
   @override
@@ -298,6 +381,7 @@ class _FakePlayback implements AnswerPlaybackPort {
 
   @override
   Future<void> speakText(String text, {required String languageCode}) async {
+    if (failSpeak) throw StateError('device tts unavailable');
     spoken.add('$languageCode:$text');
   }
 

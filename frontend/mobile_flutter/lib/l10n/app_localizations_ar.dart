@@ -379,10 +379,11 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get settingsTitle => 'الإعدادات';
+  String get voiceDeviceTtsUnavailable =>
+      'صوت الهاتف غير متاح. يظل نص الإجابة ظاهرًا.';
 
   @override
-  String get settingsDescription => 'اللغة ومعلومات عن هذه النسخة.';
+  String get settingsTitle => 'الإعدادات';
 
   @override
   String get settingsLanguageTitle => 'اللغة';
@@ -401,10 +402,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsLanguageArabicSemantics => 'اللغة العربية';
-
-  @override
-  String get settingsLanguageSessionOnly =>
-      'يُطبّق اختيار اللغة حتى إغلاق التطبيق.';
 
   @override
   String get settingsSpeakAnswers => 'نطق الإجابات';

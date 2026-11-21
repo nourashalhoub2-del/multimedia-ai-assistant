@@ -25,6 +25,10 @@ INSERT_FRAME = (
     "INSERT INTO session_store_frames (frame_id, session_id, captured_at, evidence_json) "
     "VALUES (%s, %s, %s, %s::jsonb) ON CONFLICT (frame_id) DO NOTHING"
 )
+REFRESH_FRAME = (
+    "UPDATE session_store_frames SET captured_at = %s, evidence_json = %s::jsonb "
+    "WHERE session_id = %s AND frame_id = %s RETURNING frame_id"
+)
 TRIM_FRAMES = (
     "DELETE FROM session_store_frames AS f USING ("
     "  SELECT frame_id FROM session_store_frames "
@@ -93,6 +97,19 @@ class PostgresSessionStore:
             )
             removed = self._db.execute(TRIM_FRAMES, (evidence.session_id, self._max_frames))
             self.evicted_frames += len(removed)
+
+    def refresh_frame(self, evidence: FrameEvidence) -> bool:
+        with self._db.transaction():
+            rows = self._db.execute(
+                REFRESH_FRAME,
+                (
+                    evidence.captured_at,
+                    evidence.model_dump_json(),
+                    evidence.session_id,
+                    evidence.frame_id,
+                ),
+            )
+        return bool(rows)
 
     def delete_frames(self, session_id: UUID) -> int:
         with self._db.transaction():

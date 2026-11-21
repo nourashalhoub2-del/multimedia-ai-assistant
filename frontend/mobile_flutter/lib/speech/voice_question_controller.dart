@@ -30,25 +30,32 @@ class VoiceQuestionState {
     this.detail,
     this.lastAnswer,
     this.playbackConsent = false,
+    this.playbackError,
   });
 
   final VoiceQuestionPhase phase;
   final String? detail;
   final VoiceAnswer? lastAnswer;
   final bool playbackConsent;
+  final String? playbackError;
 
   VoiceQuestionState copyWith({
     VoiceQuestionPhase? phase,
     String? detail,
     VoiceAnswer? lastAnswer,
     bool? playbackConsent,
+    String? playbackError,
     bool clearAnswer = false,
+    bool clearPlaybackError = false,
   }) {
     return VoiceQuestionState(
       phase: phase ?? this.phase,
       detail: detail,
       lastAnswer: clearAnswer ? null : (lastAnswer ?? this.lastAnswer),
       playbackConsent: playbackConsent ?? this.playbackConsent,
+      playbackError: clearPlaybackError
+          ? null
+          : (playbackError ?? this.playbackError),
     );
   }
 }
@@ -60,10 +67,10 @@ class VoiceQuestionController {
     VoiceQuestionClient? client,
     AnswerPlaybackPort? playback,
     this._maxRecord = const Duration(seconds: 30),
-  })  : _recorder = recorder ?? RecordVoiceRecorder(),
-        _client = client ?? VoiceQuestionClient(),
-        _playback = playback ?? AnswerPlayback(),
-        _ownPlayback = playback == null;
+  }) : _recorder = recorder ?? RecordVoiceRecorder(),
+       _client = client ?? VoiceQuestionClient(),
+       _playback = playback ?? AnswerPlayback(),
+       _ownPlayback = playback == null;
 
   final VoiceRecorderPort _recorder;
   final VoiceQuestionClient _client;
@@ -76,8 +83,8 @@ class VoiceQuestionController {
     required this._recorder,
     required this._client,
     required this._playback,
-  })  : _maxRecord = const Duration(seconds: 30),
-        _ownPlayback = false;
+  }) : _maxRecord = const Duration(seconds: 30),
+       _ownPlayback = false;
 
   VoiceQuestionState state = const VoiceQuestionState();
   void Function(VoiceQuestionState)? onStateChanged;
@@ -99,13 +106,27 @@ class VoiceQuestionController {
       await _recorder.requestMicPermission();
       await _recorder.start();
       _maxTimer?.cancel();
-      _maxTimer = Timer(_maxRecord, () => unawaited(stopAndSubmit(session, 'en')));
-      _emit(state.copyWith(phase: VoiceQuestionPhase.recording, detail: null));
+      _maxTimer = Timer(
+        _maxRecord,
+        () => unawaited(stopAndSubmit(session, 'en')),
+      );
+      _emit(
+        state.copyWith(
+          phase: VoiceQuestionPhase.recording,
+          detail: null,
+          clearPlaybackError: true,
+        ),
+      );
     } on VoiceRecorderException catch (e) {
       if (e.failure == VoiceRecorderFailure.permissionDenied) {
         _emit(state.copyWith(phase: VoiceQuestionPhase.permissionDenied));
       } else {
-        _emit(state.copyWith(phase: VoiceQuestionPhase.error, detail: e.failure.name));
+        _emit(
+          state.copyWith(
+            phase: VoiceQuestionPhase.error,
+            detail: e.failure.name,
+          ),
+        );
       }
     } on Object {
       _emit(state.copyWith(phase: VoiceQuestionPhase.unavailable));
@@ -135,11 +156,18 @@ class VoiceQuestionController {
       final wav = pcmToWav(pcm);
       final invalid = validateWavBytes(wav);
       if (invalid != null) {
-        _emit(state.copyWith(phase: VoiceQuestionPhase.error, detail: invalid.name));
+        _emit(
+          state.copyWith(phase: VoiceQuestionPhase.error, detail: invalid.name),
+        );
         return;
       }
       if (!_client.isConfigured) {
-        _emit(state.copyWith(phase: VoiceQuestionPhase.unavailable, detail: 'not_configured'));
+        _emit(
+          state.copyWith(
+            phase: VoiceQuestionPhase.unavailable,
+            detail: 'not_configured',
+          ),
+        );
         return;
       }
       final answer = await _client.askWithWav(
@@ -149,19 +177,31 @@ class VoiceQuestionController {
         answerLanguageCode: answerLanguageCode,
         speak: speak && state.playbackConsent,
       );
-      _emit(state.copyWith(phase: VoiceQuestionPhase.success, lastAnswer: answer));
+      _emit(
+        state.copyWith(
+          phase: VoiceQuestionPhase.success,
+          lastAnswer: answer,
+          clearPlaybackError: true,
+        ),
+      );
       if (state.playbackConsent) {
-        await _playAnswer(answer, answer.language);
+        try {
+          await _playAnswer(answer, answer.language);
+        } on Object {
+          _emit(state.copyWith(playbackError: 'device_tts_failed'));
+        }
       }
     } on VoiceQuestionException catch (e) {
       final phase = switch (e.failure) {
-        VoiceQuestionFailure.unavailable || VoiceQuestionFailure.routeDisabled =>
-          VoiceQuestionPhase.unavailable,
+        VoiceQuestionFailure.unavailable ||
+        VoiceQuestionFailure.routeDisabled => VoiceQuestionPhase.unavailable,
         _ => VoiceQuestionPhase.error,
       };
       _emit(state.copyWith(phase: phase, detail: e.failure.name));
     } on VoiceRecorderException catch (e) {
-      _emit(state.copyWith(phase: VoiceQuestionPhase.error, detail: e.failure.name));
+      _emit(
+        state.copyWith(phase: VoiceQuestionPhase.error, detail: e.failure.name),
+      );
     } on Object {
       _emit(state.copyWith(phase: VoiceQuestionPhase.unavailable));
     }
