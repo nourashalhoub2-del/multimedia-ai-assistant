@@ -12,7 +12,6 @@ LiveDetection detection(String label, double area) {
     bbox: DetectionBoundingBox(xMin: 0, yMin: 0, xMax: side, yMax: side),
   );
 }
-
 void main() {
   test('door repeat cadence increases across box-area bands', () {
     expect(selectParkingTone([detection('closed door', 0.10)])!.interval, const Duration(milliseconds: 1600));
