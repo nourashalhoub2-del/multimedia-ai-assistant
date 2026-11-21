@@ -1100,6 +1100,12 @@ abstract class AppLocalizations {
   /// **'Anyone with this credential can view the live session until it expires. Share it only with someone you trust.'**
   String get shareDialogWarning;
 
+  /// No description provided for @shareScanQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan this QR code on the dashboard to fill both fields.'**
+  String get shareScanQr;
+
   /// No description provided for @shareSessionIdLabel.
   ///
   /// In en, this message translates to:

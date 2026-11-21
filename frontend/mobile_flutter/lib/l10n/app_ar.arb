@@ -187,6 +187,8 @@
   "@shareDialogTitle": { "description": "DRAFT Arabic translation — pending native-speaker review" },
   "shareDialogWarning": "يمكن لأي شخص يملك بيانات الاعتماد هذه مشاهدة الجلسة المباشرة حتى انتهاء صلاحيتها. شاركها فقط مع شخص تثق به.",
   "@shareDialogWarning": { "description": "DRAFT Arabic translation — pending native-speaker review" },
+  "shareScanQr": "امسح رمز QR في لوحة المتابعة لملء الحقلين.",
+  "@shareScanQr": { "description": "DRAFT Arabic translation — pending native-speaker review" },
   "shareSessionIdLabel": "معرّف الجلسة",
   "@shareSessionIdLabel": { "description": "DRAFT Arabic translation — pending native-speaker review" },
   "shareCredentialLabel": "بيانات اعتماد العرض",

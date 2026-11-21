@@ -32,6 +32,7 @@ import { LiveStreamPanel, type LiveStreamPhase } from "./LiveStreamPanel";
 import { OperatorMessagingPanel } from "./OperatorMessagingPanel";
 import { QaHistoryPanel } from "./QaHistoryPanel";
 import { SemanticFrameSearch } from "./SemanticFrameSearch";
+import { QrScanner } from "./QrScanner";
 import {
   assertPollIntervalMs,
   DEFAULT_SESSION_POLL_MS,
@@ -118,6 +119,8 @@ export default function SessionViewer() {
   const [baseUrl, setBaseUrl] = useState(initialBackendAddress(import.meta.env.VITE_API_BASE_URL));
   const [sessionId, setSessionId] = useState("");
   const [credential, setCredential] = useState("");
+  const [combined, setCombined] = useState("");
+  const [scanningQr, setScanningQr] = useState(false);
   const [client, setClient] = useState<ViewerClient | null>(null);
   const [viewerBearer, setViewerBearer] = useState<string | null>(null);
   const [data, setData] = useState<Loaded | null>(null);
@@ -154,6 +157,22 @@ export default function SessionViewer() {
     const values = connectValuesFromPaste(field, event.clipboardData.getData("text"));
     if (values.sessionId !== undefined) setSessionId(values.sessionId);
     if (values.credential !== undefined) setCredential(values.credential);
+  }
+
+  const acceptCombined = useCallback((text: string) => {
+    const values = connectValuesFromPaste("combined", text);
+    if (!values.sessionId || !values.credential) return false;
+    setSessionId(values.sessionId);
+    setCredential(values.credential);
+    setCombined("");
+    setScanningQr(false);
+    return true;
+  }, []);
+
+  function pasteBoth(event: ClipboardEvent<HTMLInputElement>) {
+    event.preventDefault();
+    const text = event.clipboardData.getData("text");
+    if (!acceptCombined(text)) setCombined(text);
   }
 
   const load = useCallback(async (target: ViewerClient, options?: { soft?: boolean }) => {
@@ -328,6 +347,26 @@ export default function SessionViewer() {
             <form className="connect-form" onSubmit={connect} noValidate>
               <label htmlFor="api-base">Backend</label>
               <input id="api-base" type="url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} autoComplete="off" spellCheck={false} />
+              <label htmlFor="paste-both">Paste both</label>
+              <input
+                id="paste-both"
+                type="password"
+                value={combined}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (!acceptCombined(value)) setCombined(value);
+                }}
+                onPaste={pasteBoth}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="Session ID and viewer credential"
+              />
+              <button type="button" className="ghost" onClick={() => setScanningQr(true)}>
+                Scan QR
+              </button>
+              {scanningQr && (
+                <QrScanner onScan={acceptCombined} onClose={() => setScanningQr(false)} />
+              )}
               <label htmlFor="session-id">Session ID</label>
               <input
                 id="session-id"

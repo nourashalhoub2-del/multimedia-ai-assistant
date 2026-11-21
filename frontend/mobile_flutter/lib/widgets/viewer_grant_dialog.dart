@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../api/viewer_grant_client.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_colors.dart';
+import 'viewer_grant_qr.dart';
 
 /// Shows the Session ID and viewer credential the dashboard needs.
 ///
@@ -49,7 +50,10 @@ class ViewerGrantDialog extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const ExcludeSemantics(
-                  child: Icon(Icons.warning_amber_rounded, color: AppColors.accentText),
+                  child: Icon(
+                    Icons.warning_amber_rounded,
+                    color: AppColors.accentText,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -61,6 +65,19 @@ class ViewerGrantDialog extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 16),
+          Center(
+            child: ViewerGrantQr(
+              sessionId: grant.sessionId,
+              viewerCredential: grant.viewerCredential,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            l10n.shareScanQr,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: 16),
           _CopyableValue(
@@ -140,7 +157,9 @@ class _CopyableValueState extends State<_CopyableValue> {
           child: SelectableText(
             widget.value,
             key: widget.valueKey,
-            style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontFamily: 'monospace',
+            ),
           ),
         ),
         const SizedBox(height: 4),

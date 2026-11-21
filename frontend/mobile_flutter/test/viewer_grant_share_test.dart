@@ -7,6 +7,7 @@ import 'package:viewsense_flutter/l10n/app_localizations.dart';
 import 'package:viewsense_flutter/screens/camera_screen.dart';
 import 'package:viewsense_flutter/session/capabilities.dart';
 import 'package:viewsense_flutter/session/owner_session.dart';
+import 'package:viewsense_flutter/widgets/viewer_grant_qr.dart';
 
 const _sessionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _viewerToken = 'vs_viewer_token_zyxwvutsrqponmlkji';
@@ -183,6 +184,11 @@ void main() {
       expect(find.widgetWithText(SelectableText, _sessionId), findsOneWidget);
       expect(find.widgetWithText(SelectableText, _viewerToken), findsOneWidget);
       expect(find.byKey(const Key('viewer-grant-expiry')), findsOneWidget);
+      expect(find.byKey(const Key('viewer-grant-qr')), findsOneWidget);
+      expect(
+        viewerGrantQrPayload(_sessionId, _viewerToken),
+        '$_sessionId $_viewerToken',
+      );
       expect(find.textContaining('Expires'), findsOneWidget);
       expect(
         find.textContaining(

@@ -125,6 +125,10 @@ input, select, textarea {
 .connect-form { display: grid; gap: 0.35rem; margin-top: 1rem; }
 .connect-form label { font-weight: 600; font-size: 0.9rem; margin-top: 0.4rem; }
 .connect-form button { margin-top: 0.75rem; }
+.qr-scanner { display: grid; gap: 0.75rem; padding: 1rem; border: 1px solid var(--border); border-radius: 0.75rem; }
+.qr-scanner-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.qr-scanner-heading h2 { margin: 0; font-size: 1.1rem; }
+.qr-scanner video { width: 100%; max-height: 18rem; border-radius: 0.5rem; background: #111; }
 
 /* ---------- Monitor: large video + Latest ---------- */
 .monitor { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 3fr) minmax(14rem, 1fr); align-items: start; }

@@ -588,6 +588,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Anyone with this credential can view the live session until it expires. Share it only with someone you trust.';
 
   @override
+  String get shareScanQr =>
+      'Scan this QR code on the dashboard to fill both fields.';
+
+  @override
   String get shareSessionIdLabel => 'Session ID';
 
   @override

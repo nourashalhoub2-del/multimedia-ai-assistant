@@ -5,7 +5,7 @@ export const DEFAULT_BACKEND_ADDRESS = "http://localhost:8000/api/v1/";
 const SESSION_ID_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
 const VIEWER_CREDENTIAL_IN_TEXT = /\bvs_[A-Za-z0-9_-]+\b/;
 
-export type ConnectField = "sessionId" | "credential";
+export type ConnectField = "sessionId" | "credential" | "combined";
 
 export interface ConnectValues {
   sessionId?: string;
@@ -23,7 +23,9 @@ export function connectValuesFromPaste(field: ConnectField, clipboardText: strin
   const credential = text.match(VIEWER_CREDENTIAL_IN_TEXT)?.[0];
 
   if (sessionId && credential) return { sessionId, credential };
-  return field === "sessionId" ? { sessionId: text } : { credential: text };
+  if (field === "sessionId") return { sessionId: text };
+  if (field === "credential") return { credential: text };
+  return {};
 }
 
 export function sessionIdValidationError(value: string): string | null {

@@ -581,6 +581,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'يمكن لأي شخص يملك بيانات الاعتماد هذه مشاهدة الجلسة المباشرة حتى انتهاء صلاحيتها. شاركها فقط مع شخص تثق به.';
 
   @override
+  String get shareScanQr => 'امسح رمز QR في لوحة المتابعة لملء الحقلين.';
+
+  @override
   String get shareSessionIdLabel => 'معرّف الجلسة';
 
   @override
