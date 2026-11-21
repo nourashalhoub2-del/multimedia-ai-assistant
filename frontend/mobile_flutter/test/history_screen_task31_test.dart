@@ -25,6 +25,24 @@ class _FakeSessionDataClient extends SessionDataClient {
     int limit = 20,
     String? cursor,
   }) async => _history;
+
+  @override
+  Future<ProactiveAlertBatch> listProactiveAlerts(
+    OwnerSession session, {
+    int afterSequence = 0,
+  }) async => ProactiveAlertBatch(
+    alerts: [
+      ProactiveAlert(
+        sequence: 1,
+        type: 'closed_door',
+        message: 'Possible closed door detected.',
+        timestamp: DateTime.utc(2026, 11, 1, 10, 30),
+        announce: true,
+      ),
+    ],
+    nextSequence: 1,
+    enabled: true,
+  );
 }
 
 Widget _wrap(Widget child, {OwnerSession? session}) {
@@ -81,11 +99,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Refresh from backend'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('EXIT'), findsWidgets);
-    expect(find.text('What sign?'), findsOneWidget);
+    expect(find.text('Question: What sign?'), findsOneWidget);
+    expect(find.textContaining('Answer: EXIT'), findsOneWidget);
+    expect(find.text('Possible closed door detected.'), findsOneWidget);
   });
 
   testWidgets('History placeholder without active owner session', (
@@ -93,7 +109,8 @@ void main() {
   ) async {
     await tester.pumpWidget(_wrap(const HistoryScreen()));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Assist'), findsOneWidget);
+    expect(find.text('No activity yet'), findsOneWidget);
+    expect(find.byKey(const Key('history-open-assist')), findsOneWidget);
   });
 
   testWidgets('History shows error when API returns unauthorized', (
