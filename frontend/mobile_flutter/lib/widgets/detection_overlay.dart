@@ -8,11 +8,15 @@ class DetectionOverlay extends StatelessWidget {
     required this.detections,
     this.ocrLines = const [],
     this.sourceSize = const Size(1280, 720),
+    this.labelTranslations = const {},
+    this.languageCode = 'en',
   });
 
   final List<LiveDetection> detections;
   final List<LiveOcrLine> ocrLines;
   final Size sourceSize;
+  final Map<String, String> labelTranslations;
+  final String languageCode;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +29,8 @@ class DetectionOverlay extends StatelessWidget {
             ocrLines: ocrLines,
             sourceSize: sourceSize,
             textDirection: Directionality.of(context),
+            labelTranslations: labelTranslations,
+            languageCode: languageCode,
           ),
         ),
       ),
@@ -38,12 +44,16 @@ class _DetectionPainter extends CustomPainter {
     required this.ocrLines,
     required this.sourceSize,
     required this.textDirection,
+    required this.labelTranslations,
+    required this.languageCode,
   });
 
   final List<LiveDetection> detections;
   final List<LiveOcrLine> ocrLines;
   final Size sourceSize;
   final TextDirection textDirection;
+  final Map<String, String> labelTranslations;
+  final String languageCode;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -59,8 +69,10 @@ class _DetectionPainter extends CustomPainter {
         viewportSize: size,
       );
       canvas.drawRect(rect, outline);
-      final label =
-          '${detection.label} ${detection.confidence.toStringAsFixed(2)}';
+      final translated = languageCode.startsWith('ar')
+          ? labelTranslations[detection.label.trim().toLowerCase()] ?? detection.label
+          : detection.label;
+      final label = '$translated ${detection.confidence.toStringAsFixed(2)}';
       final text = TextPainter(
         text: TextSpan(
           text: label,
@@ -157,6 +169,8 @@ class _DetectionPainter extends CustomPainter {
     return oldDelegate.detections != detections ||
         oldDelegate.ocrLines != ocrLines ||
         oldDelegate.sourceSize != sourceSize ||
-        oldDelegate.textDirection != textDirection;
+        oldDelegate.textDirection != textDirection ||
+        oldDelegate.labelTranslations != labelTranslations ||
+        oldDelegate.languageCode != languageCode;
   }
 }

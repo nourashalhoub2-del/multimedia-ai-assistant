@@ -8,6 +8,7 @@ import '../api/session_data_client.dart';
 import '../api/viewer_grant_client.dart';
 import '../camera/local_camera.dart';
 import '../l10n/app_localizations.dart';
+import '../localization/detector_label_localizer.dart';
 import '../livekit/livekit_publisher.dart';
 import '../livekit/livekit_token_client.dart';
 import '../livekit/operator_messages.dart';
@@ -60,6 +61,7 @@ class CameraScreen extends StatefulWidget {
     this.answerPlayback,
     this.voiceController,
     this.preferences,
+    this.labelLocalizer,
     this.onOwnerSessionChanged,
     this.isActive = true,
   });
@@ -74,6 +76,7 @@ class CameraScreen extends StatefulWidget {
   final AnswerPlaybackPort? answerPlayback;
   final VoiceQuestionController? voiceController;
   final AppPreferences? preferences;
+  final DetectorLabelLocalizer? labelLocalizer;
   final ValueChanged<OwnerSession?>? onOwnerSessionChanged;
   final bool isActive;
 
@@ -112,7 +115,10 @@ class _CameraScreenState extends State<CameraScreen>
     _answerPlayback,
     haptics: const SystemWarningHaptics(),
     sounds: _warningSoundOutput,
+    translateLabel: _labelLocalizer.translate,
   );
+  late final DetectorLabelLocalizer _labelLocalizer =
+      widget.labelLocalizer ?? DetectorLabelLocalizer();
   late final SystemWarningSoundOutput _warningSoundOutput = SystemWarningSoundOutput();
   late final WarningToneRepeater _warningToneRepeater = WarningToneRepeater(
     _warningSoundOutput.play,
@@ -172,6 +178,16 @@ class _CameraScreenState extends State<CameraScreen>
       _handleProactiveAlerts,
     );
     unawaited(_loadServerCapabilities());
+    if (widget.labelLocalizer == null) unawaited(_loadDetectorLabels());
+  }
+
+  Future<void> _loadDetectorLabels() async {
+    try {
+      await _labelLocalizer.load();
+      if (mounted) setState(() {});
+    } on Object {
+      // English detector labels remain available if the optional map cannot load.
+    }
   }
 
   void _handlePreferencesChanged() {
@@ -759,6 +775,8 @@ class _CameraScreenState extends State<CameraScreen>
               DetectionOverlay(
                 detections: _latestObservation!.detections,
                 ocrLines: _latestObservation!.ocrLines,
+                labelTranslations: _labelLocalizer.arabicLabels,
+                languageCode: Localizations.localeOf(context).languageCode,
               ),
             if (streaming)
               PositionedDirectional(
@@ -933,7 +951,10 @@ class _CameraScreenState extends State<CameraScreen>
     final seen = <String>{};
     for (final detection
         in _latestObservation?.detections ?? const <LiveDetection>[]) {
-      final label = detection.label.trim();
+      final label = _labelLocalizer.translate(
+        detection.label,
+        Localizations.localeOf(context).languageCode,
+      );
       if (label.isNotEmpty && seen.add(label.toLowerCase())) names.add(label);
     }
     return names;

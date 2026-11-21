@@ -9,6 +9,7 @@ import 'package:viewsense_flutter/camera/local_camera.dart';
 import 'package:viewsense_flutter/api/live_detections.dart';
 import 'package:viewsense_flutter/api/session_data_client.dart';
 import 'package:viewsense_flutter/l10n/app_localizations.dart';
+import 'package:viewsense_flutter/localization/detector_label_localizer.dart';
 import 'package:viewsense_flutter/livekit/livekit_publisher.dart';
 import 'package:viewsense_flutter/livekit/livekit_room_port.dart';
 import 'package:viewsense_flutter/livekit/livekit_token_client.dart';
@@ -241,6 +242,7 @@ class _Harness {
     sessionDataClient: detections,
     answerPlayback: playback,
     preferences: preferences,
+    labelLocalizer: DetectorLabelLocalizer.fromMap({'bottle': 'زجاجة'}),
     isActive: isActive,
   );
 }
@@ -618,6 +620,7 @@ void main() {
       await _pump(tester, h, locale: const Locale('ar'));
       await _startStreaming(tester);
       expect(stopLabel(tester), 'إيقاف');
+      expect(find.textContaining('زجاجة'), findsOneWidget);
     });
   });
 

@@ -228,6 +228,7 @@ class ProactiveAlertService:
                     alert_type=alert_type,
                     message=TEMPLATES[(alert_type, confident)].format(value=display),
                     spoken_message=_spoken_message(alert_type, confident, display),
+                    value=display or {"closed_door": "closed door", "wall": "wall"}.get(alert_type),
                     frame_id=evidence.frame_id,
                     confidence=round(conf, 4),
                     dedup_key=dedup_key,

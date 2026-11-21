@@ -143,6 +143,7 @@ class ProactiveAlert {
     required this.type,
     required this.message,
     this.spokenMessage,
+    this.value,
     required this.timestamp,
   });
 
@@ -150,6 +151,7 @@ class ProactiveAlert {
   final String type;
   final String message;
   final String? spokenMessage;
+  final String? value;
   final DateTime timestamp;
 
   factory ProactiveAlert.fromJson(Map<String, Object?> json) {
@@ -158,6 +160,7 @@ class ProactiveAlert {
       type: json['alert_type']! as String,
       message: json['message']! as String,
       spokenMessage: json['spoken_message'] as String?,
+      value: json['value'] as String?,
       timestamp: DateTime.parse(json['timestamp']! as String).toUtc(),
     );
   }

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:viewsense_flutter/api/session_data_client.dart';
 import 'package:viewsense_flutter/l10n/app_localizations.dart';
 import 'package:viewsense_flutter/localization/locale_controller.dart';
+import 'package:viewsense_flutter/localization/detector_label_localizer.dart';
 import 'package:viewsense_flutter/screens/settings_screen.dart';
 import 'package:viewsense_flutter/platform/warning_haptics.dart';
 import 'package:viewsense_flutter/settings/app_preferences.dart';
@@ -30,7 +31,7 @@ void main() {
     expect(playback.spoken, isEmpty);
 
     await announcer.announce([alert], enabled: true, languageCode: 'ar');
-    expect(playback.spoken, ['ar:Maybe a closed door ahead.']);
+    expect(playback.spoken, ['ar:ربما باب مغلق أمامك.']);
   });
 
   test('warning types select distinct vibration patterns', () async {
@@ -80,6 +81,20 @@ void main() {
     );
     await announcer.announce([wall], enabled: true, languageCode: 'ar');
     expect(playback.spoken, ['ar:حائط قريب أمامك']);
+  });
+
+  test('Arabic object and door warnings use translated concise phrases', () async {
+    final playback = _Playback();
+    final labels = DetectorLabelLocalizer.fromMap({'chair': 'كرسي'});
+    final announcer = ProactiveAlertAnnouncer(playback, translateLabel: labels.translate);
+    final warnings = [
+      ProactiveAlert(sequence: 10, type: 'new_object', message: 'New object in view: chair', spokenMessage: 'Chair.', value: 'chair', timestamp: alert.timestamp),
+      ProactiveAlert(sequence: 11, type: 'new_object', message: 'Possibly a new object in view: chair', spokenMessage: 'Maybe a chair.', value: 'chair', timestamp: alert.timestamp),
+      ProactiveAlert(sequence: 12, type: 'closed_door', message: 'Closed door detected ahead.', spokenMessage: 'Closed door ahead.', value: 'closed door', timestamp: alert.timestamp),
+      ProactiveAlert(sequence: 13, type: 'closed_door', message: 'Possible closed door detected ahead.', spokenMessage: 'Maybe a closed door ahead.', value: 'closed door', timestamp: alert.timestamp),
+    ];
+    await announcer.announce(warnings, enabled: true, languageCode: 'ar');
+    expect(playback.spoken, ['ar:كرسي. ربما كرسي. باب مغلق أمامك. ربما باب مغلق أمامك.']);
   });
 
   testWidgets('Assist warning banner is a live region', (tester) async {

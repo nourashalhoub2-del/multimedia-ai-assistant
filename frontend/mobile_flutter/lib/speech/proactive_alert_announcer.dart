@@ -4,11 +4,17 @@ import 'answer_playback_port.dart';
 import 'warning_sounds.dart';
 
 class ProactiveAlertAnnouncer {
-  const ProactiveAlertAnnouncer(this._playback, {this.haptics, this.sounds});
+  const ProactiveAlertAnnouncer(
+    this._playback, {
+    this.haptics,
+    this.sounds,
+    this.translateLabel,
+  });
 
   final AnswerPlaybackPort _playback;
   final WarningHaptics? haptics;
   final WarningSoundOutput? sounds;
+  final String Function(String label, String languageCode)? translateLabel;
 
   Future<void> announce(
     List<ProactiveAlert> alerts, {
@@ -42,6 +48,17 @@ class ProactiveAlertAnnouncer {
   String? _spokenMessage(ProactiveAlert alert, String languageCode) {
     if (alert.type == 'wall' && languageCode.toLowerCase().startsWith('ar')) {
       return 'حائط قريب أمامك';
+    }
+    if (languageCode.toLowerCase().startsWith('ar')) {
+      if (alert.type == 'closed_door') {
+        final uncertain = alert.spokenMessage?.toLowerCase().startsWith('maybe') == true;
+        return uncertain ? 'ربما باب مغلق أمامك.' : 'باب مغلق أمامك.';
+      }
+      if (alert.type == 'new_object' && alert.value != null) {
+        final label = translateLabel?.call(alert.value!, languageCode) ?? alert.value!;
+        final uncertain = alert.spokenMessage?.toLowerCase().startsWith('maybe') == true;
+        return uncertain ? 'ربما $label.' : '$label.';
+      }
     }
     return alert.spokenMessage;
   }

@@ -98,6 +98,7 @@ def test_first_frame_alerts_for_a_recognised_sign(service: ProactiveAlertService
     alerts = service.observe(_frame(SID, texts=[("EXIT", 0.9)], labels=[("door", 0.9)]))
     assert [(alert.alert_type, alert.message) for alert in alerts] == [("sign", "Sign: EXIT")]
     assert alerts[0].spoken_message == "Text: EXIT"
+    assert alerts[0].value == "EXIT"
 
 
 def test_sign_a_then_sign_b_gives_exactly_one_new_text_alert(service: ProactiveAlertService, clock: Clock) -> None:
@@ -151,6 +152,7 @@ def test_new_object_alert(service: ProactiveAlertService, clock: Clock) -> None:
     assert [a.message for a in alerts] == ["New object in view: dog"]
     assert alerts[0].alert_type == "new_object"
     assert alerts[0].spoken_message == "Dog."
+    assert alerts[0].value == "dog"
 
 
 def test_object_spoken_phrases_are_short_and_reflect_confidence(service: ProactiveAlertService, clock: Clock) -> None:
@@ -273,6 +275,7 @@ def test_closed_door_threshold_cooldown_and_wording(clock: Clock) -> None:
         ("closed_door", "Possible closed door detected ahead."),
     ]
     assert first[0].spoken_message == "Maybe a closed door ahead."
+    assert first[0].value == "closed door"
     clock.advance(19)
     assert service.observe(_frame(SID, embedding=closed)) == []
     clock.advance(1)

@@ -21,6 +21,7 @@ class AlertEvent(BaseModel):
     alert_type: AlertType
     message: str
     spoken_message: str | None = None
+    value: str | None = None
     frame_id: UUID
     confidence: float = Field(ge=0.0, le=1.0)
     dedup_key: str
