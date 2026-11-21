@@ -71,6 +71,8 @@ def grounded() -> GroundedTemplateProvider:
         ("Read the sign", "read_text"),
         ("read the text", "read_text"),
         ("what does it say", "read_text"),
+        ("what colour is this", "appearance"),
+        ("is it dark here", "appearance"),
         ("Is there any text visible?", "text_presence"),
         ("What changed?", "change"),
         ("What did you see earlier?", "history"),

@@ -67,6 +67,16 @@ class ReadTextResponse(BaseModel):
     refreshed: bool = False
 
 
+class AppearanceResponse(BaseModel):
+    session_id: UUID
+    observation_id: UUID
+    captured_at: datetime
+    primary_color: str
+    secondary_color: str | None = None
+    brightness: str
+    mixed: bool
+
+
 @router.get(
     "/sessions/{session_id}/observations",
     response_model=ObservationsResponse,
@@ -121,4 +131,32 @@ def read_latest_text(
         captured_at=outcome.captured_at,
         ocr_lines=list(outcome.lines),
         refreshed=outcome.refreshed,
+    )
+
+
+@router.get(
+    "/sessions/{session_id}/appearance",
+    response_model=AppearanceResponse,
+    summary="Analyze central colour and brightness in the newest frame",
+)
+def latest_appearance(
+    session_id: UUID,
+    principal: PrincipalDep,
+    ingestion: Annotated[object | None, Depends(get_frame_ingestion_optional)],
+) -> AppearanceResponse:
+    authorize_session(principal, session_id, ("owner",))
+    if ingestion is None:
+        raise ServiceUnavailableError("Frame analysis is unavailable.", error="frame_analysis_unavailable")
+    result = ingestion.analyze_latest_appearance(session_id)
+    if result is None:
+        raise ServiceUnavailableError("The newest frame is unavailable.", error="newest_frame_unavailable")
+    frame_id, captured_at, appearance = result
+    return AppearanceResponse(
+        session_id=session_id,
+        observation_id=frame_id,
+        captured_at=captured_at,
+        primary_color=appearance.primary_color,
+        secondary_color=appearance.secondary_color,
+        brightness=appearance.brightness,
+        mixed=appearance.mixed,
     )

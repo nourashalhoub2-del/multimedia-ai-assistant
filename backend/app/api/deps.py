@@ -208,12 +208,14 @@ def get_question_service(
     ingestion: Annotated[object | None, Depends(get_frame_ingestion_optional)] = None,
 ) -> QuestionService:
     prepare = getattr(ingestion, "read_latest_text", None)
+    analyze = getattr(ingestion, "analyze_latest_appearance", None)
     return QuestionService(
         store=store,
         vlm=vlm,
         settings=settings,
         visual_memory=memory,
         prepare_current_text=prepare if callable(prepare) else None,
+        analyze_current_frame=analyze if callable(analyze) else None,
     )
 
 

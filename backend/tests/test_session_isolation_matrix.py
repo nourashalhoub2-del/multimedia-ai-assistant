@@ -51,6 +51,8 @@ ROUTE_MATRIX: list[tuple[str, str]] = sorted(
         ("POST", "/api/v1/sessions/{session_id}/end"),
         ("DELETE", "/api/v1/sessions/{session_id}"),
         ("GET", "/api/v1/sessions/{session_id}/observations"),
+        ("POST", "/api/v1/sessions/{session_id}/read-text"),
+        ("GET", "/api/v1/sessions/{session_id}/appearance"),
     }
 )
 

@@ -64,6 +64,8 @@ def test_inventory_is_known(everything) -> None:
     assert "/api/v1/sessions/{session_id}/frames" in paths
     assert "/api/v1/sessions/{session_id}/voice-questions" in paths
     assert "/api/v1/sessions/{session_id}/observations" in paths
+    assert "/api/v1/sessions/{session_id}/read-text" in paths
+    assert "/api/v1/sessions/{session_id}/appearance" in paths
 
 
 def test_every_non_public_route_requires_a_valid_credential(everything) -> None:
@@ -116,6 +118,12 @@ def test_cross_session_and_viewer_write_denials(everything) -> None:
     for url in (f"/api/v1/sessions/{sid_a}/frames", f"/api/v1/sessions/{sid_a}/voice-questions"):
         assert client.post(url, content=b"x", headers={**viewer_a, "Content-Type": "image/png"}).status_code == 403
         assert client.post(url, content=b"x", headers={**owner_b, "Content-Type": "image/png"}).status_code == 403
+    for method, url in (
+        ("POST", f"/api/v1/sessions/{sid_a}/read-text"),
+        ("GET", f"/api/v1/sessions/{sid_a}/appearance"),
+    ):
+        assert client.request(method, url, headers=viewer_a).status_code == 403
+        assert client.request(method, url, headers=owner_b).status_code == 403
     for url in (f"/api/v1/sessions/{sid_a}", f"/api/v1/sessions/{sid_a}/observations"):
         assert client.get(url, headers=viewer_a).status_code == 200
         assert client.get(url, headers=owner_b).status_code == 403

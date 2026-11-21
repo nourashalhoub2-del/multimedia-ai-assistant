@@ -161,6 +161,18 @@ def test_read_text_refreshes_stale_newest_frame(frame_client, fake_clock) -> Non
     assert [line["text"] for line in response.json()["ocr_lines"]] == ["EXIT"]
 
 
+def test_latest_appearance_is_owner_scoped_and_derived_from_cached_frame(frame_client, fake_clock) -> None:
+    sid, token = start(frame_client)
+    assert send(frame_client, sid, token, png(color=(20, 80, 220)), fake_clock=fake_clock).status_code == 200
+    response = frame_client.get(
+        f"/api/v1/sessions/{sid}/appearance",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200
+    assert response.json()["primary_color"] in {"blue", "white"}
+    assert response.json()["brightness"] in {"normal", "bright"}
+
+
 # ----- gating -----------------------------------------------------------------------------
 
 

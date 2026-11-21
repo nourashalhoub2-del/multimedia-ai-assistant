@@ -43,6 +43,7 @@ from app.services.sessions.rate_limit import SlidingWindowRateLimiter
 from app.services.sessions.registry import SessionRegistry
 from app.services.storage.memory_store import SessionStore
 from app.services.vision.embeddings.similarity import cosine_distance
+from app.services.vision.color_brightness import SceneAppearance, analyze_central_region
 from app.services.vision.image_validation import ImageValidationError
 from app.services.vision.pipeline import ConsentRequired, ProcessingCancelled, VisionResult
 from app.services.vision.preprocessing import DecodedImage
@@ -294,6 +295,22 @@ class FrameIngestionService:
             )
         )
         return ReadTextOutcome(evidence.frame_id, evidence.captured_at, lines, refreshed)
+
+    def analyze_latest_appearance(self, session_id: UUID) -> tuple[UUID, datetime, SceneAppearance] | None:
+        """Analyze colour and luminance from the newest ephemeral frame preview."""
+        self._require_camera_consent(session_id)
+        recent = self._store.list_recent_frame_evidence(session_id, limit=1)
+        if not recent or self._vlm_frame_cache is None:
+            return None
+        evidence = recent[0]
+        cached = self._vlm_frame_cache.get(session_id, evidence.frame_id)
+        if cached is None:
+            return None
+        return (
+            evidence.frame_id,
+            evidence.captured_at,
+            analyze_central_region(cached.rgb, cached.width, cached.height),
+        )
 
     def sweep(self) -> int:
         """Forget sessions that are no longer active; purge expired visual memory.

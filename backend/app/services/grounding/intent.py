@@ -14,6 +14,7 @@ Intent = Literal[
     "history",  # "what did you see earlier?", "when did you see X?"
     "text_presence",  # "is there any text?"
     "read_text",  # "read the sign"
+    "appearance",  # central colour / luminance
     "scene",  # "what is in front of me?", "what objects can you see?"
     "find",  # "is there a chair?", "where is the door?" (needs a known label)
     "count",  # "how many chairs?" (needs a known label)
@@ -57,6 +58,10 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
         re.compile(r"\b(is there|are there|any)\b.*\b(text|writing|words|sign)\b|هل يوجد (نص|كتابة)"),
     ),
     ("read_text", re.compile(r"\b(read|sign|text|says?|written|label)\b|اقرأ|إقرأ|لافتة|لوحة|مكتوب|نص")),
+    (
+        "appearance",
+        re.compile(r"\b(colou?r|what shade|dark here|bright here|how dark|how bright)\b|لون|اللون|مظلم|معتم|ساطع|إضاءة"),
+    ),
     (
         "scene",
         re.compile(
