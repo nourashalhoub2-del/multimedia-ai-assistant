@@ -6,6 +6,7 @@ import asyncio
 import io
 import logging
 import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -15,6 +16,12 @@ from app.core.datetime_utils import utc_now
 from app.services.livekit.frame_sampler import VideoFramePacket, VideoTrackSource
 
 logger = logging.getLogger(__name__)
+
+# The sampler analyses at most ~1 frame/s, but the phone publishes ~24 fps. Converting and
+# JPEG-encoding every frame starves the CPU, overflows the native WebRTC queue and makes the
+# analysed frame several seconds old. Only encode a frame every this many seconds; the rest
+# are drained cheaply so the next encoded frame is always the newest one.
+DEFAULT_MIN_EMIT_INTERVAL_S = 0.5
 
 
 class RtcVideoTrackSource(VideoTrackSource):
@@ -26,7 +33,13 @@ class RtcVideoTrackSource(VideoTrackSource):
         track: Any,
         loop: asyncio.AbstractEventLoop,
         video_stream_factory: Callable[..., Any] | None = None,
+        min_emit_interval_s: float = DEFAULT_MIN_EMIT_INTERVAL_S,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        if min_emit_interval_s < 0:
+            raise ValueError("min_emit_interval_s must be >= 0")
+        self._min_emit_interval_s = min_emit_interval_s
+        self._clock = clock
         self._track = track
         self._loop = loop
         self._video_stream_factory = video_stream_factory
@@ -88,12 +101,17 @@ class RtcVideoTrackSource(VideoTrackSource):
         )
         stream = factory(self._track, self._loop)
         self._stream = stream
+        last_emit: float | None = None
         try:
             async for event in stream:
                 if self._stop.is_set():
                     break
+                now = self._clock()
+                if last_emit is not None and now - last_emit < self._min_emit_interval_s:
+                    continue  # drain without converting/encoding (cheap)
                 packet = _frame_event_to_jpeg_packet(event)
                 if packet is not None:
+                    last_emit = now
                     sink(packet)
         except asyncio.CancelledError:
             raise
