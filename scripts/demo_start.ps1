@@ -5,7 +5,8 @@
 .DESCRIPTION
   1. Checks Docker is running (clear message if not).
   2. docker compose up -d in livekit/.
-  3. python scripts/sync_backend_livekit_env.py --streaming on   (frame ingest + sampler stay false).
+  3. python scripts/sync_backend_livekit_env.py --streaming on.
+     With -Vision, then enables frame ingest + the LiveKit sampler in the local root .env.
   4. Frees port 8000 only if the listener is this repo's uvicorn/python backend; asks before stopping anything else.
   5. Opens two new windows: backend (uvicorn 0.0.0.0:8000) and dashboard (npm run dev).
   6. Prints the flutter run command with the detected LAN IP and the adb credential snippet.
@@ -14,12 +15,14 @@
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\demo_start.ps1
+  powershell -ExecutionPolicy Bypass -File scripts\demo_start.ps1 -Vision
   powershell -ExecutionPolicy Bypass -File scripts\demo_start.ps1 -LanIp 192.168.1.20 -Device R58N12345
 #>
 [CmdletBinding()]
 param(
     [string]$LanIp,
-    [string]$Device = '<device>'
+    [string]$Device = '<device>',
+    [switch]$Vision
 )
 
 $ErrorActionPreference = 'Stop'
@@ -64,7 +67,14 @@ $sync = Invoke-Native { & $py @syncArgs }
 # The sync script redacts LIVEKIT_API_SECRET itself; show only its OK/WARNING/MISSING lines.
 $sync.Output | Where-Object { $_ -match '^(OK|WARNING|MISSING|ERROR|LAN IP)' } | ForEach-Object { Write-Host "      $_" }
 if ($sync.ExitCode -ne 0) { Fail 'sync_backend_livekit_env.py --streaming on failed (see above).' }
-Ok 'Root .env: streaming on, frame ingest + sampler off'
+if ($Vision) {
+    $vision = Invoke-Native { & $py (Join-Path $RepoRoot 'scripts\demo_env_reset.py') --vision-on }
+    $vision.Output | ForEach-Object { Write-Host "      $_" }
+    if ($vision.ExitCode -ne 0) { Fail 'Could not enable local vision gates (see above).' }
+    Ok 'Root .env: streaming on, frame ingest + sampler on (-Vision)'
+} else {
+    Ok 'Root .env: streaming on, frame ingest + sampler off (pass -Vision to enable)'
+}
 
 # 4. Port 8000 -----------------------------------------------------------------------------
 foreach ($owner in @(Get-PortOwners -Port 8000)) {

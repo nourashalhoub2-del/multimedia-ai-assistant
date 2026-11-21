@@ -41,8 +41,8 @@ part of the sampler. Live vision remains off by default.
    approved models already on this laptop:
 
    ```dotenv
-   # In this local .env only, change FRAME_INGESTION_ENABLED and
-   # LIVEKIT_FRAME_SAMPLER_ENABLED from false to true for the test.
+   # Or use scripts\demo_start.ps1 -Vision, which performs the streaming sync
+   # first and then changes only these two non-secret keys in the local root .env.
    FRAME_INGEST_WORKER_ENABLED=true
    FRAME_INGEST_QUEUE_MAX=1
    FRAME_MAX_CONCURRENT=1
