@@ -231,6 +231,9 @@ class Settings(BaseSettings):
     # Off by default. When off, POST /sessions/{id}/frames is NOT MOUNTED at all.
     # Refused outside development/test until the team approves D12.
     frame_ingestion_enabled: bool = Field(default=False, alias="FRAME_INGESTION_ENABLED")
+    # Bonus 2: CLAHE+gamma / unsharp on flagged (dark, low-contrast, blurry) frames before
+    # OCR/detection. Off by default; the original frame is kept for everything else.
+    image_enhancement_enabled: bool = Field(default=False, alias="IMAGE_ENHANCEMENT_ENABLED")
     # Internal worker route POST /api/v1/frames/process (Task 26); not a public upload path.
     internal_frame_process_enabled: bool = Field(default=False, alias="INTERNAL_FRAME_PROCESS_ENABLED")
     internal_api_key: str = Field(default="", alias="INTERNAL_API_KEY")

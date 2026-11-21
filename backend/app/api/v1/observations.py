@@ -33,6 +33,7 @@ class Observation(BaseModel):
     ocr_lines: list[OcrLine] = Field(default_factory=list)
     quality_score: float | None = None
     quality_issues: list[str] = Field(default_factory=list)
+    enhancement: str | None = None
     detection: AnalysisRun | None = None
     ocr: AnalysisRun | None = None
 
@@ -46,6 +47,7 @@ class Observation(BaseModel):
             ocr_lines=list(ev.ocr_lines),
             quality_score=ev.quality_score,
             quality_issues=list(p.quality_issues) if p else [],
+            enhancement=p.enhancement if p else None,
             detection=p.detection if p else None,
             ocr=p.ocr if p else None,
         )

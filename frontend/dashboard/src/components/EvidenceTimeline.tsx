@@ -15,6 +15,12 @@ export function analysisStepText(run: Observation["detection"], kind: "Objects" 
   return analysisStepNote(run, kind)?.text ?? null;
 }
 
+/** Short tag for an enhanced frame, e.g. "enhanced: clahe+gamma"; null when the original was analysed. */
+export function enhancementTag(observation: Pick<Observation, "enhancement">): string | null {
+  const value = observation.enhancement?.trim();
+  return value ? `enhanced: ${value}` : null;
+}
+
 type State = { items: Observation[]; cursor: string | null };
 
 export default function EvidenceTimeline({
@@ -146,6 +152,9 @@ export default function EvidenceTimeline({
                       {row.observations.length > 1 && <> – {shortTime(last.captured_at)}</>}
                     </time>
                     <span className="row-main">{rowTitle(row)}</span>
+                    {enhancementTag(first) && (
+                      <span className="enhance-tag" title="Brightness/contrast or sharpness was adjusted on the copy used for OCR and object detection. The original frame is unchanged.">{enhancementTag(first)}</span>
+                    )}
                     {s.text.length > 0 && (
                       <span className="row-text">
                         {s.text.map((t, i) => (

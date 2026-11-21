@@ -97,6 +97,8 @@ export interface Observation {
   ocr_lines: OcrLine[];
   quality_score: number | null;
   quality_issues: string[];
+  /** Pre-analysis enhancement of the OCR/detection copy, e.g. "clahe+gamma"; absent/null = original. */
+  enhancement?: string | null;
   detection: AnalysisRun | null;
   ocr: AnalysisRun | null;
 }

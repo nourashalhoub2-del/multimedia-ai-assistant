@@ -149,6 +149,9 @@ class VisionPipeline:
     embedder: EmbeddingProvider | None = None
     embedding_dimensions: int = 512
     ocr_first_call_timeout_seconds: float | None = None
+    # Bonus 2: optional ImageEnhancer (IMAGE_ENHANCEMENT_ENABLED). Enhanced copy feeds
+    # detection/OCR only; embeddings and previews keep the original frame.
+    enhancer: Any | None = None
     _ocr_first_call_pending: bool = field(default=True, init=False, repr=False)
     _ocr_first_call_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
@@ -206,12 +209,15 @@ class VisionPipeline:
         quality_issues = tuple(quality.issues) if quality is not None else ()
         checkpoint()
 
+        analysis_image, enhancement = self._enhance(decoded, quality_issues, timings)
+        checkpoint()
+
         issues: list[str] = []
-        detections, detection_run = self._detect(decoded, issues)
+        detections, detection_run = self._detect(analysis_image, issues)
         timings["detection"] = detection_run.latency_ms or 0.0
         checkpoint()
         if run_ocr:
-            ocr_lines, ocr_run = self._read(decoded, issues)
+            ocr_lines, ocr_run = self._read(analysis_image, issues)
         else:
             ocr_lines = []
             ocr_run = AnalysisRun(
@@ -255,6 +261,7 @@ class VisionPipeline:
                 ocr=ocr_run,
                 embedding=embedding_run,
                 quality_issues=list(quality_issues),
+                enhancement=enhancement,
                 decoder=getattr(self.decoder, "version", None) or getattr(self.decoder, "name", None),
             ),
         )
@@ -269,6 +276,22 @@ class VisionPipeline:
         )
 
     # ----- steps ------------------------------------------------------------
+
+    def _enhance(self, decoded, quality_issues: tuple[str, ...], timings: dict[str, float]):
+        """(image for detection/OCR, provenance label). Only flagged frames are changed."""
+        if self.enhancer is None:
+            return decoded, None
+        started = time.perf_counter()
+        try:
+            # CPU-heavy on large frames: respect the process-wide inference gate.
+            with heavy_inference("enhance"):
+                image, label = self.enhancer.apply(decoded, quality_issues)
+        except Exception:  # noqa: BLE001 - enhancement is best-effort; analyse the original
+            return decoded, None
+        timings["enhance"] = _ms(started)
+        if (image.width, image.height) != (decoded.width, decoded.height):
+            return decoded, None
+        return image, label
 
     def _invoke(
         self,

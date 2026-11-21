@@ -196,3 +196,12 @@ input, select, textarea {
 }
 .warning-latest { border-inline-start: 4px solid var(--teal); padding-inline-start: 1rem; }
 .warning-timeline { margin-top: 1rem; }
+
+.enhance-tag {
+  display: inline-block;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: var(--teal);
+  background: var(--teal-soft);
+}
