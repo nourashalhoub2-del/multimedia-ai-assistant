@@ -242,6 +242,9 @@ class Settings(BaseSettings):
     # Sampling: minimum spacing between accepted frames of one session.
     frame_min_interval_ms: int = Field(default=1000, alias="FRAME_MIN_INTERVAL_MS", ge=100, le=60_000)
     frame_rate_limit_per_minute: int = Field(default=30, alias="FRAME_RATE_LIMIT_PER_MINUTE", ge=1, le=600)
+    semantic_search_rate_limit_per_minute: int = Field(
+        default=20, alias="SEMANTIC_SEARCH_RATE_LIMIT_PER_MINUTE", ge=1, le=120
+    )
     # Backpressure: frames processed concurrently across ALL sessions.
     frame_max_concurrent: int = Field(default=2, alias="FRAME_MAX_CONCURRENT", ge=1, le=32)
     # Task 38: asyncio queue worker for ingest jobs (non-blocking API/sampler handoff).

@@ -16,12 +16,17 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from app.api.auth import PrincipalDep, authorize_session
-from app.api.deps import get_frame_ingestion_optional, get_visual_memory
-from app.core.exceptions import FrameRejectedError, ServiceUnavailableError
+from app.api.deps import (
+    get_frame_ingestion_optional,
+    get_semantic_search_rate_limiter,
+    get_visual_memory,
+)
+from app.core.exceptions import FrameRejectedError, ServiceUnavailableError, TooManyRequestsError
 from app.schemas.errors import ErrorResponse
 from app.schemas.evidence import AnalysisRun, FrameEvidence, ObjectDetection, OcrLine
 from app.services.memory.query import InvalidCursor, InvalidQuery, ObservationQuery
 from app.services.memory.visual_memory import VisualMemory
+from app.services.sessions.rate_limit import SlidingWindowRateLimiter
 
 router = APIRouter(tags=["observations"])
 
@@ -75,6 +80,24 @@ class AppearanceResponse(BaseModel):
     secondary_color: str | None = None
     brightness: str
     mixed: bool
+
+
+class SemanticSearchRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=200)
+    limit: int = Field(default=12, ge=1, le=20)
+
+
+class SemanticSearchMatch(BaseModel):
+    observation_id: UUID
+    captured_at: datetime
+    objects: list[str]
+    text: list[str]
+    similarity: float = Field(ge=0.0, le=1.0)
+
+
+class SemanticSearchResponse(BaseModel):
+    session_id: UUID
+    matches: list[SemanticSearchMatch]
 
 
 @router.get(
@@ -159,4 +182,45 @@ def latest_appearance(
         secondary_color=appearance.secondary_color,
         brightness=appearance.brightness,
         mixed=appearance.mixed,
+    )
+
+
+@router.post(
+    "/sessions/{session_id}/semantic-search",
+    response_model=SemanticSearchResponse,
+    summary="Find this session's frames by text-to-image similarity",
+)
+def semantic_search(
+    session_id: UUID,
+    body: SemanticSearchRequest,
+    principal: PrincipalDep,
+    ingestion: Annotated[object | None, Depends(get_frame_ingestion_optional)],
+    limiter: Annotated[SlidingWindowRateLimiter, Depends(get_semantic_search_rate_limiter)],
+) -> SemanticSearchResponse:
+    authorize_session(principal, session_id, ("owner", "viewer"))
+    decision = limiter.check(f"{session_id}:{principal.role}")
+    if not decision.allowed:
+        raise TooManyRequestsError(
+            "Semantic search rate limit exceeded.",
+            retry_after_seconds=decision.retry_after_seconds,
+            error="semantic_search_rate_limited",
+        )
+    if ingestion is None:
+        raise ServiceUnavailableError("Semantic search is unavailable.", error="semantic_search_unavailable")
+    try:
+        hits = ingestion.search_by_meaning(session_id, body.text, limit=body.limit)
+    except (RuntimeError, ValueError) as exc:
+        raise ServiceUnavailableError("Semantic search is unavailable.", error="semantic_search_unavailable") from exc
+    return SemanticSearchResponse(
+        session_id=session_id,
+        matches=[
+            SemanticSearchMatch(
+                observation_id=hit.evidence.frame_id,
+                captured_at=hit.evidence.captured_at,
+                objects=[item.label for item in hit.evidence.detections],
+                text=[line.text for line in hit.evidence.ocr_lines],
+                similarity=hit.similarity,
+            )
+            for hit in hits
+        ],
     )

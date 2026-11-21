@@ -22,6 +22,18 @@ _REGISTRY: SessionRegistry | None = None
 _SESSION_RATE_LIMITER: SlidingWindowRateLimiter | None = None
 _ROOM_CONTROLLER: RoomController | None = None
 _VISUAL_MEMORY: VisualMemory | None = None
+_SEMANTIC_SEARCH_LIMITER: SlidingWindowRateLimiter | None = None
+
+
+def init_semantic_search_rate_limiter(limiter: SlidingWindowRateLimiter | None) -> None:
+    global _SEMANTIC_SEARCH_LIMITER
+    _SEMANTIC_SEARCH_LIMITER = limiter
+
+
+def get_semantic_search_rate_limiter() -> SlidingWindowRateLimiter:
+    if _SEMANTIC_SEARCH_LIMITER is None:
+        raise RuntimeError("Semantic search rate limiter is not initialized")
+    return _SEMANTIC_SEARCH_LIMITER
 
 
 def init_visual_memory(memory: VisualMemory | None) -> None:

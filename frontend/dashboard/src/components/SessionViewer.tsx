@@ -31,6 +31,7 @@ import { LatestPanel } from "./LatestPanel";
 import { LiveStreamPanel, type LiveStreamPhase } from "./LiveStreamPanel";
 import { OperatorMessagingPanel } from "./OperatorMessagingPanel";
 import { QaHistoryPanel } from "./QaHistoryPanel";
+import { SemanticFrameSearch } from "./SemanticFrameSearch";
 import {
   assertPollIntervalMs,
   DEFAULT_SESSION_POLL_MS,
@@ -474,6 +475,8 @@ export default function SessionViewer() {
             />
 
             <EvidenceTimeline client={client} refreshToken={data.loadedAt.getTime()} onAuthError={onTimelineAuthError} />
+
+            <SemanticFrameSearch client={client} onAuthError={onTimelineAuthError} />
 
             <details className="card advanced">
               <summary>Advanced</summary>

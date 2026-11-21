@@ -109,6 +109,19 @@ export interface ObservationsPage {
   next_cursor: string | null;
 }
 
+export interface SemanticFrameMatch {
+  observation_id: string;
+  captured_at: string;
+  objects: string[];
+  text: string[];
+  similarity: number;
+}
+
+export interface SemanticSearchResponse {
+  session_id: string;
+  matches: SemanticFrameMatch[];
+}
+
 export interface ProactiveAlert {
   event_id: string;
   seq: number;
@@ -249,6 +262,7 @@ export interface ViewerClient {
   /** Public endpoint: sent WITHOUT the viewer credential. */
   getHealth(signal?: AbortSignal): Promise<Health>;
   listObservations(filter: ObservationFilter, signal?: AbortSignal): Promise<ObservationsPage>;
+  searchFramesByMeaning(text: string, limit?: number, signal?: AbortSignal): Promise<SemanticSearchResponse>;
   listAlerts(afterSeq?: number, signal?: AbortSignal): Promise<AlertsPage>;
 }
 
@@ -318,6 +332,38 @@ export function createViewerClient(options: {
     }
   }
 
+  async function post<T>(path: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+    const url = new URL(path, base!);
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), timeoutMs);
+    const onAbort = () => timeout.abort();
+    signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      const response = await doFetch(url, {
+        method: "POST",
+        headers: { Authorization: authorization, Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: timeout.signal,
+        credentials: "omit",
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
+      });
+      if (!response.ok) {
+        const retry = Number.parseInt(response.headers.get("Retry-After") ?? "", 10);
+        throw new ApiError(errorKindForStatus(response.status), response.status, Number.isFinite(retry) ? retry : null);
+      }
+      return (await response.json()) as T;
+    } catch (caught) {
+      if (caught instanceof ApiError) throw caught;
+      if (signal?.aborted) throw new ApiError("aborted", null);
+      if (timeout.signal.aborted) throw new ApiError("timeout", null);
+      throw new ApiError("network", null);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    }
+  }
+
   const clamp = (limit: number) => String(Math.min(100, Math.max(1, Math.trunc(limit))));
   const pageParams = (limit: number, cursor?: string | null): Record<string, string> => {
     const params: Record<string, string> = { session_id: sessionId, limit: clamp(limit) };
@@ -363,6 +409,19 @@ export function createViewerClient(options: {
       }
       const page = await get<ObservationsPage>(`sessions/${sessionId}/observations`, params, signal);
       if (!Array.isArray(page?.observations)) throw new ApiError("invalid_response", 200);
+      return page;
+    },
+    async searchFramesByMeaning(text, limit = 12, signal) {
+      const query = text.trim();
+      if (!query || query.length > 200) throw new ApiError("bad_request", null);
+      const page = await post<SemanticSearchResponse>(
+        `sessions/${sessionId}/semantic-search`,
+        { text: query, limit: Math.min(20, Math.max(1, Math.trunc(limit))) },
+        signal,
+      );
+      if (page?.session_id !== sessionId || !Array.isArray(page.matches)) {
+        throw new ApiError("invalid_response", 200);
+      }
       return page;
     },
     async listAlerts(afterSeq = 0, signal) {

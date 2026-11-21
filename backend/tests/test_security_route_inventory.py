@@ -66,6 +66,7 @@ def test_inventory_is_known(everything) -> None:
     assert "/api/v1/sessions/{session_id}/observations" in paths
     assert "/api/v1/sessions/{session_id}/read-text" in paths
     assert "/api/v1/sessions/{session_id}/appearance" in paths
+    assert "/api/v1/sessions/{session_id}/semantic-search" in paths
 
 
 def test_every_non_public_route_requires_a_valid_credential(everything) -> None:
@@ -77,7 +78,7 @@ def test_every_non_public_route_requires_a_valid_credential(everything) -> None:
             continue
         url = path.replace("{session_id}", sid)
         params = {"session_id": sid} if "{session_id}" not in path else None
-        body = {"session_id": sid, "role": "viewer", "question_text": "x", "language": "en",
+        body = {"session_id": sid, "role": "viewer", "question_text": "x", "text": "x", "language": "en",
                 "policy_version": "v1"} if method in ("POST", "PUT") else None
         if (method, path) in INTERNAL_API_KEY_ROUTES:
             payload = {

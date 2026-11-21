@@ -76,6 +76,12 @@ class ReadTextOutcome:
     refreshed: bool = False
 
 
+@dataclass(frozen=True)
+class SemanticFrameHit:
+    evidence: FrameEvidence
+    similarity: float
+
+
 @dataclass
 class _SessionState:
     last_accepted: float | None = None
@@ -311,6 +317,30 @@ class FrameIngestionService:
             evidence.captured_at,
             analyze_central_region(cached.rgb, cached.width, cached.height),
         )
+
+    def search_by_meaning(self, session_id: UUID, text: str, *, limit: int = 12) -> list[SemanticFrameHit]:
+        """Encode text with CLIP and search derived frame evidence in one session."""
+        query = text.strip()
+        if not query or len(query) > 200:
+            raise ValueError("search text must contain 1 to 200 characters")
+        embed_text = getattr(self._runtime.pipeline().embedder, "embed_text", None)
+        if not callable(embed_text):
+            raise RuntimeError("text-to-image search is unavailable")
+        vector = embed_text(query)
+        hits = self._memory.search_similar(session_id, vector, limit=max(1, min(limit, 20)))
+        evidence_by_id = {
+            item.frame_id: item
+            for item in self._memory.fetch_observations(session_id, [hit.frame_id for hit in hits])
+            if item.session_id == session_id
+        }
+        return [
+            SemanticFrameHit(
+                evidence=evidence_by_id[hit.frame_id],
+                similarity=max(0.0, min(1.0, 1.0 - hit.distance / 2.0)),
+            )
+            for hit in hits
+            if hit.frame_id in evidence_by_id
+        ]
 
     def sweep(self) -> int:
         """Forget sessions that are no longer active; purge expired visual memory.

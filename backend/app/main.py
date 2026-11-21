@@ -18,6 +18,7 @@ from app.api.deps import (
     init_room_controller,
     init_token_rate_limiter,
     init_session_rate_limiter,
+    init_semantic_search_rate_limiter,
     init_session_registry,
 )
 from app.services.vlm.factory import create_vlm_provider
@@ -68,6 +69,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         SlidingWindowRateLimiter(
             max_requests=settings.session_create_rate_limit,
             window_seconds=settings.session_create_rate_window_seconds,
+        )
+    )
+    init_semantic_search_rate_limiter(
+        SlidingWindowRateLimiter(
+            max_requests=settings.semantic_search_rate_limit_per_minute,
+            window_seconds=60,
         )
     )
     rooms = create_room_controller(settings)
