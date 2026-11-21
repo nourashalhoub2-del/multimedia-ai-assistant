@@ -268,3 +268,55 @@ async def test_rtc_video_track_pushes_packets_to_sink() -> None:
     await asyncio.sleep(0.2)
     source.stop()
     assert len(delivered) >= 1
+
+@pytest.mark.asyncio
+async def test_rtc_video_track_throttles_encoding_to_newest_frames() -> None:
+    """24 fps in, ~2 fps encoded: frames in between are drained without JPEG encoding."""
+    from livekit import rtc
+
+    loop = asyncio.get_running_loop()
+    delivered: list[VideoFramePacket] = []
+    ticks = iter([i * 0.1 for i in range(100)])
+
+    class StubFrame:
+        type = rtc.VideoBufferType.RGB24
+        width = 2
+        height = 2
+        data = bytes([10] * 12)
+
+        def convert(self, fmt):  # noqa: ANN001
+            return self
+
+    class TenFrameStream:
+        def __init__(self) -> None:
+            self._left = 10
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            if self._left == 0:
+                raise StopAsyncIteration
+            self._left -= 1
+            return FakeFrameEvent(frame=StubFrame())
+
+        async def aclose(self) -> None:
+            return None
+
+    source = RtcVideoTrackSource(
+        track=MagicMock(),
+        loop=loop,
+        video_stream_factory=lambda _t, _l: TenFrameStream(),
+        min_emit_interval_s=0.5,
+        clock=lambda: next(ticks),
+    )
+    source.start(delivered.append)
+    await asyncio.sleep(0.2)
+    source.stop()
+    # clock 0.0 .. 0.9 -> emitted at 0.0 and 0.5 only
+    assert len(delivered) == 2
+
+
+def test_rtc_video_track_rejects_negative_interval() -> None:
+    with pytest.raises(ValueError):
+        RtcVideoTrackSource(track=MagicMock(), loop=MagicMock(), min_emit_interval_s=-1)
