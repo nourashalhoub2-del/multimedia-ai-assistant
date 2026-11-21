@@ -74,8 +74,8 @@ class AlertPolicy:
     scene_change_threshold: float = 0.35
     max_events_per_session: int = 200
     max_sessions: int = 10_000
-    closed_door_min_probability: float = 0.55
-    closed_door_min_margin: float = 0.04
+    closed_door_min_probability: float = 0.32
+    closed_door_min_margin: float = -0.02
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.possible_min_confidence <= self.min_confidence <= 1.0:
@@ -86,8 +86,8 @@ class AlertPolicy:
             raise ValueError("limits must be >= 1")
         if not 0.0 <= self.closed_door_min_probability <= 1.0:
             raise ValueError("closed-door probability must be between 0 and 1")
-        if not 0.0 <= self.closed_door_min_margin <= 2.0:
-            raise ValueError("closed-door margin must be between 0 and 2")
+        if not -2.0 <= self.closed_door_min_margin <= 2.0:
+            raise ValueError("closed-door margin must be between -2 and 2")
 
 
 def _norm(value: str) -> str:

@@ -262,10 +262,10 @@ class Settings(BaseSettings):
         default=0.35, alias="ALERT_SCENE_CHANGE_THRESHOLD", gt=0.0, le=1.0
     )
     alert_closed_door_min_probability: float = Field(
-        default=0.55, alias="ALERT_CLOSED_DOOR_MIN_PROBABILITY", ge=0.0, le=1.0
+        default=0.32, alias="ALERT_CLOSED_DOOR_MIN_PROBABILITY", ge=0.0, le=1.0
     )
     alert_closed_door_min_margin: float = Field(
-        default=0.04, alias="ALERT_CLOSED_DOOR_MIN_MARGIN", ge=0.0, le=2.0
+        default=-0.02, alias="ALERT_CLOSED_DOOR_MIN_MARGIN", ge=-2.0, le=2.0
     )
     # Max cosine distance vs recent session embeddings to treat a frame as near-duplicate (Task 41).
     frame_embedding_duplicate_max_distance: float = Field(

@@ -221,6 +221,17 @@ class PromptEncoder:
         return [0.0, 1.0, 0.0]
 
 
+class CloseMarginPromptEncoder:
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    def embed_text(self, text: str) -> list[float]:
+        self.prompts.append(text)
+        if "closed" in text:
+            return [1.0, 0.0]
+        return [0.99, 0.141067]
+
+
 def test_closed_door_threshold_cooldown_and_wording(clock: Clock) -> None:
     service = ProactiveAlertService(
         AlertPolicy(closed_door_min_probability=0.55, closed_door_min_margin=0.04),
@@ -244,6 +255,23 @@ def test_door_prompt_scorer_rejects_neutral_embedding() -> None:
     neutral = scorer.score([0.0, 1.0, 0.0])
     assert closed.probability > 0.9 and closed.margin > 0.9
     assert neutral.probability < 0.1 and neutral.margin < 0
+
+
+def test_door_prompt_scorer_uses_standard_logit_scale_and_specific_competitors() -> None:
+    encoder = CloseMarginPromptEncoder()
+    score = DoorPromptScorer(encoder).score([1.0, 0.0])
+
+    assert 0.57 < score.probability < 0.59
+    assert score.margin == pytest.approx(0.01, abs=0.001)
+    assert encoder.prompts == [
+        "a photo of a closed door",
+        "a closed interior door directly ahead",
+        "an open door",
+        "a doorway",
+        "a photo of a wall",
+        "a hallway",
+    ]
+    assert all("indoor scene" not in prompt for prompt in encoder.prompts)
 
 
 @pytest.mark.parametrize(

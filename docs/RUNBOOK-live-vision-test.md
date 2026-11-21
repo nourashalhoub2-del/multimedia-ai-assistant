@@ -142,13 +142,15 @@ vision settings above are working:
 ```dotenv
 PROACTIVE_ALERTS_ENABLED=true
 ALERT_COOLDOWN_SECONDS=20
-ALERT_CLOSED_DOOR_MIN_PROBABILITY=0.55
-ALERT_CLOSED_DOOR_MIN_MARGIN=0.04
+ALERT_CLOSED_DOOR_MIN_PROBABILITY=0.32
+ALERT_CLOSED_DOOR_MIN_MARGIN=-0.02
 ```
 
 The door check compares the existing OpenCLIP image embedding with fixed
-closed-door, open-door, doorway and neutral prompts. The default threshold is
-an initial calibration value, not a real-device accuracy result. OCR warnings
+closed-door, open-door, doorway, wall and hallway prompts. It uses CLIP's
+standard logit scale of 100. The default probability and margin were calibrated
+from the 2026-11-21 phone-test pair; keep local calibration frames gitignored.
+OCR warnings
 read only these newly observed sign terms: EXIT, STOP, DANGER, CAUTION,
 WARNING, PUSH, PULL, NO ENTRY and their configured Arabic equivalents.
 
