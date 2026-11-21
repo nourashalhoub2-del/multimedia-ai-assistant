@@ -183,31 +183,19 @@ class ProactiveAlertService:
 
             if not state.enabled:
                 return []
-            emitted: list[AlertEvent] = []
-            for alert_type, key, display, conf in candidates:
-                dedup_key = f"{alert_type}:{key}"
-                last = state.last_alerted.get(dedup_key)
-                if last is not None and now - last < timedelta(seconds=p.cooldown_seconds):
-                    continue
-                confident = alert_type in ("closed_door", "sign", "scene_change") or conf >= p.min_confidence
-                state.last_alerted[dedup_key] = now
-                state.seq += 1
-                event = AlertEvent(
-                    event_id=uuid4(),
-                    seq=state.seq,
-                    session_id=evidence.session_id,
-                    timestamp=now,
-                    alert_type=alert_type,
-                    message=TEMPLATES[(alert_type, confident)].format(value=display),
-                    frame_id=evidence.frame_id,
-                    confidence=round(conf, 4),
-                    dedup_key=dedup_key,
-                )
-                state.events.append(event)
-                while len(state.events) > p.max_events_per_session:
-                    state.events.popleft()
-                emitted.append(event)
-            return emitted
+            return self._emit(state, evidence, candidates, now)
+
+    def observe_door(self, evidence: FrameEvidence) -> list[AlertEvent]:
+        """Evaluate only the embedding-based door warning for an unstored frame."""
+        score = self._score_door(evidence)
+        if score is None:
+            return []
+        now = self._clock()
+        with self._lock:
+            state = self._state(evidence.session_id)
+            if not state.enabled:
+                return []
+            return self._emit(state, evidence, [("closed_door", "closed", "", score)], now)
 
     # ----- polling / lifecycle ----------------------------------------------------------
 
@@ -260,6 +248,39 @@ class ProactiveAlertService:
         ):
             return None
         return score.probability
+
+    def _emit(
+        self,
+        state: _SessionState,
+        evidence: FrameEvidence,
+        candidates: list[tuple[AlertType, str, str, float]],
+        now: datetime,
+    ) -> list[AlertEvent]:
+        emitted: list[AlertEvent] = []
+        for alert_type, key, display, conf in candidates:
+            dedup_key = f"{alert_type}:{key}"
+            last = state.last_alerted.get(dedup_key)
+            if last is not None and now - last < timedelta(seconds=self._policy.cooldown_seconds):
+                continue
+            confident = alert_type in ("closed_door", "sign", "scene_change") or conf >= self._policy.min_confidence
+            state.last_alerted[dedup_key] = now
+            state.seq += 1
+            event = AlertEvent(
+                event_id=uuid4(),
+                seq=state.seq,
+                session_id=evidence.session_id,
+                timestamp=now,
+                alert_type=alert_type,
+                message=TEMPLATES[(alert_type, confident)].format(value=display),
+                frame_id=evidence.frame_id,
+                confidence=round(conf, 4),
+                dedup_key=dedup_key,
+            )
+            state.events.append(event)
+            while len(state.events) > self._policy.max_events_per_session:
+                state.events.popleft()
+            emitted.append(event)
+        return emitted
 
     def _state(self, session_id: UUID) -> _SessionState:
         state = self._sessions.get(session_id)

@@ -249,6 +249,17 @@ def test_closed_door_threshold_cooldown_and_wording(clock: Clock) -> None:
     assert len(service.observe(_frame(SID, embedding=closed))) == 1
 
 
+def test_near_duplicate_door_only_check_respects_cooldown(clock: Clock) -> None:
+    service = ProactiveAlertService(AlertPolicy(), clock=clock, clip_text_encoder=PromptEncoder())
+    closed = _frame(SID, embedding=[1.0, 0.0, 0.0])
+
+    assert len(service.observe_door(closed)) == 1
+    clock.advance(19)
+    assert service.observe_door(_frame(SID, embedding=closed.clip_embedding)) == []
+    clock.advance(1)
+    assert len(service.observe_door(_frame(SID, embedding=closed.clip_embedding))) == 1
+
+
 def test_door_prompt_scorer_rejects_neutral_embedding() -> None:
     scorer = DoorPromptScorer(PromptEncoder())
     closed = scorer.score([1.0, 0.0, 0.0])
