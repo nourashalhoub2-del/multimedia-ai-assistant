@@ -35,7 +35,7 @@ import logging
 import re
 import threading
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal, Protocol
@@ -382,17 +382,25 @@ class LiveKitRoomController:
 class RoomClosureRetryWorker:
     """Periodically retries queued room closures (counts-only logging)."""
 
-    def __init__(self, controller: LiveKitRoomController, *, interval_seconds: float) -> None:
+    def __init__(
+        self,
+        controller: LiveKitRoomController,
+        *,
+        interval_seconds: float,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
         if interval_seconds <= 0:
             raise ValueError("interval_seconds must be > 0")
         self._controller = controller
         self._interval = interval_seconds
+        # Injectable so tests drive the loop tick by tick instead of racing real time.
+        self._sleep = sleep
         self._task: asyncio.Task[None] | None = None
         self.failures = 0
 
     async def _loop(self) -> None:
         while True:
-            await asyncio.sleep(self._interval)
+            await self._sleep(self._interval)
             try:
                 await asyncio.to_thread(self._controller.retry_pending)
             except Exception:  # noqa: BLE001

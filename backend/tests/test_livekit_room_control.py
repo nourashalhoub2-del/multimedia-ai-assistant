@@ -350,23 +350,52 @@ def test_close_room_from_running_event_loop_fails_fast_without_blocking() -> Non
 # ----- retry worker and lifespan --------------------------------------------------
 
 
+class _TickedSleep:
+    """Fake ``sleep`` for RoomClosureRetryWorker: lets ``ticks`` loop runs through, then parks.
+
+    When the worker calls sleep for tick ``ticks + 1``, every earlier run of the
+    loop (including its exception handling) has fully finished, so the test
+    can stop the worker and assert exact counts with no real-time waiting.
+    """
+
+    def __init__(self, ticks: int) -> None:
+        self.ticks = ticks
+        self.calls = 0
+        self.intervals: list[float] = []
+        self.parked = asyncio.Event()
+
+    async def __call__(self, interval: float) -> None:
+        self.calls += 1
+        self.intervals.append(interval)
+        if self.calls > self.ticks:
+            self.parked.set()
+            await asyncio.Event().wait()  # until the worker is cancelled
+
+
+async def _run_ticks(worker: RoomClosureRetryWorker, sleep: _TickedSleep) -> None:
+    worker.start()
+    # Safety net only; the event is set after a fixed number of loop runs.
+    await asyncio.wait_for(sleep.parked.wait(), timeout=10)
+    await worker.stop()
+
+
 def test_retry_worker_drains_queue_and_stops() -> None:
     service = FakeRoomService([TwirpError("unavailable", "x")])
     controller = _controller(service)
     with pytest.raises(RoomControlError):
         controller.close_room(_room(), reason="session_ended")
-    worker = RoomClosureRetryWorker(controller, interval_seconds=0.01)
+    assert controller.pending_count == 1
 
     async def scenario() -> None:
-        worker.start()
-        for _ in range(300):
-            if controller.pending_count == 0:
-                break
-            await asyncio.sleep(0.01)
-        await worker.stop()
+        sleep = _TickedSleep(ticks=1)
+        worker = RoomClosureRetryWorker(controller, interval_seconds=7.5, sleep=sleep)
+        await _run_ticks(worker, sleep)
+        assert not worker.running
+        assert sleep.intervals == [7.5, 7.5]
+        assert worker.failures == 0
 
     asyncio.run(scenario())
-    assert controller.pending_count == 0 and not worker.running
+    assert controller.pending_count == 0
 
 
 def test_retry_worker_survives_errors() -> None:
@@ -377,18 +406,17 @@ def test_retry_worker_survives_errors() -> None:
             Exploding.calls += 1
             raise RuntimeError("boom")
 
-    worker = RoomClosureRetryWorker(Exploding(), interval_seconds=0.01)  # type: ignore[arg-type]
+    async def scenario() -> RoomClosureRetryWorker:
+        sleep = _TickedSleep(ticks=3)
+        worker = RoomClosureRetryWorker(Exploding(), interval_seconds=60, sleep=sleep)  # type: ignore[arg-type]
+        await _run_ticks(worker, sleep)
+        return worker
 
-    async def scenario() -> None:
-        worker.start()
-        for _ in range(300):
-            if Exploding.calls >= 2:
-                break
-            await asyncio.sleep(0.01)
-        await worker.stop()
-
-    asyncio.run(scenario())
-    assert worker.failures >= 2
+    worker = asyncio.run(scenario())
+    # Every failing run was counted and the loop kept going after each one.
+    assert Exploding.calls == 3
+    assert worker.failures == 3
+    assert not worker.running
 
 
 def test_lifespan_with_livekit_controller_starts_retry_worker_without_network(
