@@ -329,9 +329,11 @@ class GroundedTemplateProvider:
         if intent in ("read_text", "text_presence"):
             if frame.ocr_status in ("unavailable", "failed"):
                 return draft(t["ocr_unavailable"], "high", "ocr_unavailable", [])
-            top = sorted(frame.ocr_lines, key=lambda line: -line.confidence)[:3]
-            # Present in reading order (rows; RTL-aware), not confidence order.
-            lines = [ln for ln in frame.ocr_lines if any(ln is x for x in top)]
+            lines = [
+                line
+                for line in frame.ocr_lines
+                if len(line.text.strip()) >= 2 and line.confidence >= self._clear
+            ]
             if not lines:
                 bad = problem(frame)
                 if bad is not None:

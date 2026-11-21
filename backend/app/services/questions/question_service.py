@@ -20,7 +20,7 @@ from app.schemas.evidence import FrameEvidence
 from app.schemas.questions import QuestionCreate, QuestionResponse
 from app.services.vision.embeddings.validation import InvalidEmbeddingVector
 from app.services.questions.answer_language_policy import ensure_answer_language_allowed
-from app.services.grounding.intent import parse_time_window
+from app.services.grounding.intent import classify, parse_time_window
 from app.services.questions.retrieval_router import plan_question_retrieval
 from app.services.memory.visual_memory import VisualMemory
 from app.schemas.vlm import EvidenceFrame, QuestionContext
@@ -43,12 +43,14 @@ class QuestionService:
         settings: Settings,
         visual_memory: VisualMemory | None = None,
         clock: Callable[[], datetime] = utc_now,
+        prepare_current_text: Callable[[object], object] | None = None,
     ) -> None:
         self._store = store
         self._vlm = vlm
         self._settings = settings
         self._memory = visual_memory
         self._clock = clock
+        self._prepare_current_text = prepare_current_text
 
     def _retrieve(self, body: QuestionCreate, recent: list[FrameEvidence]) -> tuple[list[FrameEvidence], bool]:
         """Full-session memory search for object/time questions (bounded, session-scoped).
@@ -135,6 +137,12 @@ class QuestionService:
 
     def answer_question(self, body: QuestionCreate) -> QuestionResponse:
         ensure_answer_language_allowed(self._settings, body.language)
+
+        if classify(body.question_text) == "read_text" and self._prepare_current_text is not None:
+            try:
+                self._prepare_current_text(body.session_id)
+            except Exception as exc:  # noqa: BLE001 - answer from existing evidence on refresh failure
+                logger.warning("question: OCR refresh failed (%s)", type(exc).__name__)
 
         stored = self._store.list_recent_frame_evidence(
             body.session_id, limit=_EVIDENCE_LIMIT

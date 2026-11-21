@@ -37,7 +37,7 @@ from app.core.exceptions import (
     ServiceUnavailableError,
     TooManyRequestsError,
 )
-from app.schemas.evidence import FrameEvidence
+from app.schemas.evidence import FrameEvidence, OcrLine
 from app.services.memory.visual_memory import VisualMemory, VisualMemoryRefused
 from app.services.sessions.rate_limit import SlidingWindowRateLimiter
 from app.services.sessions.registry import SessionRegistry
@@ -45,6 +45,7 @@ from app.services.storage.memory_store import SessionStore
 from app.services.vision.embeddings.similarity import cosine_distance
 from app.services.vision.image_validation import ImageValidationError
 from app.services.vision.pipeline import ConsentRequired, ProcessingCancelled, VisionResult
+from app.services.vision.preprocessing import DecodedImage
 from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
 from app.services.vision.factory import VisionRuntime
 from app.services.vision.frame_persistence import persist_frame_metadata
@@ -64,6 +65,14 @@ class IngestOutcome:
     quality_issues: tuple[str, ...]
     timings_ms: dict[str, float]
     stored: bool
+
+
+@dataclass(frozen=True)
+class ReadTextOutcome:
+    frame_id: UUID | None
+    captured_at: datetime | None
+    lines: tuple[OcrLine, ...]
+    refreshed: bool = False
 
 
 @dataclass
@@ -251,6 +260,40 @@ class FrameIngestionService:
         removed = self._store.delete_frames(session_id)
         removed_memory = self._memory.delete_session(session_id)
         return removed + removed_memory
+
+    def read_latest_text(self, session_id: UUID, *, max_age_seconds: float = 3.0) -> ReadTextOutcome:
+        """Return readable OCR lines, refreshing stale OCR from the ephemeral newest frame."""
+        self._require_camera_consent(session_id)
+        recent = self._store.list_recent_frame_evidence(session_id, limit=1)
+        if not recent:
+            return ReadTextOutcome(None, None, ())
+        evidence = recent[0]
+        ocr_run = evidence.provenance.ocr if evidence.provenance is not None else None
+        stale = (
+            ocr_run is None
+            or ocr_run.status != "ok"
+            or (self._clock() - evidence.captured_at).total_seconds() > max_age_seconds
+        )
+        refreshed = False
+        if stale and self._vlm_frame_cache is not None:
+            cached = self._vlm_frame_cache.get(session_id, evidence.frame_id)
+            if cached is not None:
+                lines, run = self._runtime.pipeline().read_text(
+                    DecodedImage(cached.width, cached.height, cached.rgb)
+                )
+                if run.status == "ok" and evidence.provenance is not None:
+                    provenance = evidence.provenance.model_copy(update={"ocr": run})
+                    evidence = evidence.model_copy(update={"ocr_lines": lines, "provenance": provenance})
+                    self._store.refresh_frame(evidence)
+                    self._memory.refresh(evidence, retention=self._retention, now=self._clock())
+                    refreshed = True
+        lines = tuple(
+            sorted(
+                (line for line in evidence.ocr_lines if len(line.text.strip()) >= 2 and line.confidence >= 0.6),
+                key=lambda line: (round(line.bbox.y_min, 2), line.bbox.x_min),
+            )
+        )
+        return ReadTextOutcome(evidence.frame_id, evidence.captured_at, lines, refreshed)
 
     def sweep(self) -> int:
         """Forget sessions that are no longer active; purge expired visual memory.

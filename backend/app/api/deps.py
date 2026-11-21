@@ -205,8 +205,16 @@ def get_question_service(
     vlm: Annotated[VlmProvider, Depends(get_vlm_provider)],
     settings: Annotated[Settings, Depends(get_settings)],
     memory: Annotated[VisualMemory | None, Depends(get_visual_memory_optional)] = None,
+    ingestion: Annotated[object | None, Depends(get_frame_ingestion_optional)] = None,
 ) -> QuestionService:
-    return QuestionService(store=store, vlm=vlm, settings=settings, visual_memory=memory)
+    prepare = getattr(ingestion, "read_latest_text", None)
+    return QuestionService(
+        store=store,
+        vlm=vlm,
+        settings=settings,
+        visual_memory=memory,
+        prepare_current_text=prepare if callable(prepare) else None,
+    )
 
 
 def reset_dependency_caches_for_tests() -> None:

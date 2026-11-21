@@ -34,6 +34,7 @@
   "assistLiveStreamPermission": "Live stream",
   "assistStart": "Start",
   "assistStop": "Stop",
+  "cameraReadText": "Read text",
   "assistMoreOptions": "More options",
   "cameraDescription": "Local preview only. Camera media stays on this device.",
   "cameraConsentTitle": "Before using the camera",

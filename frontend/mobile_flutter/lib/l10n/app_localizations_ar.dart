@@ -90,6 +90,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get assistStop => 'إيقاف';
 
   @override
+  String get cameraReadText => 'قراءة النص';
+
+  @override
   String get assistMoreOptions => 'خيارات إضافية';
 
   @override

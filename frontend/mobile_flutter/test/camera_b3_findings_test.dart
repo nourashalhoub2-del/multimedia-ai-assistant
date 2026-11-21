@@ -116,6 +116,31 @@ class _FakeDetectionClient extends SessionDataClient {
   int calls = 0;
 
   @override
+  Future<LiveTextReading> readLatestText(OwnerSession session) async =>
+      const LiveTextReading(
+        refreshed: true,
+        lines: [
+          LiveOcrLine(
+            text: 'EXIT',
+            confidence: 0.91,
+            bbox: DetectionBoundingBox(xMin: 0.1, yMin: 0.1, xMax: 0.5, yMax: 0.2),
+            language: 'en',
+          ),
+          LiveOcrLine(
+            text: 'خروج',
+            confidence: 0.88,
+            bbox: DetectionBoundingBox(xMin: 0.1, yMin: 0.3, xMax: 0.5, yMax: 0.4),
+            language: 'ar',
+          ),
+          LiveOcrLine(
+            text: 'x',
+            confidence: 0.99,
+            bbox: DetectionBoundingBox(xMin: 0.1, yMin: 0.5, xMax: 0.2, yMax: 0.6),
+          ),
+        ],
+      );
+
+  @override
   Future<LiveObservation?> latestObservation(OwnerSession session) async {
     calls += 1;
     return LiveObservation(
@@ -274,6 +299,14 @@ void main() {
       VideoParametersPresets.h720_169.dimensions,
     );
     expect(capture.maxFrameRate, 24);
+  });
+
+  testWidgets('Read text speaks every usable line with its language', (tester) async {
+    final h = _Harness(streaming: true);
+    await _pump(tester, h);
+    await _startStreaming(tester);
+    await _tap(tester, const Key('camera-read-text'));
+    expect(h.playback.spoken, ['en:EXIT', 'ar:خروج']);
   });
 
   group('session controls match the mode', () {

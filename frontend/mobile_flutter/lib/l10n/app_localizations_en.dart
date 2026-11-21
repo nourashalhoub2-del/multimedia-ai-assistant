@@ -91,6 +91,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get assistStop => 'Stop';
 
   @override
+  String get cameraReadText => 'Read text';
+
+  @override
   String get assistMoreOptions => 'More options';
 
   @override

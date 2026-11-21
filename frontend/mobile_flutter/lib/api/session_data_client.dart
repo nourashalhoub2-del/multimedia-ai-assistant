@@ -214,6 +214,22 @@ class SessionDataClient {
     }
   }
 
+  Future<LiveTextReading> readLatestText(OwnerSession session) async {
+    final response = await _sendAuthorized(
+      session,
+      'sessions/${session.sessionId}/read-text',
+      {'session_id': session.sessionId},
+    );
+    _expectSessionId(response['session_id'], session.sessionId);
+    try {
+      return LiveTextReading.fromJson(response);
+    } on FormatException {
+      throw const SessionDataException(SessionDataFailure.invalidResponse);
+    } on TypeError {
+      throw const SessionDataException(SessionDataFailure.invalidResponse);
+    }
+  }
+
   Future<ProactiveAlertBatch> listProactiveAlerts(
     OwnerSession session, {
     int afterSequence = 0,

@@ -119,6 +119,29 @@ class LiveObservation {
   }
 }
 
+class LiveTextReading {
+  const LiveTextReading({required this.lines, required this.refreshed});
+
+  final List<LiveOcrLine> lines;
+  final bool refreshed;
+
+  factory LiveTextReading.fromJson(Map<String, Object?> json) {
+    final raw = json['ocr_lines'];
+    if (raw is! List || json['refreshed'] is! bool) {
+      throw const FormatException('invalid text reading');
+    }
+    return LiveTextReading(
+      lines: raw.map((item) {
+        if (item is! Map<String, Object?>) {
+          throw const FormatException('invalid OCR line');
+        }
+        return LiveOcrLine.fromJson(item);
+      }).toList(growable: false),
+      refreshed: json['refreshed']! as bool,
+    );
+  }
+}
+
 typedef LiveDetectionFetcher = Future<LiveObservation?> Function(
   OwnerSession session,
 );

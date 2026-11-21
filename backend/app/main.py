@@ -108,7 +108,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.pg_visual_memory_conn = pg_visual_conn
     init_visual_memory(visual_memory)
     vlm_frame_cache = None
-    if settings.vlm_provider.strip().lower() == "local_smol":
+    if settings.frame_ingestion_enabled or settings.vlm_provider.strip().lower() == "local_smol":
         from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
 
         vlm_frame_cache = EphemeralVlmFrameCache()

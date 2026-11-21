@@ -16,8 +16,8 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from app.api.auth import PrincipalDep, authorize_session
-from app.api.deps import get_visual_memory
-from app.core.exceptions import FrameRejectedError
+from app.api.deps import get_frame_ingestion_optional, get_visual_memory
+from app.core.exceptions import FrameRejectedError, ServiceUnavailableError
 from app.schemas.errors import ErrorResponse
 from app.schemas.evidence import AnalysisRun, FrameEvidence, ObjectDetection, OcrLine
 from app.services.memory.query import InvalidCursor, InvalidQuery, ObservationQuery
@@ -59,6 +59,14 @@ class ObservationsResponse(BaseModel):
     next_cursor: str | None = None
 
 
+class ReadTextResponse(BaseModel):
+    session_id: UUID
+    observation_id: UUID | None = None
+    captured_at: datetime | None = None
+    ocr_lines: list[OcrLine] = Field(default_factory=list)
+    refreshed: bool = False
+
+
 @router.get(
     "/sessions/{session_id}/observations",
     response_model=ObservationsResponse,
@@ -90,4 +98,27 @@ def list_observations(
         session_id=session_id,
         observations=[Observation.from_evidence(e) for e in page.observations],
         next_cursor=page.next_cursor,
+    )
+
+
+@router.post(
+    "/sessions/{session_id}/read-text",
+    response_model=ReadTextResponse,
+    summary="Read all text in the newest session frame",
+)
+def read_latest_text(
+    session_id: UUID,
+    principal: PrincipalDep,
+    ingestion: Annotated[object | None, Depends(get_frame_ingestion_optional)],
+) -> ReadTextResponse:
+    authorize_session(principal, session_id, ("owner",))
+    if ingestion is None:
+        raise ServiceUnavailableError("Frame analysis is unavailable.", error="frame_analysis_unavailable")
+    outcome = ingestion.read_latest_text(session_id, max_age_seconds=3.0)
+    return ReadTextResponse(
+        session_id=session_id,
+        observation_id=outcome.frame_id,
+        captured_at=outcome.captured_at,
+        ocr_lines=list(outcome.lines),
+        refreshed=outcome.refreshed,
     )

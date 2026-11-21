@@ -254,6 +254,12 @@ abstract class AppLocalizations {
   /// **'Stop'**
   String get assistStop;
 
+  /// No description provided for @cameraReadText.
+  ///
+  /// In en, this message translates to:
+  /// **'Read text'**
+  String get cameraReadText;
+
   /// No description provided for @assistMoreOptions.
   ///
   /// In en, this message translates to:
