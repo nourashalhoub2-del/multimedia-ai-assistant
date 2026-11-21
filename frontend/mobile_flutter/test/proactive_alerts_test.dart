@@ -6,6 +6,7 @@ import 'package:viewsense_flutter/api/session_data_client.dart';
 import 'package:viewsense_flutter/l10n/app_localizations.dart';
 import 'package:viewsense_flutter/localization/locale_controller.dart';
 import 'package:viewsense_flutter/screens/settings_screen.dart';
+import 'package:viewsense_flutter/platform/warning_haptics.dart';
 import 'package:viewsense_flutter/settings/app_preferences.dart';
 import 'package:viewsense_flutter/speech/answer_playback_port.dart';
 import 'package:viewsense_flutter/speech/proactive_alert_announcer.dart';
@@ -28,6 +29,28 @@ void main() {
 
     await announcer.announce([alert], enabled: true, languageCode: 'ar');
     expect(playback.spoken, ['ar:Possibly a closed door ahead.']);
+  });
+
+  test('warning types select distinct vibration patterns', () async {
+    final playback = _Playback();
+    final haptics = _Haptics();
+    final announcer = ProactiveAlertAnnouncer(playback, haptics: haptics);
+    final alerts = [
+      alert,
+      ProactiveAlert(sequence: 2, type: 'sign', message: 'Text: EXIT', timestamp: alert.timestamp),
+      ProactiveAlert(sequence: 3, type: 'new_object', message: 'Chair.', timestamp: alert.timestamp),
+      ProactiveAlert(sequence: 4, type: 'new_text', message: 'Info', timestamp: alert.timestamp),
+    ];
+
+    await announcer.announce(alerts, enabled: true, languageCode: 'en');
+    expect(haptics.patterns, [
+      WarningVibrationPattern.doorTwoShort,
+      WarningVibrationPattern.signOneLong,
+      WarningVibrationPattern.obstacleThreeShort,
+    ]);
+    haptics.patterns.clear();
+    await announcer.announce(alerts, enabled: true, languageCode: 'en', vibrate: false);
+    expect(haptics.patterns, isEmpty);
   });
 
   testWidgets('Assist warning banner is a live region', (tester) async {
@@ -64,10 +87,16 @@ void main() {
     final toggle = find.byKey(const Key('settings-automatic-warnings'));
     expect(toggle, findsOneWidget);
     expect(preferences.automaticWarnings, isTrue);
+    expect(preferences.vibrateOnWarnings, isTrue);
     await tester.ensureVisible(toggle);
     await tester.tap(toggle);
     await tester.pump();
     expect(preferences.automaticWarnings, isFalse);
+    final vibration = find.byKey(const Key('settings-vibrate-warnings'));
+    await tester.ensureVisible(vibration);
+    await tester.tap(vibration);
+    await tester.pump();
+    expect(preferences.vibrateOnWarnings, isFalse);
   });
 }
 
@@ -87,4 +116,13 @@ class _Playback implements AnswerPlaybackPort {
 
   @override
   Future<void> stop() async {}
+}
+
+class _Haptics implements WarningHaptics {
+  final List<WarningVibrationPattern> patterns = [];
+
+  @override
+  Future<void> vibrate(WarningVibrationPattern pattern) async {
+    patterns.add(pattern);
+  }
 }

@@ -13,6 +13,7 @@ import '../livekit/livekit_token_client.dart';
 import '../livekit/operator_messages.dart';
 import '../livekit/publisher_consent.dart';
 import '../platform/screen_wake_lock.dart';
+import '../platform/warning_haptics.dart';
 import '../session/capabilities.dart';
 import '../session/answer_language_guard.dart';
 import '../session/owner_session.dart';
@@ -108,6 +109,7 @@ class _CameraScreenState extends State<CameraScreen>
   late final ProactiveAlertPoller _alertPoller;
   late final ProactiveAlertAnnouncer _alertAnnouncer = ProactiveAlertAnnouncer(
     _answerPlayback,
+    haptics: const SystemWarningHaptics(),
   );
   final ObjectAnnouncementDeduplicator _announcementDeduplicator =
       ObjectAnnouncementDeduplicator();
@@ -192,6 +194,7 @@ class _CameraScreenState extends State<CameraScreen>
             alerts,
             enabled: _preferences.automaticWarnings,
             languageCode: Localizations.localeOf(context).languageCode,
+            vibrate: _preferences.vibrateOnWarnings,
           )
           .catchError((Object _) {}),
     );
