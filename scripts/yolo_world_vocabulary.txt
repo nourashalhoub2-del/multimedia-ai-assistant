@@ -16,7 +16,7 @@ person
 chair
 table
 desk
-sofa
+couch
 bed
 toilet
 sink
@@ -33,7 +33,7 @@ backpack
 suitcase
 book
 trash can
-plant
+potted plant
 car
 bicycle
 motorcycle
@@ -66,3 +66,53 @@ power outlet
 microwave
 stroller
 wheelchair
+# --- remaining COCO classes, so YOLO-World covers everything YOLO11n knows ---
+airplane
+train
+boat
+fire hydrant
+parking meter
+bird
+horse
+sheep
+cow
+elephant
+bear
+zebra
+giraffe
+handbag
+tie
+frisbee
+skis
+snowboard
+sports ball
+kite
+baseball bat
+baseball glove
+skateboard
+surfboard
+tennis racket
+wine glass
+fork
+knife
+spoon
+bowl
+banana
+apple
+sandwich
+orange
+broccoli
+carrot
+hot dog
+pizza
+donut
+cake
+dining table
+remote
+oven
+toaster
+vase
+scissors
+teddy bear
+hair drier
+toothbrush
