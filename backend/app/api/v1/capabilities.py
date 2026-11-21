@@ -39,6 +39,7 @@ class CapabilitiesResponse(BaseModel):
     answer_provider: str
     answer_languages: list[str]
     answer_language_certification: dict[str, str]
+    ocr_languages: list[str]
     decoder: ComponentState
     object_detection: ComponentState
     ocr: ComponentState
@@ -113,6 +114,11 @@ def get_capabilities(
         answer_provider=effective_vlm_provider_key(settings),
         answer_languages=sorted(supported_answer_languages(settings)),
         answer_language_certification=answer_language_certification(settings),
+        ocr_languages=sorted(
+            {settings.vision_ocr_language}
+            | ({"ar" if settings.vision_ocr_language == "en" else "en"}
+               if settings.vision_ocr_secondary_rec_model_dir.strip() else set())
+        ),
         decoder=decoder,
         object_detection=detector,
         ocr=ocr,

@@ -184,12 +184,13 @@ def test_faster_whisper_import_missing_raises(tmp_path: Path, monkeypatch) -> No
         FasterWhisperStt(str(model_dir))
 
 class _DetectingModel(_FakeModel):
-    def __init__(self, detected: tuple[str, float], **kwargs) -> None:
+    def __init__(self, detected: tuple[str, float], all_probs=(), **kwargs) -> None:
         super().__init__(**kwargs)
         self.detected = detected
+        self.all_probs = list(all_probs)
 
     def detect_language(self, samples, **options):
-        return self.detected[0], self.detected[1], []
+        return self.detected[0], self.detected[1], self.all_probs
 
 
 def _stt_with(model, tmp_path: Path) -> FasterWhisperStt:
@@ -214,6 +215,23 @@ def test_uncertain_language_detection_still_transcribes(tmp_path: Path) -> None:
     out = stt.transcribe(validate_wav(_wav_16k()), "en")
     assert out.text == "what is on the sign"
     assert out.language == "en"
+
+
+def test_unsure_other_language_with_low_selected_probability_is_refused(tmp_path: Path) -> None:
+    from app.services.speech.providers import UnsupportedSpeechLanguage
+
+    # Lebanese Arabic: tiny Whisper splits between ar/fa/ur, English is almost zero.
+    model = _DetectingModel(("ar", 0.35), all_probs=[("ar", 0.35), ("fa", 0.3), ("ur", 0.2), ("en", 0.03)])
+    stt = _stt_with(model, tmp_path)
+    with pytest.raises(UnsupportedSpeechLanguage):
+        stt.transcribe(validate_wav(_wav_16k()), "en")
+    assert model.calls == 0
+
+
+def test_unsure_other_language_with_plausible_selected_language_transcribes(tmp_path: Path) -> None:
+    model = _DetectingModel(("ar", 0.4), all_probs=[("ar", 0.4), ("en", 0.35)])
+    stt = _stt_with(model, tmp_path)
+    assert stt.transcribe(validate_wav(_wav_16k()), "en").text == "what is on the sign"
 
 
 def test_matching_language_transcribes(tmp_path: Path) -> None:

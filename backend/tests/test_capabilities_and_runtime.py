@@ -36,8 +36,19 @@ def test_default_capabilities_promise_nothing(make_client) -> None:
     assert body["frame_ingestion_enabled"] is False and body["media_streaming_enabled"] is False
     assert body["answer_language_certification"]["en"] == "certified"
     assert "not_certified" in body["answer_language_certification"]["ar"]
+    assert body["ocr_languages"] == ["en"]
     for key in ("object_detection", "ocr", "image_embeddings", "speech_to_text", "text_to_speech"):
         assert body[key]["state"] == "not_configured"
+
+
+def test_capabilities_reports_both_configured_ocr_languages(make_client) -> None:
+    with make_client(
+        VISION_OCR_LANGUAGE="en",
+        VISION_OCR_SECONDARY_REC_MODEL_DIR="configured-locally",
+    ) as client:
+        body = client.get("/api/v1/capabilities").json()
+
+    assert body["ocr_languages"] == ["ar", "en"]
 
 
 def test_capabilities_never_leak_paths(make_client, tmp_path) -> None:

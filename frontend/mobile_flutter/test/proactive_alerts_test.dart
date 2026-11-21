@@ -55,9 +55,29 @@ void main() {
     final announcer = ProactiveAlertAnnouncer(playback, haptics: haptics);
     final alerts = [
       alert,
-      ProactiveAlert(sequence: 2, type: 'sign', message: 'Sign: EXIT', spokenMessage: 'Text: EXIT', timestamp: alert.timestamp, announce: true),
-      ProactiveAlert(sequence: 3, type: 'new_object', message: 'New object in view: chair', spokenMessage: 'chair.', timestamp: alert.timestamp, announce: true),
-      ProactiveAlert(sequence: 4, type: 'new_text', message: 'Info', timestamp: alert.timestamp, announce: false),
+      ProactiveAlert(
+        sequence: 2,
+        type: 'sign',
+        message: 'Sign: EXIT',
+        spokenMessage: 'Text: EXIT',
+        timestamp: alert.timestamp,
+        announce: true,
+      ),
+      ProactiveAlert(
+        sequence: 3,
+        type: 'new_object',
+        message: 'New object in view: chair',
+        spokenMessage: 'chair.',
+        timestamp: alert.timestamp,
+        announce: true,
+      ),
+      ProactiveAlert(
+        sequence: 4,
+        type: 'new_text',
+        message: 'Info',
+        timestamp: alert.timestamp,
+        announce: false,
+      ),
     ];
 
     await announcer.announce(alerts, enabled: true, languageCode: 'en');
@@ -67,7 +87,12 @@ void main() {
       WarningVibrationPattern.obstacleThreeShort,
     ]);
     haptics.patterns.clear();
-    await announcer.announce(alerts, enabled: true, languageCode: 'en', vibrate: false);
+    await announcer.announce(
+      alerts,
+      enabled: true,
+      languageCode: 'en',
+      vibrate: false,
+    );
     expect(haptics.patterns, isEmpty);
   });
 
@@ -80,38 +105,107 @@ void main() {
     await announcer.announce([alert], enabled: true, languageCode: 'en');
     expect(events, ['tone:door', 'speak']);
     events.clear();
-    await announcer.announce([alert], enabled: true, languageCode: 'en', playSounds: false);
+    await announcer.announce(
+      [alert],
+      enabled: true,
+      languageCode: 'en',
+      playSounds: false,
+    );
     expect(events, ['speak']);
   });
 
-  test('wall warning uses Arabic speech when the app language is Arabic', () async {
-    final playback = _Playback();
-    final announcer = ProactiveAlertAnnouncer(playback);
-    final wall = ProactiveAlert(
-      sequence: 9,
-      type: 'wall',
-      message: 'Wall close ahead.',
-      spokenMessage: 'Wall close ahead.',
-      timestamp: alert.timestamp,
-      announce: true,
-    );
-    await announcer.announce([wall], enabled: true, languageCode: 'ar');
-    expect(playback.spoken, ['ar:حائط قريب أمامك']);
-  });
+  test(
+    'busy answer playback keeps warning sound and vibration but skips speech',
+    () async {
+      final events = <String>[];
+      final playback = _Playback(events: events, playing: true);
+      final sounds = _Sounds(events);
+      final haptics = _Haptics();
+      final announcer = ProactiveAlertAnnouncer(
+        playback,
+        sounds: sounds,
+        haptics: haptics,
+      );
 
-  test('Arabic object and door warnings use translated concise phrases', () async {
-    final playback = _Playback();
-    final labels = DetectorLabelLocalizer.fromMap({'chair': 'كرسي'});
-    final announcer = ProactiveAlertAnnouncer(playback, translateLabel: labels.translate);
-    final warnings = [
-      ProactiveAlert(sequence: 10, type: 'new_object', message: 'New object in view: chair', spokenMessage: 'Chair.', value: 'chair', timestamp: alert.timestamp, announce: true),
-      ProactiveAlert(sequence: 11, type: 'new_object', message: 'Possibly a new object in view: chair', spokenMessage: 'Maybe a chair.', value: 'chair', timestamp: alert.timestamp, announce: true),
-      ProactiveAlert(sequence: 12, type: 'closed_door', message: 'Closed door detected ahead.', spokenMessage: 'Closed door ahead.', value: 'closed door', timestamp: alert.timestamp, announce: true),
-      ProactiveAlert(sequence: 13, type: 'closed_door', message: 'Possible closed door detected ahead.', spokenMessage: 'Maybe a closed door ahead.', value: 'closed door', timestamp: alert.timestamp, announce: true),
-    ];
-    await announcer.announce(warnings, enabled: true, languageCode: 'ar');
-    expect(playback.spoken, ['ar:كرسي. ربما كرسي. باب مغلق أمامك. ربما باب مغلق أمامك.']);
-  });
+      await announcer.announce([alert], enabled: true, languageCode: 'en');
+
+      expect(events, ['tone:door']);
+      expect(haptics.patterns, [WarningVibrationPattern.doorTwoShort]);
+      expect(playback.spoken, isEmpty);
+    },
+  );
+
+  test(
+    'wall warning uses Arabic speech when the app language is Arabic',
+    () async {
+      final playback = _Playback();
+      final announcer = ProactiveAlertAnnouncer(playback);
+      final wall = ProactiveAlert(
+        sequence: 9,
+        type: 'wall',
+        message: 'Wall close ahead.',
+        spokenMessage: 'Wall close ahead.',
+        timestamp: alert.timestamp,
+        announce: true,
+      );
+      await announcer.announce([wall], enabled: true, languageCode: 'ar');
+      expect(playback.spoken, ['ar:حائط قريب أمامك']);
+    },
+  );
+
+  test(
+    'Arabic object and door warnings use translated concise phrases',
+    () async {
+      final playback = _Playback();
+      final labels = DetectorLabelLocalizer.fromMap({'chair': 'كرسي'});
+      final announcer = ProactiveAlertAnnouncer(
+        playback,
+        translateLabel: labels.translate,
+      );
+      final warnings = [
+        ProactiveAlert(
+          sequence: 10,
+          type: 'new_object',
+          message: 'New object in view: chair',
+          spokenMessage: 'Chair.',
+          value: 'chair',
+          timestamp: alert.timestamp,
+          announce: true,
+        ),
+        ProactiveAlert(
+          sequence: 11,
+          type: 'new_object',
+          message: 'Possibly a new object in view: chair',
+          spokenMessage: 'Maybe a chair.',
+          value: 'chair',
+          timestamp: alert.timestamp,
+          announce: true,
+        ),
+        ProactiveAlert(
+          sequence: 12,
+          type: 'closed_door',
+          message: 'Closed door detected ahead.',
+          spokenMessage: 'Closed door ahead.',
+          value: 'closed door',
+          timestamp: alert.timestamp,
+          announce: true,
+        ),
+        ProactiveAlert(
+          sequence: 13,
+          type: 'closed_door',
+          message: 'Possible closed door detected ahead.',
+          spokenMessage: 'Maybe a closed door ahead.',
+          value: 'closed door',
+          timestamp: alert.timestamp,
+          announce: true,
+        ),
+      ];
+      await announcer.announce(warnings, enabled: true, languageCode: 'ar');
+      expect(playback.spoken, [
+        'ar:كرسي. ربما كرسي. باب مغلق أمامك. ربما باب مغلق أمامك.',
+      ]);
+    },
+  );
 
   testWidgets('Assist warning banner is a live region', (tester) async {
     await tester.pumpWidget(
@@ -167,13 +261,14 @@ void main() {
 }
 
 class _Playback implements AnswerPlaybackPort {
-  _Playback({this.events});
+  _Playback({this.events, this.playing = false});
 
   final List<String> spoken = [];
   final List<String>? events;
+  final bool playing;
 
   @override
-  bool get isPlaying => false;
+  bool get isPlaying => playing;
 
   @override
   Future<void> playWav(Uint8List wav) async {}

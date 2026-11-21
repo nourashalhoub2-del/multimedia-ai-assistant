@@ -123,6 +123,10 @@ class AlertPolicy:
     # Open-vocabulary detectors (YOLO-World) can box a "closed door" directly; such a
     # box at/above this confidence also triggers the closed-door alert (CLIP stays as is).
     detector_closed_door_min_confidence: float = 0.5
+    # Only warn about a closed door that is close: its box must cover at least this
+    # fraction of the frame, or this fraction of the frame height (0 = no size check).
+    door_min_area: float = 0.0
+    door_min_height: float = 0.0
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.possible_min_confidence <= self.min_confidence <= 1.0:
@@ -137,6 +141,8 @@ class AlertPolicy:
             raise ValueError("closed-door margin must be between -2 and 2")
         if not 0.0 <= self.detector_closed_door_min_confidence <= 1.0:
             raise ValueError("detector closed-door confidence must be between 0 and 1")
+        if not (0.0 <= self.door_min_area <= 1.0 and 0.0 <= self.door_min_height <= 1.0):
+            raise ValueError("door size thresholds must be between 0 and 1")
 
 
 def _norm(value: str) -> str:
@@ -310,6 +316,11 @@ class ProactiveAlertService:
         return found
 
     def _score_door(self, evidence: FrameEvidence) -> float | None:
+        # A threshold of 1.0 is the explicit off switch used by deployments that
+        # rely on detector boxes only.  Do not allow an exact/rounded 1.0 CLIP
+        # score to leak through either the normal or near-duplicate path.
+        if self._policy.closed_door_min_probability >= 1.0:
+            return None
         if self._door_scorer is None or evidence.clip_embedding is None:
             return None
         score = self._door_scorer.score(evidence.clip_embedding)
@@ -332,11 +343,23 @@ class ProactiveAlertService:
         ]
         return max(candidates, default=None)
 
+    def _door_is_close(self, bbox) -> bool:
+        p = self._policy
+        if p.door_min_area <= 0 and p.door_min_height <= 0:
+            return True
+        width = bbox.x_max - bbox.x_min
+        height = bbox.y_max - bbox.y_min
+        if p.door_min_area > 0 and width * height >= p.door_min_area:
+            return True
+        return p.door_min_height > 0 and height >= p.door_min_height
+
     def _detected_closed_door(self, evidence: FrameEvidence) -> float | None:
         """Highest confidence of a detector box labelled "closed door" (YOLO-World vocabulary)."""
         best = None
         for d in evidence.detections:
             if _norm(d.label) in CLOSED_DOOR_LABELS and d.confidence >= self._policy.detector_closed_door_min_confidence:
+                if not self._door_is_close(d.bbox):
+                    continue
                 best = d.confidence if best is None else max(best, d.confidence)
         return None if best is None else float(best)
 

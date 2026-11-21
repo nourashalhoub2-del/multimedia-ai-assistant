@@ -277,6 +277,10 @@ class Settings(BaseSettings):
     alert_detector_closed_door_min_confidence: float = Field(
         default=0.5, alias="ALERT_DETECTOR_CLOSED_DOOR_MIN_CONFIDENCE", ge=0.0, le=1.0
     )
+    # "Close" door: the closed-door box must cover at least this fraction of the frame
+    # (area) or this fraction of its height. 0 disables the size check.
+    alert_door_min_area: float = Field(default=0.0, alias="ALERT_DOOR_MIN_AREA", ge=0.0, le=1.0)
+    alert_door_min_height: float = Field(default=0.0, alias="ALERT_DOOR_MIN_HEIGHT", ge=0.0, le=1.0)
     alert_sign_keywords: str = Field(
         default="EXIT,STOP,DANGER,CAUTION,WARNING,PUSH,PULL,NO ENTRY,TOILET,WC,ELEVATOR,STAIRS,خروج,توقف,خطر,تحذير,احذر,ادفع,اسحب,ممنوع الدخول,مرحاض,دورة مياه,مصعد,درج,سلالم",
         alias="ALERT_SIGN_KEYWORDS",
@@ -326,6 +330,9 @@ class Settings(BaseSettings):
     vision_ocr_language: Literal["en", "ar"] = Field(default="en", alias="VISION_OCR_LANGUAGE")
     vision_ocr_det_model_dir: str = Field(default="", alias="VISION_OCR_DET_MODEL_DIR")
     vision_ocr_rec_model_dir: str = Field(default="", alias="VISION_OCR_REC_MODEL_DIR")
+    # Optional recognition model for the other language (ar when VISION_OCR_LANGUAGE=en, and
+    # vice versa). When set, every OCR pass reads both languages and merges the lines.
+    vision_ocr_secondary_rec_model_dir: str = Field(default="", alias="VISION_OCR_SECONDARY_REC_MODEL_DIR")
     # PaddleOCR 3.x text-line orientation (optional but recommended when use_textline_orientation is on).
     vision_ocr_textline_orientation_model_dir: str = Field(
         default="", alias="VISION_OCR_TEXTLINE_ORIENTATION_MODEL_DIR"
