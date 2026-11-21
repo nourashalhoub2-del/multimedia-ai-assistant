@@ -63,6 +63,7 @@ class CameraScreen extends StatefulWidget {
     this.preferences,
     this.labelLocalizer,
     this.onOwnerSessionChanged,
+    this.onOpenHelp,
     this.isActive = true,
   });
 
@@ -78,6 +79,7 @@ class CameraScreen extends StatefulWidget {
   final AppPreferences? preferences;
   final DetectorLabelLocalizer? labelLocalizer;
   final ValueChanged<OwnerSession?>? onOwnerSessionChanged;
+  final VoidCallback? onOpenHelp;
   final bool isActive;
 
   @override
@@ -119,7 +121,8 @@ class _CameraScreenState extends State<CameraScreen>
   );
   late final DetectorLabelLocalizer _labelLocalizer =
       widget.labelLocalizer ?? DetectorLabelLocalizer();
-  late final SystemWarningSoundOutput _warningSoundOutput = SystemWarningSoundOutput();
+  late final SystemWarningSoundOutput _warningSoundOutput =
+      SystemWarningSoundOutput();
   late final WarningToneRepeater _warningToneRepeater = WarningToneRepeater(
     _warningSoundOutput.play,
   );
@@ -263,15 +266,25 @@ class _CameraScreenState extends State<CameraScreen>
     if (!mounted || !_announceObjects || (labels.isEmpty && texts.isEmpty)) {
       return;
     }
+    // Don't interrupt an answer or a text reading that is still being spoken.
+    if (_answerPlayback.isPlaying || _readTextInFlight) return;
     final l10n = AppLocalizations.of(context);
     final messages = <String>[
       if (labels.isNotEmpty)
-        l10n.cameraAnnounceObjectsMessage(labels
-            .map((label) => _labelLocalizer.translate(
+        l10n.cameraAnnounceObjectsMessage(
+          labels
+              .map(
+                (label) => _labelLocalizer.translate(
                   label,
                   Localizations.localeOf(context).languageCode,
-                ))
-            .join(Localizations.localeOf(context).languageCode == 'ar' ? '، ' : ', ')),
+                ),
+              )
+              .join(
+                Localizations.localeOf(context).languageCode == 'ar'
+                    ? '، '
+                    : ', ',
+              ),
+        ),
       if (texts.isNotEmpty) l10n.cameraAnnounceTextMessage(texts.join(', ')),
     ];
     await _answerPlayback.speakText(
@@ -288,7 +301,9 @@ class _CameraScreenState extends State<CameraScreen>
       final reading = await _sessionDataClient.readLatestText(owner);
       if (!mounted) return;
       final lines = reading.lines
-          .where((line) => line.text.trim().length >= 2 && line.confidence >= 0.6)
+          .where(
+            (line) => line.text.trim().length >= 2 && line.confidence >= 0.5,
+          )
           .toList(growable: false);
       if (lines.isEmpty) {
         await _answerPlayback.speakText(
@@ -298,12 +313,26 @@ class _CameraScreenState extends State<CameraScreen>
           languageCode: Localizations.localeOf(context).languageCode,
         );
       } else {
+        // Read the whole text as phrases: consecutive lines in the same
+        // language are joined and spoken in one go (top-to-bottom order).
+        final groups = <MapEntry<String, List<String>>>[];
         for (final line in lines) {
-          final language = line.language?.toLowerCase().startsWith('ar') == true ||
+          final language =
+              line.language?.toLowerCase().startsWith('ar') == true ||
                   RegExp(r'[\u0600-\u06ff]').hasMatch(line.text)
               ? 'ar'
               : 'en';
-          await _answerPlayback.speakText(line.text.trim(), languageCode: language);
+          if (groups.isNotEmpty && groups.last.key == language) {
+            groups.last.value.add(line.text.trim());
+          } else {
+            groups.add(MapEntry(language, [line.text.trim()]));
+          }
+        }
+        for (final group in groups) {
+          await _answerPlayback.speakText(
+            group.value.join(' '),
+            languageCode: group.key,
+          );
         }
       }
     } on Object {
@@ -774,7 +803,20 @@ class _CameraScreenState extends State<CameraScreen>
     final l10n = AppLocalizations.of(context);
     return ScreenLayout(
       children: [
-        ScreenHeading(l10n.cameraTitle),
+        Row(
+          children: [
+            Expanded(child: ScreenHeading(l10n.cameraTitle)),
+            Tooltip(
+              message: l10n.helpButtonHint,
+              child: IconButton(
+                key: const Key('assist-help'),
+                onPressed: widget.onOpenHelp,
+                tooltip: l10n.helpButton,
+                icon: const Icon(Icons.help_outline),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 20),
         if (_phase == _CameraPhase.active &&
             (_session != null || _ownerSession != null))
@@ -898,13 +940,15 @@ class _CameraScreenState extends State<CameraScreen>
 
     final controls = <Widget>[
       stopButton,
+      const SizedBox(height: 4),
+      Text(l10n.assistStopHint, style: Theme.of(context).textTheme.bodySmall),
       const SizedBox(height: 12),
       OutlinedButton.icon(
         key: const Key('camera-read-text'),
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size.fromHeight(56),
-        ),
-        onPressed: _ownerSession == null || _readTextInFlight ? null : _readAllText,
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+        onPressed: _ownerSession == null || _readTextInFlight
+            ? null
+            : _readAllText,
         icon: _readTextInFlight
             ? const SizedBox.square(
                 dimension: 20,
@@ -912,6 +956,11 @@ class _CameraScreenState extends State<CameraScreen>
               )
             : const Icon(Icons.record_voice_over_outlined),
         label: Text(l10n.cameraReadText),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        l10n.cameraReadTextHint,
+        style: Theme.of(context).textTheme.bodySmall,
       ),
       const SizedBox(height: 16),
       _StatusMessage(
@@ -1132,6 +1181,7 @@ class _CameraScreenState extends State<CameraScreen>
                   : (value) => setState(() => _cameraConsent = value ?? false),
               controlAffinity: ListTileControlAffinity.leading,
               title: Text(l10n.assistCameraPermission),
+              subtitle: Text(l10n.cameraConsentCamera),
             ),
             CheckboxListTile(
               key: const Key('camera-consent-microphone'),
@@ -1143,6 +1193,7 @@ class _CameraScreenState extends State<CameraScreen>
                         setState(() => _microphoneConsent = value ?? false),
               controlAffinity: ListTileControlAffinity.leading,
               title: Text(l10n.assistMicrophonePermission),
+              subtitle: Text(l10n.cameraConsentMicrophoneStreaming),
             ),
             CheckboxListTile(
               key: const Key('camera-consent-streaming'),
@@ -1155,6 +1206,11 @@ class _CameraScreenState extends State<CameraScreen>
                         setState(() => _streamingConsent = value ?? false),
               controlAffinity: ListTileControlAffinity.leading,
               title: Text(l10n.assistLiveStreamPermission),
+              subtitle: Text(
+                _canOfferLiveStreaming
+                    ? l10n.cameraConsentStreamingAvailable
+                    : l10n.cameraConsentStreamingUnavailable,
+              ),
             ),
             if (errorMessage != null) ...[
               const SizedBox(height: 8),
@@ -1187,6 +1243,8 @@ class _CameraScreenState extends State<CameraScreen>
                     : l10n.assistStart,
               ),
             ),
+            const SizedBox(height: 4),
+            Text(l10n.assistStartHint, style: theme.textTheme.bodySmall),
           ],
         ),
       ),

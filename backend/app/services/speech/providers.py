@@ -139,7 +139,10 @@ def _drop_repeated_trailing_sentence(text: str) -> str:
 # Whisper language identification: when the user speaks a clearly different language
 # than the app language (e.g. Arabic while the app is in English), refuse instead of
 # forcing the audio into the wrong language and producing nonsense.
-LANGUAGE_MISMATCH_MIN_PROBABILITY = 0.7
+LANGUAGE_MISMATCH_MIN_PROBABILITY = 0.5
+# Also a mismatch when Whisper gives the selected language less than this probability
+# (the tiny model is often unsure *which* other language it hears, e.g. Lebanese Arabic).
+SELECTED_LANGUAGE_MAX_PROBABILITY = 0.15
 
 
 class FasterWhisperStt:
@@ -190,10 +193,16 @@ class FasterWhisperStt:
         if audio.sample_rate != 16000:
             raise SpeechUnavailable("resampling to 16 kHz is not implemented; send 16 kHz audio")
         with self._infer_lock, heavy_inference("stt"):
-            spoken = self._detect_language(samples)
+            spoken = self._detect_language(samples, language)
             if spoken is not None:
-                spoken_language, probability = spoken
-                if spoken_language != language and probability >= LANGUAGE_MISMATCH_MIN_PROBABILITY:
+                spoken_language, probability, selected_probability = spoken
+                if spoken_language != language and (
+                    probability >= LANGUAGE_MISMATCH_MIN_PROBABILITY
+                    or (
+                        selected_probability is not None
+                        and selected_probability < SELECTED_LANGUAGE_MAX_PROBABILITY
+                    )
+                ):
                     raise UnsupportedSpeechLanguage("Speech language does not match the selected language.")
             segments, info = self._model.transcribe(
                 samples,
@@ -211,8 +220,8 @@ class FasterWhisperStt:
         detected = getattr(info, "language", language) or language
         return Transcript(text=text, language=detected, confidence=confidence)
 
-    def _detect_language(self, samples: object) -> tuple[str, float] | None:
-        """Return (language, probability) from Whisper, or None when unavailable/uncertain."""
+    def _detect_language(self, samples: object, selected: str) -> tuple[str, float, float | None] | None:
+        """Return (top language, its probability, probability of ``selected``) or None."""
         detect = getattr(self._model, "detect_language", None)
         if not callable(detect):
             return None
@@ -225,7 +234,22 @@ class FasterWhisperStt:
         spoken_language, probability = result[0], result[1]
         if not isinstance(spoken_language, str):
             return None
+        selected_probability = None
+        if len(result) >= 3 and isinstance(result[2], (list, tuple)) and result[2]:
+            for item in result[2]:
+                try:
+                    code, value = item
+                except (TypeError, ValueError):
+                    continue
+                if code == selected:
+                    try:
+                        selected_probability = float(value)
+                    except (TypeError, ValueError):
+                        selected_probability = None
+                    break
+            else:
+                selected_probability = 0.0
         try:
-            return spoken_language, float(probability)
+            return spoken_language, float(probability), selected_probability
         except (TypeError, ValueError):
             return None

@@ -12,11 +12,17 @@ import '../widgets/screen_layout.dart';
 const String kAndroidApplicationId = 'com.viewsense.flutterdev';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, this.capabilitiesClient, this.preferences});
+  const SettingsScreen({
+    super.key,
+    this.capabilitiesClient,
+    this.preferences,
+    this.onOpenHelp,
+  });
 
   /// Injected in tests; defaults to the configured backend address.
   final CapabilitiesClient? capabilitiesClient;
   final AppPreferences? preferences;
+  final VoidCallback? onOpenHelp;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +31,20 @@ class SettingsScreen extends StatelessWidget {
 
     return ScreenLayout(
       children: [
-        ScreenHeading(l10n.settingsTitle),
+        Row(
+          children: [
+            Expanded(child: ScreenHeading(l10n.settingsTitle)),
+            Tooltip(
+              message: l10n.helpButtonHint,
+              child: IconButton(
+                key: const Key('settings-help'),
+                onPressed: onOpenHelp,
+                tooltip: l10n.helpButton,
+                icon: const Icon(Icons.help_outline),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 24),
         const _LanguagePanel(),
         const SizedBox(height: 20),
@@ -101,40 +120,55 @@ class _PreferencesPanelState extends State<_PreferencesPanel> {
       animation: _preferences,
       builder: (context, _) => _Panel(
         children: [
-          SwitchListTile(
-            key: const Key('settings-announce-objects'),
-            contentPadding: EdgeInsetsDirectional.zero,
-            value: _preferences.announceObjects,
-            onChanged: _preferences.setAnnounceObjects,
-            title: Text(l10n.cameraAnnounceObjects),
+          Tooltip(
+            message: l10n.cameraAnnounceObjectsHint,
+            child: SwitchListTile(
+              key: const Key('settings-announce-objects'),
+              contentPadding: EdgeInsetsDirectional.zero,
+              value: _preferences.announceObjects,
+              onChanged: _preferences.setAnnounceObjects,
+              title: Text(l10n.cameraAnnounceObjects),
+            ),
           ),
-          SwitchListTile(
-            key: const Key('settings-speak-answers'),
-            contentPadding: EdgeInsetsDirectional.zero,
-            value: _preferences.speakAnswers,
-            onChanged: _preferences.setSpeakAnswers,
-            title: Text(l10n.settingsSpeakAnswers),
+          Tooltip(
+            message: l10n.settingsSpeakAnswersHint,
+            child: SwitchListTile(
+              key: const Key('settings-speak-answers'),
+              contentPadding: EdgeInsetsDirectional.zero,
+              value: _preferences.speakAnswers,
+              onChanged: _preferences.setSpeakAnswers,
+              title: Text(l10n.settingsSpeakAnswers),
+            ),
           ),
-          SwitchListTile(
-            key: const Key('settings-automatic-warnings'),
-            contentPadding: EdgeInsetsDirectional.zero,
-            value: _preferences.automaticWarnings,
-            onChanged: _preferences.setAutomaticWarnings,
-            title: Text(l10n.settingsAutomaticWarnings),
+          Tooltip(
+            message: l10n.settingsAutomaticWarningsHint,
+            child: SwitchListTile(
+              key: const Key('settings-automatic-warnings'),
+              contentPadding: EdgeInsetsDirectional.zero,
+              value: _preferences.automaticWarnings,
+              onChanged: _preferences.setAutomaticWarnings,
+              title: Text(l10n.settingsAutomaticWarnings),
+            ),
           ),
-          SwitchListTile(
-            key: const Key('settings-vibrate-warnings'),
-            contentPadding: EdgeInsetsDirectional.zero,
-            value: _preferences.vibrateOnWarnings,
-            onChanged: _preferences.setVibrateOnWarnings,
-            title: Text(l10n.settingsVibrateWarnings),
+          Tooltip(
+            message: l10n.settingsVibrateWarningsHint,
+            child: SwitchListTile(
+              key: const Key('settings-vibrate-warnings'),
+              contentPadding: EdgeInsetsDirectional.zero,
+              value: _preferences.vibrateOnWarnings,
+              onChanged: _preferences.setVibrateOnWarnings,
+              title: Text(l10n.settingsVibrateWarnings),
+            ),
           ),
-          SwitchListTile(
-            key: const Key('settings-warning-sounds'),
-            contentPadding: EdgeInsetsDirectional.zero,
-            value: _preferences.warningSounds,
-            onChanged: _preferences.setWarningSounds,
-            title: Text(l10n.settingsWarningSounds),
+          Tooltip(
+            message: l10n.settingsWarningSoundsHint,
+            child: SwitchListTile(
+              key: const Key('settings-warning-sounds'),
+              contentPadding: EdgeInsetsDirectional.zero,
+              value: _preferences.warningSounds,
+              onChanged: _preferences.setWarningSounds,
+              title: Text(l10n.settingsWarningSounds),
+            ),
           ),
         ],
       ),
@@ -179,12 +213,14 @@ class _LanguagePanel extends StatelessWidget {
                 code: 'en',
                 label: l10n.settingsLanguageEnglish,
                 semanticsLabel: l10n.settingsLanguageEnglishSemantics,
+                hint: l10n.settingsLanguageEnglishHint,
               ),
               _LanguageOption(
                 key: const Key('language-ar'),
                 code: 'ar',
                 label: l10n.settingsLanguageArabic,
                 semanticsLabel: l10n.settingsLanguageArabicSemantics,
+                hint: l10n.settingsLanguageArabicHint,
               ),
             ],
           ),
@@ -200,24 +236,30 @@ class _LanguageOption extends StatelessWidget {
     required this.code,
     required this.label,
     required this.semanticsLabel,
+    required this.hint,
   });
 
   final String code;
   final String label;
   final String semanticsLabel;
+  final String hint;
 
   @override
   Widget build(BuildContext context) {
     return RadioListTile<String>(
       value: code,
       contentPadding: EdgeInsetsDirectional.zero,
-      title: Text(
-        label,
-        // Each language name is rendered in its own script/locale.
-        locale: Locale(code),
-        semanticsLabel: semanticsLabel,
-        style: Theme.of(context).textTheme.bodyLarge
-            ?.copyWith(fontWeight: FontWeight.w600),
+      title: Tooltip(
+        message: hint,
+        excludeFromSemantics: true,
+        child: Text(
+          label,
+          // Each language name is rendered in its own script/locale.
+          locale: Locale(code),
+          semanticsLabel: semanticsLabel,
+          style: Theme.of(context).textTheme.bodyLarge
+              ?.copyWith(fontWeight: FontWeight.w600),
+        ),
       ),
     );
   }
@@ -368,6 +410,11 @@ class _ConnectionPanelState extends State<_ConnectionPanel> {
             icon: const Icon(Icons.wifi_find_outlined),
             label: Text(l10n.settingsConnectionCheck),
           ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          l10n.settingsConnectionCheckHint,
+          style: theme.textTheme.bodySmall,
         ),
         if (status.isNotEmpty) ...[
           const SizedBox(height: 12),

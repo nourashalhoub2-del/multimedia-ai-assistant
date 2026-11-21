@@ -41,7 +41,9 @@ class ProactiveAlertAnnouncer {
         .map((alert) => _spokenMessage(alert, languageCode))
         .whereType<String>()
         .join(' ');
-    if (spoken.isNotEmpty) {
+    // Never cut off an answer or a text reading: the sound and vibration
+    // above already warned the user, so skip the spoken words while busy.
+    if (spoken.isNotEmpty && !_playback.isPlaying) {
       await _playback.speakText(spoken, languageCode: languageCode);
     }
   }
@@ -52,12 +54,15 @@ class ProactiveAlertAnnouncer {
     }
     if (languageCode.toLowerCase().startsWith('ar')) {
       if (alert.type == 'closed_door') {
-        final uncertain = alert.spokenMessage?.toLowerCase().startsWith('maybe') == true;
+        final uncertain =
+            alert.spokenMessage?.toLowerCase().startsWith('maybe') == true;
         return uncertain ? 'ربما باب مغلق أمامك.' : 'باب مغلق أمامك.';
       }
       if (alert.type == 'new_object' && alert.value != null) {
-        final label = translateLabel?.call(alert.value!, languageCode) ?? alert.value!;
-        final uncertain = alert.spokenMessage?.toLowerCase().startsWith('maybe') == true;
+        final label =
+            translateLabel?.call(alert.value!, languageCode) ?? alert.value!;
+        final uncertain =
+            alert.spokenMessage?.toLowerCase().startsWith('maybe') == true;
         return uncertain ? 'ربما $label.' : '$label.';
       }
     }

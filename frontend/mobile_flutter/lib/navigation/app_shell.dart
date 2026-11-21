@@ -4,6 +4,7 @@ import '../camera/local_camera.dart';
 import '../l10n/app_localizations.dart';
 import '../screens/camera_screen.dart';
 import '../screens/history_screen.dart';
+import '../screens/help_screen.dart';
 import '../screens/settings_screen.dart';
 import '../livekit/livekit_publisher.dart';
 import '../session/active_owner_session.dart';
@@ -43,6 +44,11 @@ class _AppShellState extends State<AppShell> {
     setState(() => _current = tab);
   }
 
+  void _openHelp() {
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const HelpScreen()));
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -62,10 +68,14 @@ class _AppShellState extends State<AppShell> {
               onOwnerSessionChanged: (session) =>
                   _activeOwnerSession.value = session,
               preferences: _preferences,
+              onOpenHelp: _openHelp,
               isActive: _current == AppTab.assist,
             ),
-            HistoryScreen(liveKitPublisher: _liveKitPublisher),
-            SettingsScreen(preferences: _preferences),
+            HistoryScreen(
+              liveKitPublisher: _liveKitPublisher,
+              onOpenAssist: () => _select(AppTab.assist),
+            ),
+            SettingsScreen(preferences: _preferences, onOpenHelp: _openHelp),
           ],
         ),
         bottomNavigationBar: NavigationBar(

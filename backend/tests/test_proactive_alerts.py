@@ -335,6 +335,18 @@ def test_near_duplicate_door_only_check_respects_cooldown(clock: Clock) -> None:
     assert len(service.observe_door(_frame(SID, embedding=closed.clip_embedding))) == 1
 
 
+def test_clip_closed_door_threshold_one_is_an_off_switch(clock: Clock) -> None:
+    service = ProactiveAlertService(
+        AlertPolicy(closed_door_min_probability=1.0),
+        clock=clock,
+        clip_text_encoder=PromptEncoder(),
+    )
+    closed = _frame(SID, embedding=[1.0, 0.0, 0.0])
+
+    assert service.observe(closed) == []
+    assert service.observe_door(closed) == []
+
+
 def test_door_prompt_scorer_rejects_neutral_embedding() -> None:
     scorer = DoorPromptScorer(PromptEncoder())
     closed = scorer.score([1.0, 0.0, 0.0])
@@ -559,3 +571,29 @@ def test_session_delete_purges_alerts(alerts_client) -> None:
     assert len(service.list_alerts(UUID(sid))[0]) == 2
     assert client.delete(f"/api/v1/sessions/{sid}", headers=_auth(token)).status_code == 200
     assert service.list_alerts(UUID(sid))[0] == []
+
+
+def test_closed_door_warns_only_when_the_door_is_close(clock: Clock) -> None:
+    service = ProactiveAlertService(
+        AlertPolicy(detector_closed_door_min_confidence=0.3, door_min_area=0.25, door_min_height=0.7),
+        clock=clock,
+    )
+
+    def door_frame(box: BoundingBox) -> FrameEvidence:
+        return _frame(SID).model_copy(update={
+            "detections": [ObjectDetection(label="closed door", confidence=0.8, bbox=box)]
+        })
+
+    far = BoundingBox(x_min=0.4, y_min=0.3, x_max=0.6, y_max=0.7)  # small: 8% area, 40% height
+    assert service.observe(door_frame(far)) == []
+    tall = BoundingBox(x_min=0.4, y_min=0.1, x_max=0.6, y_max=0.9)  # 80% of the height
+    assert [a.alert_type for a in service.observe(door_frame(tall))] == ["closed_door"]
+
+
+def test_door_size_check_is_off_by_default(clock: Clock) -> None:
+    service = ProactiveAlertService(AlertPolicy(detector_closed_door_min_confidence=0.3), clock=clock)
+    small = BoundingBox(x_min=0.4, y_min=0.4, x_max=0.5, y_max=0.5)
+    frame = _frame(SID).model_copy(update={
+        "detections": [ObjectDetection(label="closed door", confidence=0.8, bbox=small)]
+    })
+    assert [a.alert_type for a in service.observe(frame)] == ["closed_door"]

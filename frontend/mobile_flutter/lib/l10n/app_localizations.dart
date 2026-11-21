@@ -1285,6 +1285,210 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Text: {text}'**
   String cameraAnnounceTextMessage(String text);
+
+  /// No description provided for @helpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How to use ViewSense'**
+  String get helpTitle;
+
+  /// No description provided for @helpButton.
+  ///
+  /// In en, this message translates to:
+  /// **'How to use'**
+  String get helpButton;
+
+  /// No description provided for @helpButtonHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens step-by-step instructions for Assist, warnings, history, and sharing.'**
+  String get helpButtonHint;
+
+  /// No description provided for @helpStepConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'In Settings, check the backend connection before starting.'**
+  String get helpStepConnect;
+
+  /// No description provided for @helpStepCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'In Assist, allow the camera and press Start.'**
+  String get helpStepCamera;
+
+  /// No description provided for @helpStepVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold the microphone button while asking a question, then release.'**
+  String get helpStepVoice;
+
+  /// No description provided for @helpStepRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Press Read text to hear the text currently detected by the camera.'**
+  String get helpStepRead;
+
+  /// No description provided for @helpStepWarnings.
+  ///
+  /// In en, this message translates to:
+  /// **'Warnings use a door ding-dong, a wall tick, and vibration. Spoken warnings wait while an answer is playing.'**
+  String get helpStepWarnings;
+
+  /// No description provided for @helpStepLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch English or Arabic in Settings; the whole layout follows the selected language.'**
+  String get helpStepLanguage;
+
+  /// No description provided for @helpStepHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Open History to review this session\'s questions, answers, and warnings.'**
+  String get helpStepHistory;
+
+  /// No description provided for @helpStepShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Share with dashboard to show a trusted helper the session QR and viewer details.'**
+  String get helpStepShare;
+
+  /// No description provided for @helpStepSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {number}: {text}'**
+  String helpStepSemantics(int number, String text);
+
+  /// No description provided for @assistStartHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts the camera session using the permissions selected above.'**
+  String get assistStartHint;
+
+  /// No description provided for @assistStopHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Stops the camera and ends this session.'**
+  String get assistStopHint;
+
+  /// No description provided for @cameraReadTextHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Reads all text the camera sees, out loud.'**
+  String get cameraReadTextHint;
+
+  /// No description provided for @settingsSpeakAnswersHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Reads answers aloud after voice questions.'**
+  String get settingsSpeakAnswersHint;
+
+  /// No description provided for @settingsAutomaticWarningsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Announces important new warnings during a session.'**
+  String get settingsAutomaticWarningsHint;
+
+  /// No description provided for @settingsVibrateWarningsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Vibrates with a distinct pattern for each warning type.'**
+  String get settingsVibrateWarningsHint;
+
+  /// No description provided for @settingsWarningSoundsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Plays a short sound for door, wall, and other warnings.'**
+  String get settingsWarningSoundsHint;
+
+  /// No description provided for @settingsConnectionCheckHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Checks which backend features are available now.'**
+  String get settingsConnectionCheckHint;
+
+  /// No description provided for @settingsLanguageEnglishHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes the interface and questions to English.'**
+  String get settingsLanguageEnglishHint;
+
+  /// No description provided for @settingsLanguageArabicHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes the interface and questions to Arabic.'**
+  String get settingsLanguageArabicHint;
+
+  /// No description provided for @historyEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No activity yet'**
+  String get historyEmptyTitle;
+
+  /// No description provided for @historyEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Start the camera in Assist. Your questions, answers and warnings will appear here.'**
+  String get historyEmptyBody;
+
+  /// No description provided for @historyOpenAssist.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Assist'**
+  String get historyOpenAssist;
+
+  /// No description provided for @historyOpenAssistHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens Assist so you can start the camera.'**
+  String get historyOpenAssistHint;
+
+  /// No description provided for @historyClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get historyClear;
+
+  /// No description provided for @historyClearHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes the last session\'s activity from this device.'**
+  String get historyClearHint;
+
+  /// No description provided for @historyWarningsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Warnings ({count})'**
+  String historyWarningsSection(int count);
+
+  /// No description provided for @historyWarningsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No warnings in this session.'**
+  String get historyWarningsEmpty;
+
+  /// No description provided for @historyRefreshHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Loads the latest questions, answers, and warnings.'**
+  String get historyRefreshHint;
+
+  /// No description provided for @historyLastSessionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Last session activity'**
+  String get historyLastSessionLabel;
+
+  /// No description provided for @historyQuestionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Question: {text}'**
+  String historyQuestionLabel(String text);
+
+  /// No description provided for @historyAnswerLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer: {text}'**
+  String historyAnswerLabel(String text);
 }
 
 class _AppLocalizationsDelegate

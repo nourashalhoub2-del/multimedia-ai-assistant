@@ -291,6 +291,22 @@ class VisionRuntime:
             self._ocr_status = ComponentStatus(s.vision_ocr, "unavailable", reason=_reason(exc))
             logger.error("vision: OCR unavailable (%s)", self._ocr_status.reason)
             return None
+        secondary_dir = s.vision_ocr_secondary_rec_model_dir.strip()
+        if secondary_dir:
+            from app.services.vision.adapters import BilingualOcrEngine
+
+            secondary_language = "ar" if s.vision_ocr_language == "en" else "en"
+            try:
+                secondary = PaddleOcrEngine(
+                    language=secondary_language,
+                    det_model_dir=s.vision_ocr_det_model_dir,
+                    rec_model_dir=secondary_dir,
+                    textline_orientation_model_dir=s.vision_ocr_textline_orientation_model_dir or None,
+                    enable_mkldnn=s.vision_ocr_enable_mkldnn,
+                )
+                ocr = BilingualOcrEngine(ocr, secondary)
+            except (ProviderUnavailable, ValueError) as exc:
+                logger.warning("vision: second OCR language unavailable (%s); using one language", _reason(exc))
         self._ocr_status = ComponentStatus(s.vision_ocr, "ready", ocr.model_version)
         return ocr
 

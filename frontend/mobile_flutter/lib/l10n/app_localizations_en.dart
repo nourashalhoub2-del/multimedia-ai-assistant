@@ -700,4 +700,134 @@ class AppLocalizationsEn extends AppLocalizations {
   String cameraAnnounceTextMessage(String text) {
     return 'Text: $text';
   }
+
+  @override
+  String get helpTitle => 'How to use ViewSense';
+
+  @override
+  String get helpButton => 'How to use';
+
+  @override
+  String get helpButtonHint =>
+      'Opens step-by-step instructions for Assist, warnings, history, and sharing.';
+
+  @override
+  String get helpStepConnect =>
+      'In Settings, check the backend connection before starting.';
+
+  @override
+  String get helpStepCamera => 'In Assist, allow the camera and press Start.';
+
+  @override
+  String get helpStepVoice =>
+      'Hold the microphone button while asking a question, then release.';
+
+  @override
+  String get helpStepRead =>
+      'Press Read text to hear the text currently detected by the camera.';
+
+  @override
+  String get helpStepWarnings =>
+      'Warnings use a door ding-dong, a wall tick, and vibration. Spoken warnings wait while an answer is playing.';
+
+  @override
+  String get helpStepLanguage =>
+      'Switch English or Arabic in Settings; the whole layout follows the selected language.';
+
+  @override
+  String get helpStepHistory =>
+      'Open History to review this session\'s questions, answers, and warnings.';
+
+  @override
+  String get helpStepShare =>
+      'Use Share with dashboard to show a trusted helper the session QR and viewer details.';
+
+  @override
+  String helpStepSemantics(int number, String text) {
+    return 'Step $number: $text';
+  }
+
+  @override
+  String get assistStartHint =>
+      'Starts the camera session using the permissions selected above.';
+
+  @override
+  String get assistStopHint => 'Stops the camera and ends this session.';
+
+  @override
+  String get cameraReadTextHint => 'Reads all text the camera sees, out loud.';
+
+  @override
+  String get settingsSpeakAnswersHint =>
+      'Reads answers aloud after voice questions.';
+
+  @override
+  String get settingsAutomaticWarningsHint =>
+      'Announces important new warnings during a session.';
+
+  @override
+  String get settingsVibrateWarningsHint =>
+      'Vibrates with a distinct pattern for each warning type.';
+
+  @override
+  String get settingsWarningSoundsHint =>
+      'Plays a short sound for door, wall, and other warnings.';
+
+  @override
+  String get settingsConnectionCheckHint =>
+      'Checks which backend features are available now.';
+
+  @override
+  String get settingsLanguageEnglishHint =>
+      'Changes the interface and questions to English.';
+
+  @override
+  String get settingsLanguageArabicHint =>
+      'Changes the interface and questions to Arabic.';
+
+  @override
+  String get historyEmptyTitle => 'No activity yet';
+
+  @override
+  String get historyEmptyBody =>
+      'Start the camera in Assist. Your questions, answers and warnings will appear here.';
+
+  @override
+  String get historyOpenAssist => 'Go to Assist';
+
+  @override
+  String get historyOpenAssistHint =>
+      'Opens Assist so you can start the camera.';
+
+  @override
+  String get historyClear => 'Clear';
+
+  @override
+  String get historyClearHint =>
+      'Removes the last session\'s activity from this device.';
+
+  @override
+  String historyWarningsSection(int count) {
+    return 'Warnings ($count)';
+  }
+
+  @override
+  String get historyWarningsEmpty => 'No warnings in this session.';
+
+  @override
+  String get historyRefreshHint =>
+      'Loads the latest questions, answers, and warnings.';
+
+  @override
+  String get historyLastSessionLabel => 'Last session activity';
+
+  @override
+  String historyQuestionLabel(String text) {
+    return 'Question: $text';
+  }
+
+  @override
+  String historyAnswerLabel(String text) {
+    return 'Answer: $text';
+  }
 }

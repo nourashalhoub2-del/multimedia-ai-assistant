@@ -22,12 +22,16 @@ the opt-in integration test.
 
 from __future__ import annotations
 
+import logging
+import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 from app.services.vision.preprocessing import DecodedImage
 from app.services.vision.providers import ProviderUnavailable, RawDetection, RawOcrLine
+
+logger = logging.getLogger(__name__)
 
 _PADDLE_LANG = {"en": "en", "ar": "arabic"}
 
@@ -240,3 +244,73 @@ class PaddleOcrEngine:
         else:
             output = self._engine.ocr(bgr, cls=True)
         return parse_paddle_output(output, language=self._language)
+
+
+_ARABIC_SCRIPT = re.compile(r"[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]")
+
+
+def _box_iou(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def merge_bilingual_ocr(
+    primary: list[RawOcrLine], secondary: list[RawOcrLine], *, min_iou: float = 0.3
+) -> list[RawOcrLine]:
+    """Merge two recognisers' lines for the same image (e.g. English + Arabic).
+
+    Lines that overlap are the same text read by both models: keep the more confident
+    reading, except that a reading in Arabic script from the Arabic model beats a Latin
+    reading of the same box (the English model turns Arabic into low-quality Latin).
+    Lines found by only one model are kept as they are.
+    """
+    merged: list[RawOcrLine] = []
+    used: set[int] = set()
+    for line in primary:
+        best_index, best_iou = None, min_iou
+        for index, other in enumerate(secondary):
+            if index in used:
+                continue
+            iou = _box_iou(line.box, other.box)
+            if iou >= best_iou:
+                best_index, best_iou = index, iou
+        if best_index is None:
+            merged.append(line)
+            continue
+        used.add(best_index)
+        other = secondary[best_index]
+        other_arabic = bool(_ARABIC_SCRIPT.search(other.text))
+        line_arabic = bool(_ARABIC_SCRIPT.search(line.text))
+        if other_arabic and not line_arabic and other.confidence >= 0.5:
+            merged.append(other)
+        else:
+            merged.append(other if other.confidence > line.confidence else line)
+    merged.extend(other for index, other in enumerate(secondary) if index not in used)
+    merged.sort(key=lambda line: (line.box[1], line.box[0]))  # top-to-bottom reading order
+    return merged
+
+
+class BilingualOcrEngine:
+    """Runs two single-language OCR engines on each image and merges the lines."""
+
+    name = "paddleocr"
+
+    def __init__(self, primary: Any, secondary: Any) -> None:
+        self._primary = primary
+        self._secondary = secondary
+        self.languages = frozenset(primary.languages | secondary.languages)
+        self.model_version = f"{primary.model_version}|{secondary.model_version}"
+
+    def read(self, image: DecodedImage, languages: frozenset[str]) -> list[RawOcrLine]:
+        if languages - self.languages:
+            raise ProviderUnavailable("requested OCR language is not loaded", reason="language_unavailable")
+        first = self._primary.read(image, self._primary.languages)
+        try:
+            second = self._secondary.read(image, self._secondary.languages)
+        except Exception:  # noqa: BLE001 - the second language is best-effort
+            logger.warning("vision: secondary OCR language failed; using primary only")
+            return first
+        return merge_bilingual_ocr(first, second)
