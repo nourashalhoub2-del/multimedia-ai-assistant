@@ -40,6 +40,42 @@ AR_LABELS: dict[str, str] = {
     "stairs": "درج", "table": "طاولة",
 }
 
+# Display-only Arabic names for extra YOLO-World labels (window, wall, ...). Kept separate
+# from AR_LABELS, which also defines the object vocabulary used to reject ungrounded answers.
+AR_DISPLAY_EXTRA: dict[str, str] = {
+    "closed door": "باب مغلق",
+    "open door": "باب مفتوح",
+    "window": "نافذة",
+    "staircase": "سلّم",
+    "elevator": "مصعد",
+    "escalator": "سلّم متحرك",
+    "exit sign": "لافتة مخرج",
+    "sign": "لافتة",
+    "wall": "حائط",
+    "desk": "مكتب",
+    "bag": "حقيبة",
+    "trash can": "سلة مهملات",
+    "door handle": "مقبض باب",
+    "light switch": "مفتاح إنارة",
+    "curtain": "ستارة",
+    "shelf": "رف",
+    "cabinet": "خزانة",
+    "box": "صندوق",
+    "shoe": "حذاء",
+    "fan": "مروحة",
+    "mirror": "مرآة",
+    "pillar": "عمود",
+    "ramp": "منحدر",
+    "pole": "عمود",
+    "fire extinguisher": "طفاية حريق",
+    "handrail": "درابزين",
+    "crosswalk": "ممر مشاة",
+    "curb": "حافة الرصيف",
+    "power outlet": "مقبس كهرباء",
+    "stroller": "عربة أطفال",
+    "wheelchair": "كرسي متحرك",
+}
+
 _EN_PLURAL = {
     "person": "people", "bus": "buses", "knife": "knives", "mouse": "mice", "sheep": "sheep",
     "skis": "pairs of skis", "scissors": "pairs of scissors", "wine glass": "wine glasses",
@@ -77,7 +113,7 @@ def _strip_ar(text: str) -> str:
 
 def display_label(label: str, language: str) -> str:
     if language == "ar":
-        return AR_LABELS.get(label, label)
+        return AR_LABELS.get(label) or AR_DISPLAY_EXTRA.get(label, label)
     return label
 
 

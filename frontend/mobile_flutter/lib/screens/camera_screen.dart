@@ -266,7 +266,12 @@ class _CameraScreenState extends State<CameraScreen>
     final l10n = AppLocalizations.of(context);
     final messages = <String>[
       if (labels.isNotEmpty)
-        l10n.cameraAnnounceObjectsMessage(labels.join(', ')),
+        l10n.cameraAnnounceObjectsMessage(labels
+            .map((label) => _labelLocalizer.translate(
+                  label,
+                  Localizations.localeOf(context).languageCode,
+                ))
+            .join(Localizations.localeOf(context).languageCode == 'ar' ? '، ' : ', ')),
       if (texts.isNotEmpty) l10n.cameraAnnounceTextMessage(texts.join(', ')),
     ];
     await _answerPlayback.speakText(
@@ -287,8 +292,10 @@ class _CameraScreenState extends State<CameraScreen>
           .toList(growable: false);
       if (lines.isEmpty) {
         await _answerPlayback.speakText(
-          "I can't read any text right now.",
-          languageCode: 'en',
+          Localizations.localeOf(context).languageCode == 'ar'
+              ? 'لا أستطيع قراءة أي نص الآن.'
+              : "I can't read any text right now.",
+          languageCode: Localizations.localeOf(context).languageCode,
         );
       } else {
         for (final line in lines) {
@@ -302,8 +309,10 @@ class _CameraScreenState extends State<CameraScreen>
     } on Object {
       if (mounted) {
         await _answerPlayback.speakText(
-          "I can't read any text right now.",
-          languageCode: 'en',
+          Localizations.localeOf(context).languageCode == 'ar'
+              ? 'لا أستطيع قراءة أي نص الآن.'
+              : "I can't read any text right now.",
+          languageCode: Localizations.localeOf(context).languageCode,
         );
       }
     } finally {

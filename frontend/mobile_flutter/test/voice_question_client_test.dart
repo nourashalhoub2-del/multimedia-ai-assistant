@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 
 import 'package:viewsense_flutter/api/voice_question_client.dart';
 import 'package:viewsense_flutter/session/owner_session.dart';
+import 'package:viewsense_flutter/speech/voice_question_controller.dart';
 
 void main() {
   final session = OwnerSession(
@@ -71,5 +72,55 @@ void main() {
       sttLanguageCode: 'en',
     );
     expect(out.answerText, 'ok');
+  });
+
+  Future<VoiceQuestionFailure> failureFor(Map<String, Object> body) async {
+    final client = VoiceQuestionClient(
+      apiBaseUrl: 'http://127.0.0.1:8000/api/v1/',
+      httpClient: MockClient(
+        (request) async => http.Response(jsonEncode(body), 422),
+      ),
+    );
+    try {
+      await client.askWithWav(
+        session,
+        wavBytes: const [0x52, 0x49, 0x46, 0x46],
+        sttLanguageCode: 'en',
+      );
+    } on VoiceQuestionException catch (e) {
+      return e.failure;
+    }
+    fail('expected VoiceQuestionException');
+  }
+
+  test('422 error codes map to language mismatch / not understood', () async {
+    expect(
+      await failureFor({'error': 'language_mismatch', 'message': 'x'}),
+      VoiceQuestionFailure.languageMismatch,
+    );
+    expect(
+      await failureFor({'error': 'unintelligible_speech', 'message': 'x'}),
+      VoiceQuestionFailure.notUnderstood,
+    );
+    expect(
+      await failureFor({'error': 'empty_speech', 'message': 'x'}),
+      VoiceQuestionFailure.notUnderstood,
+    );
+    expect(
+      await failureFor({'error': 'audio_too_long', 'message': 'x'}),
+      VoiceQuestionFailure.validationError,
+    );
+  });
+
+  test('not-understood messages follow the app language', () {
+    expect(
+      voiceNotUnderstoodMessage(VoiceQuestionFailure.languageMismatch, 'en'),
+      "Sorry, I couldn't understand. Please speak English.",
+    );
+    expect(
+      voiceNotUnderstoodMessage(VoiceQuestionFailure.languageMismatch, 'ar'),
+      'عذرًا، لم أفهم. يرجى التحدث بالعربية.',
+    );
+    expect(voiceNotUnderstoodMessage(VoiceQuestionFailure.rateLimited, 'en'), isNull);
   });
 }

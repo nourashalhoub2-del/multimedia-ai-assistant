@@ -136,6 +136,12 @@ def _drop_repeated_trailing_sentence(text: str) -> str:
     return text.strip()
 
 
+# Whisper language identification: when the user speaks a clearly different language
+# than the app language (e.g. Arabic while the app is in English), refuse instead of
+# forcing the audio into the wrong language and producing nonsense.
+LANGUAGE_MISMATCH_MIN_PROBABILITY = 0.7
+
+
 class FasterWhisperStt:
     """faster-whisper adapter (Task 33). Lazy load via SpeechRuntime; ``local_files_only`` — no downloads."""
 
@@ -184,6 +190,11 @@ class FasterWhisperStt:
         if audio.sample_rate != 16000:
             raise SpeechUnavailable("resampling to 16 kHz is not implemented; send 16 kHz audio")
         with self._infer_lock, heavy_inference("stt"):
+            spoken = self._detect_language(samples)
+            if spoken is not None:
+                spoken_language, probability = spoken
+                if spoken_language != language and probability >= LANGUAGE_MISMATCH_MIN_PROBABILITY:
+                    raise UnsupportedSpeechLanguage("Speech language does not match the selected language.")
             segments, info = self._model.transcribe(
                 samples,
                 language=language,
@@ -199,3 +210,22 @@ class FasterWhisperStt:
             confidence = float(sum(min(1.0, max(0.0, 1 - s.no_speech_prob)) for s in segments) / len(segments))
         detected = getattr(info, "language", language) or language
         return Transcript(text=text, language=detected, confidence=confidence)
+
+    def _detect_language(self, samples: object) -> tuple[str, float] | None:
+        """Return (language, probability) from Whisper, or None when unavailable/uncertain."""
+        detect = getattr(self._model, "detect_language", None)
+        if not callable(detect):
+            return None
+        try:
+            result = detect(samples, vad_filter=True)
+        except Exception:  # noqa: BLE001 - detection is best-effort; transcription still runs
+            return None
+        if not isinstance(result, tuple) or len(result) < 2:
+            return None
+        spoken_language, probability = result[0], result[1]
+        if not isinstance(spoken_language, str):
+            return None
+        try:
+            return spoken_language, float(probability)
+        except (TypeError, ValueError):
+            return None
