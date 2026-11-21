@@ -137,6 +137,8 @@
   "settingsLanguageEnglishSemantics": "English language",
   "settingsLanguageArabicSemantics": "Arabic language",
   "settingsSpeakAnswers": "Speak answers",
+  "settingsAutomaticWarnings": "Automatic warnings",
+  "automaticWarningTitle": "Warning",
   "settingsAdvancedTitle": "Advanced / backend status",
   "settingsPrivacyTitle": "Privacy and consent",
   "settingsConnectionTitle": "Backend features",

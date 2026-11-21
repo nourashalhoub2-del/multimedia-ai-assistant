@@ -132,3 +132,34 @@ not ready, the voice route is disabled, or the answer provider is not
    `VOICE_QUESTIONS_ENABLED=false`, `STT_PROVIDER=none`, and `VLM_PROVIDER=mock`
    before the next backend start. The sync script intentionally changes only
    streaming-related values.
+
+### Optional automatic warnings
+
+Automatic warnings remain disabled in committed configuration. For a local
+test only, add the following to the gitignored root `.env` after the live
+vision settings above are working:
+
+```dotenv
+PROACTIVE_ALERTS_ENABLED=true
+ALERT_COOLDOWN_SECONDS=20
+ALERT_CLOSED_DOOR_MIN_PROBABILITY=0.55
+ALERT_CLOSED_DOOR_MIN_MARGIN=0.04
+```
+
+The door check compares the existing OpenCLIP image embedding with fixed
+closed-door, open-door, doorway and neutral prompts. The default threshold is
+an initial calibration value, not a real-device accuracy result. OCR warnings
+read only these newly observed sign terms: EXIT, STOP, DANGER, CAUTION,
+WARNING, PUSH, PULL, NO ENTRY and their configured Arabic equivalents.
+
+To inspect prompt scores without committing images, point the local scoring
+script at a folder outside the repository and an approved checkpoint already
+on disk:
+
+```powershell
+cd backend
+python scripts/score_door_prompts.py C:\local-test-images C:\viewsense-models\openclip\ViT-B-32.pt
+```
+
+The script prints file names and numeric scores only. It does not copy or
+store the images.

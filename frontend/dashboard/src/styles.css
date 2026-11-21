@@ -194,3 +194,5 @@ input, select, textarea {
 @media (prefers-reduced-motion: no-preference) {
   .skip-link { transition: transform 120ms ease-out; }
 }
+.warning-latest { border-inline-start: 4px solid var(--teal); padding-inline-start: 1rem; }
+.warning-timeline { margin-top: 1rem; }

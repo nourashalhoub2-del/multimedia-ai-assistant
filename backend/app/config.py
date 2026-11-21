@@ -246,6 +246,24 @@ class Settings(BaseSettings):
     frame_ingest_queue_max: int = Field(default=32, alias="FRAME_INGEST_QUEUE_MAX", ge=1, le=256)
     frame_max_age_seconds: int = Field(default=30, alias="FRAME_MAX_AGE_SECONDS", ge=1, le=300)
     frame_max_stored_per_session: int = Field(default=200, alias="FRAME_MAX_STORED_PER_SESSION", ge=1, le=5000)
+    # ----- Bonus B-01 proactive change alerts (PROPOSED; off by default) -----
+    # When off, GET /sessions/{id}/alerts and PUT .../alerts/preferences are NOT MOUNTED.
+    proactive_alerts_enabled: bool = Field(default=False, alias="PROACTIVE_ALERTS_ENABLED")
+    alert_min_confidence: float = Field(default=0.6, alias="ALERT_MIN_CONFIDENCE", ge=0.0, le=1.0)
+    # Evidence between this and ALERT_MIN_CONFIDENCE is reported as "Possibly ..."; below is ignored.
+    alert_possible_min_confidence: float = Field(
+        default=0.35, alias="ALERT_POSSIBLE_MIN_CONFIDENCE", ge=0.0, le=1.0
+    )
+    alert_cooldown_seconds: float = Field(default=20.0, alias="ALERT_COOLDOWN_SECONDS", ge=20.0, le=600.0)
+    alert_scene_change_threshold: float = Field(
+        default=0.35, alias="ALERT_SCENE_CHANGE_THRESHOLD", gt=0.0, le=1.0
+    )
+    alert_closed_door_min_probability: float = Field(
+        default=0.55, alias="ALERT_CLOSED_DOOR_MIN_PROBABILITY", ge=0.0, le=1.0
+    )
+    alert_closed_door_min_margin: float = Field(
+        default=0.04, alias="ALERT_CLOSED_DOOR_MIN_MARGIN", ge=0.0, le=2.0
+    )
     # Max cosine distance vs recent session embeddings to treat a frame as near-duplicate (Task 41).
     frame_embedding_duplicate_max_distance: float = Field(
         default=0.06,

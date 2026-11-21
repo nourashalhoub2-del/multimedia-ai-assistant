@@ -137,6 +137,41 @@ class QuestionAnswer {
   }
 }
 
+class ProactiveAlert {
+  const ProactiveAlert({
+    required this.sequence,
+    required this.type,
+    required this.message,
+    required this.timestamp,
+  });
+
+  final int sequence;
+  final String type;
+  final String message;
+  final DateTime timestamp;
+
+  factory ProactiveAlert.fromJson(Map<String, Object?> json) {
+    return ProactiveAlert(
+      sequence: json['seq']! as int,
+      type: json['alert_type']! as String,
+      message: json['message']! as String,
+      timestamp: DateTime.parse(json['timestamp']! as String).toUtc(),
+    );
+  }
+}
+
+class ProactiveAlertBatch {
+  const ProactiveAlertBatch({
+    required this.alerts,
+    required this.nextSequence,
+    required this.enabled,
+  });
+
+  final List<ProactiveAlert> alerts;
+  final int nextSequence;
+  final bool enabled;
+}
+
 List<String> _stringList(Object? value) => value is List
     ? value.whereType<String>().toList(growable: false)
     : const [];
@@ -177,6 +212,52 @@ class SessionDataClient {
     } on TypeError {
       throw const SessionDataException(SessionDataFailure.invalidResponse);
     }
+  }
+
+  Future<ProactiveAlertBatch> listProactiveAlerts(
+    OwnerSession session, {
+    int afterSequence = 0,
+  }) async {
+    final page = await _getAuthorized(
+      session,
+      'sessions/${session.sessionId}/alerts',
+      {
+        'session_id': session.sessionId,
+        'after_seq': '$afterSequence',
+        'limit': '20',
+      },
+    );
+    _expectSessionId(page['session_id'], session.sessionId);
+    final raw = page['alerts'];
+    if (raw is! List ||
+        page['next_after_seq'] is! int ||
+        page['enabled'] is! bool) {
+      throw const SessionDataException(SessionDataFailure.invalidResponse);
+    }
+    try {
+      return ProactiveAlertBatch(
+        alerts: raw
+            .map(
+              (item) => ProactiveAlert.fromJson(item as Map<String, Object?>),
+            )
+            .toList(growable: false),
+        nextSequence: page['next_after_seq']! as int,
+        enabled: page['enabled']! as bool,
+      );
+    } on Object {
+      throw const SessionDataException(SessionDataFailure.invalidResponse);
+    }
+  }
+
+  Future<void> setProactiveAlertsEnabled(
+    OwnerSession session,
+    bool enabled,
+  ) async {
+    await _putAuthorized(
+      session,
+      'sessions/${session.sessionId}/alerts/preferences',
+      {'enabled': enabled},
+    );
   }
 
   Future<List<FramePreview>> listFrames(
@@ -322,6 +403,34 @@ class SessionDataClient {
     try {
       final response = await _transport.send(
         method: 'POST',
+        uri: base.resolve(path),
+        headers: {
+          'Authorization': 'Bearer ${session.accessToken}',
+          'Accept': 'application/json',
+        },
+        body: body,
+      );
+      _mapErrors(response);
+      return response.body;
+    } on SessionDataException {
+      rethrow;
+    } on Object {
+      throw const SessionDataException(SessionDataFailure.unavailable);
+    }
+  }
+
+  Future<Map<String, Object?>> _putAuthorized(
+    OwnerSession session,
+    String path,
+    Map<String, Object> body,
+  ) async {
+    final base = _base;
+    if (base == null) {
+      throw const SessionDataException(SessionDataFailure.notConfigured);
+    }
+    try {
+      final response = await _transport.send(
+        method: 'PUT',
         uri: base.resolve(path),
         headers: {
           'Authorization': 'Bearer ${session.accessToken}',

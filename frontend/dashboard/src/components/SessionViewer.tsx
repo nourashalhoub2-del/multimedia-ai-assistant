@@ -22,7 +22,9 @@ import {
   type Session,
   type ViewerClient,
   type Health,
+  type ProactiveAlert,
 } from "../api/client";
+import { AlertsPanel } from "./AlertsPanel";
 import EvidenceTimeline from "./EvidenceTimeline";
 import { FramesTimeline } from "./FramesTimeline";
 import { LatestPanel } from "./LatestPanel";
@@ -73,6 +75,7 @@ type Loaded = {
   capabilities: Capabilities | null;
   health: Health | null;
   loadedAt: Date;
+  alerts: ProactiveAlert[];
 };
 
 const PAGE_SIZE = 20;
@@ -165,7 +168,7 @@ export default function SessionViewer() {
     }
     setError(null);
     try {
-      const [session, frames, history, capabilities, newest] = await Promise.all([
+      const [session, frames, history, capabilities, newest, alerts] = await Promise.all([
         target.getSession(controller.signal),
         target.listFrames(PAGE_SIZE, controller.signal),
         target.listHistory(PAGE_SIZE, controller.signal),
@@ -174,6 +177,7 @@ export default function SessionViewer() {
           .listObservations({ order: "desc", limit: 1 }, controller.signal)
           .then((page) => page.observations[0] ?? null)
           .catch(() => null),
+        target.listAlerts(0, controller.signal).catch(() => null),
       ]);
       const health = await target.getHealth(controller.signal).catch(() => null);
       if (generation !== loadGeneration.current) return;
@@ -186,6 +190,7 @@ export default function SessionViewer() {
         capabilities,
         health,
         loadedAt: new Date(),
+        alerts: alerts?.alerts ?? [],
       });
       setLatest((current) => pickNewerObservation(current, newest));
     } catch (caught) {
@@ -441,6 +446,9 @@ export default function SessionViewer() {
               )}
               <LatestPanel observation={latest} />
             </div>
+            {data.capabilities?.proactive_alerts_enabled && (
+              <AlertsPanel alerts={data.alerts} />
+            )}
 
             <QaHistoryPanel
               items={data.history}

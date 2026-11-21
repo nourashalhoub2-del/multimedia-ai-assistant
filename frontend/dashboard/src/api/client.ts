@@ -107,6 +107,24 @@ export interface ObservationsPage {
   next_cursor: string | null;
 }
 
+export interface ProactiveAlert {
+  event_id: string;
+  seq: number;
+  session_id: string;
+  timestamp: string;
+  alert_type: "closed_door" | "sign" | "new_text" | "new_object" | "scene_change";
+  message: string;
+  frame_id: string;
+  confidence: number;
+}
+
+export interface AlertsPage {
+  session_id: string;
+  enabled: boolean;
+  alerts: ProactiveAlert[];
+  next_after_seq: number;
+}
+
 export interface ObservationFilter {
   labels?: string[];
   text?: string;
@@ -129,6 +147,7 @@ export interface ComponentState {
 export interface Capabilities {
   frame_ingestion_enabled: boolean;
   media_streaming_enabled: boolean;
+  proactive_alerts_enabled?: boolean;
   answer_provider: string;
   answer_languages: string[];
   answer_language_certification?: Record<string, string>;
@@ -228,6 +247,7 @@ export interface ViewerClient {
   /** Public endpoint: sent WITHOUT the viewer credential. */
   getHealth(signal?: AbortSignal): Promise<Health>;
   listObservations(filter: ObservationFilter, signal?: AbortSignal): Promise<ObservationsPage>;
+  listAlerts(afterSeq?: number, signal?: AbortSignal): Promise<AlertsPage>;
 }
 
 // Cursors are opaque server strings; bound their size before echoing them back.
@@ -341,6 +361,17 @@ export function createViewerClient(options: {
       }
       const page = await get<ObservationsPage>(`sessions/${sessionId}/observations`, params, signal);
       if (!Array.isArray(page?.observations)) throw new ApiError("invalid_response", 200);
+      return page;
+    },
+    async listAlerts(afterSeq = 0, signal) {
+      const page = await get<AlertsPage>(
+        `sessions/${sessionId}/alerts`,
+        { after_seq: String(Math.max(0, Math.trunc(afterSeq))), limit: "50" },
+        signal,
+      );
+      if (page?.session_id !== sessionId || !Array.isArray(page.alerts)) {
+        throw new ApiError("invalid_response", 200);
+      }
       return page;
     },
     async getCapabilities(signal) {
