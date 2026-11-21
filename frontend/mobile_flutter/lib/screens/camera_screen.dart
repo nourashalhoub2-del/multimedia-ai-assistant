@@ -283,6 +283,7 @@ class _CameraScreenState extends State<CameraScreen>
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
         if (_ownerSession != null && _streamingConsent) {
+          _releaseWakeLock();
           unawaited(_liveKitPublisher.stop(preserveBinding: true));
         } else {
           unawaited(_stopPreview());
@@ -297,8 +298,15 @@ class _CameraScreenState extends State<CameraScreen>
             _streamingConsent &&
             !_liveKitPublisher.isConnected &&
             !_liveKitPublisher.isRecovering) {
-          unawaited(_liveKitPublisher.attemptReconnect());
+          unawaited(_resumeStreamAfterBackground());
         }
+    }
+  }
+
+  Future<void> _resumeStreamAfterBackground() async {
+    final connected = await _liveKitPublisher.attemptReconnect();
+    if (connected && mounted && _phase == _CameraPhase.active) {
+      _holdWakeLock();
     }
   }
 
