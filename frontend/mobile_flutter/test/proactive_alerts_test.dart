@@ -10,6 +10,7 @@ import 'package:viewsense_flutter/platform/warning_haptics.dart';
 import 'package:viewsense_flutter/settings/app_preferences.dart';
 import 'package:viewsense_flutter/speech/answer_playback_port.dart';
 import 'package:viewsense_flutter/speech/proactive_alert_announcer.dart';
+import 'package:viewsense_flutter/speech/warning_sounds.dart';
 import 'package:viewsense_flutter/widgets/proactive_alert_banner.dart';
 
 void main() {
@@ -53,6 +54,19 @@ void main() {
     expect(haptics.patterns, isEmpty);
   });
 
+  test('warning tone plays before spoken text and can be disabled', () async {
+    final events = <String>[];
+    final playback = _Playback(events: events);
+    final sounds = _Sounds(events);
+    final announcer = ProactiveAlertAnnouncer(playback, sounds: sounds);
+
+    await announcer.announce([alert], enabled: true, languageCode: 'en');
+    expect(events, ['tone:door', 'speak']);
+    events.clear();
+    await announcer.announce([alert], enabled: true, languageCode: 'en', playSounds: false);
+    expect(events, ['speak']);
+  });
+
   testWidgets('Assist warning banner is a live region', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -88,6 +102,7 @@ void main() {
     expect(toggle, findsOneWidget);
     expect(preferences.automaticWarnings, isTrue);
     expect(preferences.vibrateOnWarnings, isTrue);
+    expect(preferences.warningSounds, isTrue);
     await tester.ensureVisible(toggle);
     await tester.tap(toggle);
     await tester.pump();
@@ -97,11 +112,19 @@ void main() {
     await tester.tap(vibration);
     await tester.pump();
     expect(preferences.vibrateOnWarnings, isFalse);
+    final sounds = find.byKey(const Key('settings-warning-sounds'));
+    await tester.ensureVisible(sounds);
+    await tester.tap(sounds);
+    await tester.pump();
+    expect(preferences.warningSounds, isFalse);
   });
 }
 
 class _Playback implements AnswerPlaybackPort {
+  _Playback({this.events});
+
   final List<String> spoken = [];
+  final List<String>? events;
 
   @override
   bool get isPlaying => false;
@@ -111,8 +134,21 @@ class _Playback implements AnswerPlaybackPort {
 
   @override
   Future<void> speakText(String text, {required String languageCode}) async {
+    events?.add('speak');
     spoken.add('$languageCode:$text');
   }
+
+  @override
+  Future<void> stop() async {}
+}
+
+class _Sounds implements WarningSoundOutput {
+  _Sounds(this.events);
+
+  final List<String> events;
+
+  @override
+  Future<void> play(WarningTone tone) async => events.add('tone:${tone.name}');
 
   @override
   Future<void> stop() async {}

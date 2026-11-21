@@ -21,6 +21,7 @@ import '../settings/app_preferences.dart';
 import '../speech/answer_playback.dart';
 import '../speech/answer_playback_port.dart';
 import '../speech/proactive_alert_announcer.dart';
+import '../speech/warning_sounds.dart';
 import '../speech/voice_question_controller.dart';
 import '../theme/app_colors.dart';
 import '../widgets/detection_overlay.dart';
@@ -110,6 +111,11 @@ class _CameraScreenState extends State<CameraScreen>
   late final ProactiveAlertAnnouncer _alertAnnouncer = ProactiveAlertAnnouncer(
     _answerPlayback,
     haptics: const SystemWarningHaptics(),
+    sounds: _warningSoundOutput,
+  );
+  late final SystemWarningSoundOutput _warningSoundOutput = SystemWarningSoundOutput();
+  late final WarningToneRepeater _warningToneRepeater = WarningToneRepeater(
+    _warningSoundOutput.play,
   );
   final ObjectAnnouncementDeduplicator _announcementDeduplicator =
       ObjectAnnouncementDeduplicator();
@@ -182,6 +188,10 @@ class _CameraScreenState extends State<CameraScreen>
       _latestAlert = null;
       unawaited(_answerPlayback.stop());
     }
+    if (!_preferences.warningSounds) {
+      _warningToneRepeater.stop();
+      unawaited(_warningSoundOutput.stop());
+    }
     if (mounted) setState(() {});
   }
 
@@ -195,6 +205,7 @@ class _CameraScreenState extends State<CameraScreen>
             enabled: _preferences.automaticWarnings,
             languageCode: Localizations.localeOf(context).languageCode,
             vibrate: _preferences.vibrateOnWarnings,
+            playSounds: _preferences.warningSounds,
           )
           .catchError((Object _) {}),
     );
@@ -207,6 +218,10 @@ class _CameraScreenState extends State<CameraScreen>
       return;
     }
     setState(() => _latestObservation = observation);
+    _warningToneRepeater.observe(
+      observation,
+      enabled: _preferences.automaticWarnings && _preferences.warningSounds,
+    );
     if (_announceObjects && observation != null) {
       unawaited(_announceNewEvidence(observation));
     }
@@ -515,6 +530,8 @@ class _CameraScreenState extends State<CameraScreen>
   (LocalCameraSession?, OwnerSession?) _detachSessions() {
     _operation += 1;
     _detectionPoller.stop(clear: false);
+    _warningToneRepeater.stop();
+    unawaited(_warningSoundOutput.stop());
     _alertPoller.stop();
     _latestObservation = null;
     _latestAlert = null;
@@ -684,6 +701,7 @@ class _CameraScreenState extends State<CameraScreen>
       unawaited(_answerPlayback.dispose());
     }
     if (_ownsVoiceController) unawaited(_voice.dispose());
+    unawaited(_warningSoundOutput.dispose());
     if (_ownsPreferences) _preferences.dispose();
     super.dispose();
   }

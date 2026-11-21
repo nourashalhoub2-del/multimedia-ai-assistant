@@ -1,20 +1,29 @@
 import '../api/session_data_client.dart';
 import '../platform/warning_haptics.dart';
 import 'answer_playback_port.dart';
+import 'warning_sounds.dart';
 
 class ProactiveAlertAnnouncer {
-  const ProactiveAlertAnnouncer(this._playback, {this.haptics});
+  const ProactiveAlertAnnouncer(this._playback, {this.haptics, this.sounds});
 
   final AnswerPlaybackPort _playback;
   final WarningHaptics? haptics;
+  final WarningSoundOutput? sounds;
 
   Future<void> announce(
     List<ProactiveAlert> alerts, {
     required bool enabled,
     required String languageCode,
     bool vibrate = true,
+    bool playSounds = true,
   }) async {
     if (!enabled || alerts.isEmpty) return;
+    if (playSounds && sounds != null) {
+      for (final alert in alerts) {
+        final tone = warningToneForAlert(alert);
+        if (tone != null) await sounds!.play(tone);
+      }
+    }
     if (vibrate && haptics != null) {
       for (final alert in alerts) {
         final pattern = warningVibrationPattern(alert);

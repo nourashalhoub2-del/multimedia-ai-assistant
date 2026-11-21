@@ -416,6 +416,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsVibrateWarnings => 'الاهتزاز عند التحذيرات';
 
   @override
+  String get settingsWarningSounds => 'أصوات التحذير';
+
+  @override
   String get automaticWarningTitle => 'تحذير';
 
   @override

@@ -806,6 +806,12 @@ abstract class AppLocalizations {
   /// **'Vibrate on warnings'**
   String get settingsVibrateWarnings;
 
+  /// No description provided for @settingsWarningSounds.
+  ///
+  /// In en, this message translates to:
+  /// **'Warning sounds'**
+  String get settingsWarningSounds;
+
   /// No description provided for @automaticWarningTitle.
   ///
   /// In en, this message translates to:

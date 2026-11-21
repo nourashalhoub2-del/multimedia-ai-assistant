@@ -130,6 +130,7 @@
   "settingsSpeakAnswers": "نطق الإجابات",
   "settingsAutomaticWarnings": "تحذيرات تلقائية",
   "settingsVibrateWarnings": "الاهتزاز عند التحذيرات",
+  "settingsWarningSounds": "أصوات التحذير",
   "automaticWarningTitle": "تحذير",
   "settingsAdvancedTitle": "متقدم / حالة الخادم",
   "settingsPrivacyTitle": "الخصوصية والموافقة",

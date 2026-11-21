@@ -421,6 +421,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsVibrateWarnings => 'Vibrate on warnings';
 
   @override
+  String get settingsWarningSounds => 'Warning sounds';
+
+  @override
   String get automaticWarningTitle => 'Warning';
 
   @override
