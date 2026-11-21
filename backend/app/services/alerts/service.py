@@ -46,6 +46,10 @@ TEMPLATES: dict[tuple[AlertType, bool], str] = {
     ("scene_change", False): "The camera view possibly changed.",
 }
 
+# Detector labels that mean "closed door" (YOLO-World custom vocabulary). A plain "door",
+# "open door" or "window" box is not treated as closed; it surfaces as a new_object alert.
+CLOSED_DOOR_LABELS = frozenset({"closed door"})
+
 SIGN_TERMS = (
     "NO ENTRY",
     "WARNING",
@@ -76,6 +80,9 @@ class AlertPolicy:
     max_sessions: int = 10_000
     closed_door_min_probability: float = 0.55
     closed_door_min_margin: float = 0.04
+    # Open-vocabulary detectors (YOLO-World) can box a "closed door" directly; such a
+    # box at/above this confidence also triggers the closed-door alert (CLIP stays as is).
+    detector_closed_door_min_confidence: float = 0.5
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.possible_min_confidence <= self.min_confidence <= 1.0:
@@ -88,6 +95,8 @@ class AlertPolicy:
             raise ValueError("closed-door probability must be between 0 and 1")
         if not 0.0 <= self.closed_door_min_margin <= 2.0:
             raise ValueError("closed-door margin must be between 0 and 2")
+        if not 0.0 <= self.detector_closed_door_min_confidence <= 1.0:
+            raise ValueError("detector closed-door confidence must be between 0 and 1")
 
 
 def _norm(value: str) -> str:
@@ -159,7 +168,8 @@ class ProactiveAlertService:
             for key, (display, conf) in signs.items():
                 if key not in state.signs:
                     candidates.append(("sign", key, display, conf))
-            door_score = self._score_door(evidence)
+            scores = [v for v in (self._score_door(evidence), self._detected_closed_door(evidence)) if v is not None]
+            door_score = max(scores) if scores else None
             if door_score is not None:
                 candidates.append(("closed_door", "closed", "", door_score))
             if state.baseline_set:
@@ -260,6 +270,14 @@ class ProactiveAlertService:
         ):
             return None
         return score.probability
+
+    def _detected_closed_door(self, evidence: FrameEvidence) -> float | None:
+        """Highest confidence of a detector box labelled "closed door" (YOLO-World vocabulary)."""
+        best = None
+        for d in evidence.detections:
+            if _norm(d.label) in CLOSED_DOOR_LABELS and d.confidence >= self._policy.detector_closed_door_min_confidence:
+                best = d.confidence if best is None else max(best, d.confidence)
+        return None if best is None else float(best)
 
     def _state(self, session_id: UUID) -> _SessionState:
         state = self._sessions.get(session_id)
