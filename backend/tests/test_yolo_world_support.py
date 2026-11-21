@@ -45,7 +45,7 @@ def _names_literal(names: list[str]) -> str:
 
 def test_vocabulary_has_required_classes_and_no_duplicates() -> None:
     names = _vocab()
-    assert 55 <= len(names) <= 80
+    assert 55 <= len(names) <= 150  # all 80 COCO classes + extras (114 today)
     assert len(set(names)) == len(names)
     for required in ("door", "closed door", "open door", "window", "stairs", "exit sign", "fire extinguisher"):
         assert required in names

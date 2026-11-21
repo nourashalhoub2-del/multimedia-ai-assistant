@@ -78,10 +78,39 @@ class RawOcrLine:
 class DetectionConfig:
     min_confidence: float = 0.35
     max_detections: int = 50
+    # Optional per-label overrides, e.g. (("door", 0.2),). Open-vocabulary detectors
+    # (YOLO-World) score hard classes such as a white door on a white wall lower.
+    class_min_confidence: tuple[tuple[str, float], ...] = ()
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.min_confidence <= 1.0 or self.max_detections < 1:
             raise ValueError("invalid detection config")
+        for label, value in self.class_min_confidence:
+            if not label or not 0.0 <= value <= 1.0:
+                raise ValueError("invalid per-class detection threshold")
+
+    def threshold_for(self, label: str) -> float:
+        for name, value in self.class_min_confidence:
+            if name == label:
+                return value
+        return self.min_confidence
+
+    @property
+    def lowest_threshold(self) -> float:
+        return min([self.min_confidence, *(v for _, v in self.class_min_confidence)])
+
+
+def parse_class_thresholds(spec: str) -> tuple[tuple[str, float], ...]:
+    """Parse "door:0.2, closed door:0.2" into (("door", 0.2), ("closed door", 0.2))."""
+    pairs: list[tuple[str, float]] = []
+    for part in (spec or "").split(","):
+        if not part.strip():
+            continue
+        label, sep, value = part.rpartition(":")
+        if not sep or not label.strip():
+            raise ValueError(f"invalid per-class threshold entry: {part!r}")
+        pairs.append((label.strip().lower(), float(value)))
+    return tuple(pairs)
 
 
 @dataclass(frozen=True)
@@ -170,7 +199,7 @@ def normalize_detections(
             raise InvalidProviderOutput("detector returned a label outside its label set")
         confidence = _finite_unit(item.confidence, "confidence")
         bbox = normalize_box(item.box, normalized=item.normalized, width=width, height=height)
-        if confidence < config.min_confidence:
+        if confidence < config.threshold_for(label):
             continue
         results.append(ObjectDetection(label=label, confidence=confidence, bbox=bbox))
     results.sort(key=lambda d: (-d.confidence, d.label, d.bbox.x_min, d.bbox.y_min))

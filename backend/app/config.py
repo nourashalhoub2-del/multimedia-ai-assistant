@@ -270,6 +270,10 @@ class Settings(BaseSettings):
     alert_closed_door_min_margin: float = Field(
         default=-0.02, alias="ALERT_CLOSED_DOOR_MIN_MARGIN", ge=-2.0, le=2.0
     )
+    # A detector box labelled "closed door" at/above this raises the closed-door alert.
+    alert_detector_closed_door_min_confidence: float = Field(
+        default=0.5, alias="ALERT_DETECTOR_CLOSED_DOOR_MIN_CONFIDENCE", ge=0.0, le=1.0
+    )
     alert_sign_keywords: str = Field(
         default="EXIT,STOP,DANGER,CAUTION,WARNING,PUSH,PULL,NO ENTRY,TOILET,WC,ELEVATOR,STAIRS,خروج,توقف,خطر,تحذير,احذر,ادفع,اسحب,ممنوع الدخول,مرحاض,دورة مياه,مصعد,درج,سلالم",
         alias="ALERT_SIGN_KEYWORDS",
@@ -309,6 +313,10 @@ class Settings(BaseSettings):
         alias="VISION_DETECTOR_MIN_CONFIDENCE",
         ge=0.0,
         le=1.0,
+    )
+    # Optional per-class overrides, e.g. "door:0.2,closed door:0.2" (open-vocabulary models).
+    vision_detection_class_min_confidence: str = Field(
+        default="", alias="VISION_DETECTOR_CLASS_MIN_CONFIDENCE"
     )
     vision_detection_iou: float = Field(default=0.45, alias="VISION_DETECTION_IOU", ge=0.0, le=1.0)
     vision_ocr: Literal["none", "paddleocr"] = Field(default="none", alias="VISION_OCR")
