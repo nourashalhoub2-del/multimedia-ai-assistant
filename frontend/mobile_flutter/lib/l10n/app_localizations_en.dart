@@ -88,6 +88,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get assistStart => 'Start';
 
   @override
+  String get cameraStartAgain => 'Start again';
+
+  @override
   String get assistStop => 'Stop';
 
   @override

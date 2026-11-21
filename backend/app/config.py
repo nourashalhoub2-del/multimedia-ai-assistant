@@ -217,6 +217,9 @@ class Settings(BaseSettings):
     )
     # Task 27: server-side frame sampler (in-process; RTC subscribe optional / blocked without ``livekit`` pkg).
     livekit_frame_sampler_enabled: bool = Field(default=False, alias="LIVEKIT_FRAME_SAMPLER_ENABLED")
+    livekit_room_not_found_max_retries: int = Field(
+        default=3, alias="LIVEKIT_ROOM_NOT_FOUND_MAX_RETRIES", ge=1, le=20
+    )
     livekit_sample_interval_ms: int = Field(
         default=1000, alias="LIVEKIT_SAMPLE_INTERVAL_MS", ge=1000, le=60_000
     )

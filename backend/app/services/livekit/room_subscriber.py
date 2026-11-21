@@ -6,7 +6,7 @@ import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 from app.config import Settings
 from app.services.livekit.rtc_token import create_sampler_join_token
@@ -17,6 +17,16 @@ from app.services.sessions.registry import SessionRegistry
 logger = logging.getLogger(__name__)
 
 RoomFactory = Callable[[], Any]
+
+
+def _is_room_not_found(error: Exception) -> bool:
+    """Recognize LiveKit join failures without logging server error content."""
+    status = getattr(error, "status_code", getattr(error, "status", None))
+    code = getattr(error, "code", None)
+    if status == 404 or code == 404 or str(code).casefold() in {"not_found", "notfound"}:
+        return True
+    message = str(error).casefold()
+    return "requested room does not exist" in message or "room not found" in message
 
 
 @dataclass(frozen=True)
@@ -197,6 +207,7 @@ class LiveKitRtcCoordinator:
         loop: asyncio.AbstractEventLoop | None = None,
         room_factory: RoomFactory | None = None,
         connection_factory: type[LiveKitRoomConnection] | None = None,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self._settings = settings
         self._registry = registry
@@ -204,6 +215,8 @@ class LiveKitRtcCoordinator:
         self._loop = loop or asyncio.get_event_loop()
         self._room_factory = room_factory
         self._connection_factory = connection_factory or LiveKitRoomConnection
+        self._sleep = sleep
+        self._room_not_found_limit = settings.livekit_room_not_found_max_retries
         self._targets: dict[str, PublisherStreamTarget] = {}
         self._connections: dict[str, LiveKitRoomConnection] = {}
         self._tasks: dict[str, asyncio.Task[None]] = {}
@@ -253,17 +266,37 @@ class LiveKitRtcCoordinator:
         )
         self._connections[room_name] = connection
         backoff = 1.0
+        consecutive_not_found = 0
         try:
             while not self._stopped and room_name in self._targets:
+                if not self._target_is_current(room_name):
+                    self._targets.pop(room_name, None)
+                    break
                 try:
                     await connection.connect()
-                except Exception:  # noqa: BLE001
+                except Exception as exc:  # noqa: BLE001
                     if room_name not in self._targets:
                         break
-                    await asyncio.sleep(backoff)
+                    if _is_room_not_found(exc):
+                        consecutive_not_found += 1
+                        if consecutive_not_found >= self._room_not_found_limit:
+                            logger.warning(
+                                "livekit rtc: stopped joining missing room after %d attempts (room=%s)",
+                                consecutive_not_found,
+                                room_name,
+                            )
+                            break
+                    else:
+                        consecutive_not_found = 0
+                    await self._sleep(backoff)
                     backoff = min(backoff * 2.0, 30.0)
                     continue
+                consecutive_not_found = 0
+                backoff = 1.0
                 while not self._stopped and room_name in self._targets:
+                    if not self._target_is_current(room_name):
+                        self._targets.pop(room_name, None)
+                        break
                     room = connection._room  # noqa: SLF001
                     if room is None:
                         break
@@ -272,16 +305,25 @@ class LiveKitRtcCoordinator:
 
                     if state == rtc.ConnectionState.CONN_DISCONNECTED:
                         break
-                    await asyncio.sleep(1.0)
+                    await self._sleep(1.0)
                 if room_name not in self._targets:
                     break
                 await connection._detach_track()
-                await asyncio.sleep(backoff)
+                await self._sleep(backoff)
                 backoff = min(backoff * 2.0, 30.0)
         finally:
             await connection.shutdown()
             self._connections.pop(room_name, None)
             self._tasks.pop(room_name, None)
+
+    def _target_is_current(self, room_name: str) -> bool:
+        from app.services.livekit.session_binding import resolve_session_room
+
+        try:
+            resolve_session_room(self._registry, room_name)
+        except Exception:  # noqa: BLE001 - inactive, withdrawn, stale or unknown
+            return False
+        return True
 
     async def _drop_room(self, room_name: str) -> None:
         self._targets.pop(room_name, None)
