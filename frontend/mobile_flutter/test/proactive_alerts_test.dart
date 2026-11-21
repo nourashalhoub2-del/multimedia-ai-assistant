@@ -18,6 +18,7 @@ void main() {
     sequence: 1,
     type: 'closed_door',
     message: 'Possibly a closed door ahead.',
+    spokenMessage: 'Maybe a closed door ahead.',
     timestamp: DateTime.utc(2026, 11, 21),
   );
 
@@ -29,7 +30,7 @@ void main() {
     expect(playback.spoken, isEmpty);
 
     await announcer.announce([alert], enabled: true, languageCode: 'ar');
-    expect(playback.spoken, ['ar:Possibly a closed door ahead.']);
+    expect(playback.spoken, ['ar:Maybe a closed door ahead.']);
   });
 
   test('warning types select distinct vibration patterns', () async {
@@ -38,8 +39,8 @@ void main() {
     final announcer = ProactiveAlertAnnouncer(playback, haptics: haptics);
     final alerts = [
       alert,
-      ProactiveAlert(sequence: 2, type: 'sign', message: 'Text: EXIT', timestamp: alert.timestamp),
-      ProactiveAlert(sequence: 3, type: 'new_object', message: 'Chair.', timestamp: alert.timestamp),
+      ProactiveAlert(sequence: 2, type: 'sign', message: 'Sign: EXIT', spokenMessage: 'Text: EXIT', timestamp: alert.timestamp),
+      ProactiveAlert(sequence: 3, type: 'new_object', message: 'New object in view: chair', spokenMessage: 'chair.', timestamp: alert.timestamp),
       ProactiveAlert(sequence: 4, type: 'new_text', message: 'Info', timestamp: alert.timestamp),
     ];
 
@@ -74,6 +75,7 @@ void main() {
       sequence: 9,
       type: 'wall',
       message: 'Wall close ahead.',
+      spokenMessage: 'Wall close ahead.',
       timestamp: alert.timestamp,
     );
     await announcer.announce([wall], enabled: true, languageCode: 'ar');

@@ -34,8 +34,8 @@ from app.services.alerts.change import FrameSignature, change_score, frame_signa
 from app.services.alerts.door import DoorPromptScorer
 
 TEMPLATES: dict[tuple[AlertType, bool], str] = {
-    ("closed_door", True): "Possibly a closed door ahead.",
-    ("closed_door", False): "Possibly a closed door ahead.",
+    ("closed_door", True): "Closed door detected ahead.",
+    ("closed_door", False): "Possible closed door detected ahead.",
     ("wall", True): "Wall close ahead.",
     ("wall", False): "Wall close ahead.",
     ("sign", True): "Sign: {value}",
@@ -46,6 +46,17 @@ TEMPLATES: dict[tuple[AlertType, bool], str] = {
     ("new_object", False): "Possibly a new object in view: {value}",
     ("scene_change", True): "The camera view changed.",
     ("scene_change", False): "The camera view possibly changed.",
+}
+
+SPOKEN_TEMPLATES: dict[tuple[AlertType, bool], str] = {
+    ("closed_door", True): "Closed door ahead.",
+    ("closed_door", False): "Maybe a closed door ahead.",
+    ("wall", True): "Wall close ahead.",
+    ("wall", False): "Wall close ahead.",
+    ("sign", True): "Text: {value}",
+    ("sign", False): "Maybe text: {value}",
+    ("new_object", True): "{value}.",
+    ("new_object", False): "Maybe a {value}.",
 }
 
 SIGN_TERMS = (
@@ -94,6 +105,15 @@ class AlertPolicy:
 
 def _norm(value: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
+def _spoken_message(alert_type: AlertType, confident: bool, value: str) -> str | None:
+    template = SPOKEN_TEMPLATES.get((alert_type, confident))
+    if template is None:
+        return None
+    if alert_type == "new_object" and confident and value:
+        value = value[0].upper() + value[1:]
+    return template.format(value=value)
 
 
 @dataclass
@@ -157,27 +177,31 @@ class ProactiveAlertService:
 
         with self._lock:
             state = self._state(evidence.session_id)
-            candidates: list[tuple[AlertType, str, str, float]] = []
+            candidates: list[tuple[AlertType, str, str, float, bool]] = []
             for key, (display, conf) in signs.items():
                 if key not in state.signs:
-                    candidates.append(("sign", key, display, conf))
-            door_score = self._score_door(evidence)
-            if door_score is not None:
-                candidates.append(("closed_door", "closed", "", door_score))
+                    candidates.append(("sign", key, display, conf, conf >= p.min_confidence))
+            detected_door = self._detected_closed_door_confidence(evidence)
+            if detected_door is not None:
+                candidates.append(("closed_door", "closed", "", detected_door, detected_door >= p.min_confidence))
+            else:
+                door_score = self._score_door(evidence)
+                if door_score is not None:
+                    candidates.append(("closed_door", "closed", "", door_score, False))
             wall_confidence = self._large_wall_confidence(evidence)
             if wall_confidence is not None:
-                candidates.append(("wall", "large", "", wall_confidence))
+                candidates.append(("wall", "large", "", wall_confidence, True))
             if state.baseline_set:
                 for key, (display, conf) in texts.items():
                     if key not in state.texts and not any(sign_key in key for sign_key in signs):
-                        candidates.append(("new_text", key, display, conf))
+                        candidates.append(("new_text", key, display, conf, conf >= p.min_confidence))
                 for key, (display, conf) in labels.items():
-                    if key != "wall" and key not in state.labels:
-                        candidates.append(("new_object", key, display, conf))
+                    if key not in ("wall", "closed door") and key not in state.labels:
+                        candidates.append(("new_object", key, display, conf, conf >= p.min_confidence))
                 if not candidates and signature is not None and state.signature is not None:
                     score = change_score(state.signature, signature)
                     if score >= p.scene_change_threshold:
-                        candidates.append(("scene_change", "view", "", min(1.0, score)))
+                        candidates.append(("scene_change", "view", "", min(1.0, score), True))
 
             state.baseline_set = True
             state.texts = {k: v[0] for k, v in texts.items()}
@@ -189,12 +213,11 @@ class ProactiveAlertService:
             if not state.enabled:
                 return []
             emitted: list[AlertEvent] = []
-            for alert_type, key, display, conf in candidates:
+            for alert_type, key, display, conf, confident in candidates:
                 dedup_key = f"{alert_type}:{key}"
                 last = state.last_alerted.get(dedup_key)
                 if last is not None and now - last < timedelta(seconds=p.cooldown_seconds):
                     continue
-                confident = alert_type in ("closed_door", "wall", "sign", "scene_change") or conf >= p.min_confidence
                 state.last_alerted[dedup_key] = now
                 state.seq += 1
                 event = AlertEvent(
@@ -204,6 +227,7 @@ class ProactiveAlertService:
                     timestamp=now,
                     alert_type=alert_type,
                     message=TEMPLATES[(alert_type, confident)].format(value=display),
+                    spoken_message=_spoken_message(alert_type, confident, display),
                     frame_id=evidence.frame_id,
                     confidence=round(conf, 4),
                     dedup_key=dedup_key,
@@ -275,6 +299,15 @@ class ProactiveAlertService:
             * (detection.bbox.y_max - detection.bbox.y_min)
             >= 0.60
             and detection.confidence >= self._policy.min_confidence
+        ]
+        return max(candidates, default=None)
+
+    def _detected_closed_door_confidence(self, evidence: FrameEvidence) -> float | None:
+        candidates = [
+            detection.confidence
+            for detection in evidence.detections
+            if _norm(detection.label) == "closed door"
+            and detection.confidence >= self._policy.possible_min_confidence
         ]
         return max(candidates, default=None)
 

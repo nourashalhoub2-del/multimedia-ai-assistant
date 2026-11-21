@@ -129,6 +129,7 @@ export interface ProactiveAlert {
   timestamp: string;
   alert_type: "closed_door" | "wall" | "sign" | "new_text" | "new_object" | "scene_change";
   message: string;
+  spoken_message?: string | null;
   frame_id: string;
   confidence: number;
 }

@@ -30,16 +30,19 @@ class ProactiveAlertAnnouncer {
         if (pattern != null) await haptics!.vibrate(pattern);
       }
     }
-    await _playback.speakText(
-      alerts.map((alert) => _spokenMessage(alert, languageCode)).join('. '),
-      languageCode: languageCode,
-    );
+    final spoken = alerts
+        .map((alert) => _spokenMessage(alert, languageCode))
+        .whereType<String>()
+        .join(' ');
+    if (spoken.isNotEmpty) {
+      await _playback.speakText(spoken, languageCode: languageCode);
+    }
   }
 
-  String _spokenMessage(ProactiveAlert alert, String languageCode) {
+  String? _spokenMessage(ProactiveAlert alert, String languageCode) {
     if (alert.type == 'wall' && languageCode.toLowerCase().startsWith('ar')) {
       return 'حائط قريب أمامك';
     }
-    return alert.message;
+    return alert.spokenMessage;
   }
 }

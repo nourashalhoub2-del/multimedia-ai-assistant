@@ -97,6 +97,7 @@ def test_static_scene_produces_zero_alerts(service: ProactiveAlertService, clock
 def test_first_frame_alerts_for_a_recognised_sign(service: ProactiveAlertService) -> None:
     alerts = service.observe(_frame(SID, texts=[("EXIT", 0.9)], labels=[("door", 0.9)]))
     assert [(alert.alert_type, alert.message) for alert in alerts] == [("sign", "Sign: EXIT")]
+    assert alerts[0].spoken_message == "Text: EXIT"
 
 
 def test_sign_a_then_sign_b_gives_exactly_one_new_text_alert(service: ProactiveAlertService, clock: Clock) -> None:
@@ -140,6 +141,7 @@ def test_low_confidence_is_phrased_possibly_and_very_low_is_ignored(service: Pro
     alerts = service.observe(_frame(SID, texts=[("PHARMACY", 0.45)], labels=[("bus", 0.2)]))
     assert [a.message for a in alerts] == ["Possibly new text visible: PHARMACY"]
     assert alerts[0].confidence == pytest.approx(0.45)
+    assert alerts[0].spoken_message is None
 
 
 def test_new_object_alert(service: ProactiveAlertService, clock: Clock) -> None:
@@ -148,6 +150,21 @@ def test_new_object_alert(service: ProactiveAlertService, clock: Clock) -> None:
     alerts = service.observe(_frame(SID, labels=[("chair", 0.9), ("dog", 0.8)]))
     assert [a.message for a in alerts] == ["New object in view: dog"]
     assert alerts[0].alert_type == "new_object"
+    assert alerts[0].spoken_message == "Dog."
+
+
+def test_object_spoken_phrases_are_short_and_reflect_confidence(service: ProactiveAlertService, clock: Clock) -> None:
+    service.observe(_frame(SID))
+    clock.advance(1)
+    confident = service.observe(_frame(SID, labels=[("chair", 0.9)]))[0]
+    assert confident.message == "New object in view: chair"
+    assert confident.spoken_message == "Chair."
+    clock.advance(1)
+    service.observe(_frame(SID))
+    clock.advance(1)
+    unsure = service.observe(_frame(SID, labels=[("bench", 0.45)]))[0]
+    assert unsure.message == "Possibly a new object in view: bench"
+    assert unsure.spoken_message == "Maybe a bench."
 
 
 def test_wall_speaks_only_at_sixty_percent_and_respects_cooldown(
@@ -253,12 +270,25 @@ def test_closed_door_threshold_cooldown_and_wording(clock: Clock) -> None:
     closed = [1.0, 0.0, 0.0]
     first = service.observe(_frame(SID, embedding=closed))
     assert [(a.alert_type, a.message) for a in first] == [
-        ("closed_door", "Possibly a closed door ahead."),
+        ("closed_door", "Possible closed door detected ahead."),
     ]
+    assert first[0].spoken_message == "Maybe a closed door ahead."
     clock.advance(19)
     assert service.observe(_frame(SID, embedding=closed)) == []
     clock.advance(1)
     assert len(service.observe(_frame(SID, embedding=closed))) == 1
+
+
+@pytest.mark.parametrize(
+    ("confidence", "spoken"),
+    [(0.9, "Closed door ahead."), (0.45, "Maybe a closed door ahead.")],
+)
+def test_detected_closed_door_spoken_confidence(confidence: float, spoken: str, clock: Clock) -> None:
+    service = ProactiveAlertService(AlertPolicy(), clock=clock)
+    alerts = service.observe(_frame(SID, labels=[("closed door", confidence)]))
+    assert len(alerts) == 1
+    assert alerts[0].alert_type == "closed_door"
+    assert alerts[0].spoken_message == spoken
 
 
 def test_door_prompt_scorer_rejects_neutral_embedding() -> None:
