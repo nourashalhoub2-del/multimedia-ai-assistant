@@ -132,7 +132,8 @@ Response:
       "alert_type": "new_text",
       "message": "New text visible: Platform 3",
       "frame_id": "…", "confidence": 0.92,
-      "dedup_key": "new_text:platform 3"
+      "dedup_key": "new_text:platform 3",
+      "announce": false
     }
   ],
   "next_after_seq": 1
@@ -140,6 +141,7 @@ Response:
 ```
 
 - `alert_type`: `new_text` (OCR delta), `new_object` (detector label delta), `scene_change` (frame change score; only when no text/object alert fired for that frame).
+- `announce`: only `closed_door`, configured sign keywords with OCR text length at least 3 and confidence at least 0.6, and configured obstacle classes with confidence at least 0.6 are spoken by the phone. Other events remain dashboard information.
 - Poll with `after_seq` = previous `next_after_seq`. Events are oldest first; at most 200 are kept per session in memory.
 - Another session's credential returns `403`; no credential returns `401`.
 
@@ -155,6 +157,8 @@ Body `{"enabled": false}` turns alerts off for this session; a viewer gets `403`
 | `ALERT_POSSIBLE_MIN_CONFIDENCE` | 0.35 | Between this and the minimum: "Possibly new text visible: …"; below it, ignored |
 | `ALERT_COOLDOWN_SECONDS` | 20 | Same `dedup_key` is silent for this long (flicker and repeats) |
 | `ALERT_SCENE_CHANGE_THRESHOLD` | 0.35 | 16×16 thumbnail + histogram change score (0–1) |
+| `ALERT_SIGN_KEYWORDS` | EXIT, STOP, … | Comma-separated keywords eligible for announcement, including configured Arabic equivalents |
+| `ALERT_OBSTACLE_CLASSES` | person, chair, … | Comma-separated detector classes eligible for announcement |
 
 - The first frame of a session is a silent baseline.
 - Messages only describe evidence. They never judge safety, never say a path is clear and never give directions. OCR text is quoted as read.

@@ -23,20 +23,21 @@ class ProactiveAlertAnnouncer {
     bool vibrate = true,
     bool playSounds = true,
   }) async {
-    if (!enabled || alerts.isEmpty) return;
+    final announced = alerts.where((alert) => alert.announce).toList();
+    if (!enabled || announced.isEmpty) return;
     if (playSounds && sounds != null) {
-      for (final alert in alerts) {
+      for (final alert in announced) {
         final tone = warningToneForAlert(alert);
         if (tone != null) await sounds!.play(tone);
       }
     }
     if (vibrate && haptics != null) {
-      for (final alert in alerts) {
+      for (final alert in announced) {
         final pattern = warningVibrationPattern(alert);
         if (pattern != null) await haptics!.vibrate(pattern);
       }
     }
-    final spoken = alerts
+    final spoken = announced
         .map((alert) => _spokenMessage(alert, languageCode))
         .whereType<String>()
         .join(' ');
@@ -60,6 +61,6 @@ class ProactiveAlertAnnouncer {
         return uncertain ? 'ربما $label.' : '$label.';
       }
     }
-    return alert.spokenMessage;
+    return alert.spokenMessage ?? alert.message;
   }
 }

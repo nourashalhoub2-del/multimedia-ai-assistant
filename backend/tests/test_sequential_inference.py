@@ -178,7 +178,9 @@ def test_vision_vlm_and_stt_are_serialised_together(tmp_path: Path) -> None:
     )
 
     class FakeWhisper:
-        def transcribe(self, samples, language, vad_filter):
+        def transcribe(self, samples, language, **options):
+            assert options["condition_on_previous_text"] is False
+            assert options["vad_filter"] is True
             overlap.run("stt")
             return [], type("Info", (), {"language": language})()
 

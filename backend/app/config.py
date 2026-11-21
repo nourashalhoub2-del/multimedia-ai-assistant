@@ -217,6 +217,9 @@ class Settings(BaseSettings):
     )
     # Task 27: server-side frame sampler (in-process; RTC subscribe optional / blocked without ``livekit`` pkg).
     livekit_frame_sampler_enabled: bool = Field(default=False, alias="LIVEKIT_FRAME_SAMPLER_ENABLED")
+    livekit_room_not_found_max_retries: int = Field(
+        default=3, alias="LIVEKIT_ROOM_NOT_FOUND_MAX_RETRIES", ge=1, le=20
+    )
     livekit_sample_interval_ms: int = Field(
         default=1000, alias="LIVEKIT_SAMPLE_INTERVAL_MS", ge=1000, le=60_000
     )
@@ -265,10 +268,22 @@ class Settings(BaseSettings):
         default=0.35, alias="ALERT_SCENE_CHANGE_THRESHOLD", gt=0.0, le=1.0
     )
     alert_closed_door_min_probability: float = Field(
-        default=0.55, alias="ALERT_CLOSED_DOOR_MIN_PROBABILITY", ge=0.0, le=1.0
+        default=0.32, alias="ALERT_CLOSED_DOOR_MIN_PROBABILITY", ge=0.0, le=1.0
     )
     alert_closed_door_min_margin: float = Field(
-        default=0.04, alias="ALERT_CLOSED_DOOR_MIN_MARGIN", ge=0.0, le=2.0
+        default=-0.02, alias="ALERT_CLOSED_DOOR_MIN_MARGIN", ge=-2.0, le=2.0
+    )
+    # A detector box labelled "closed door" at/above this raises the closed-door alert.
+    alert_detector_closed_door_min_confidence: float = Field(
+        default=0.5, alias="ALERT_DETECTOR_CLOSED_DOOR_MIN_CONFIDENCE", ge=0.0, le=1.0
+    )
+    alert_sign_keywords: str = Field(
+        default="EXIT,STOP,DANGER,CAUTION,WARNING,PUSH,PULL,NO ENTRY,TOILET,WC,ELEVATOR,STAIRS,خروج,توقف,خطر,تحذير,احذر,ادفع,اسحب,ممنوع الدخول,مرحاض,دورة مياه,مصعد,درج,سلالم",
+        alias="ALERT_SIGN_KEYWORDS",
+    )
+    alert_obstacle_classes: str = Field(
+        default="person,chair,bench,bicycle,car,dog,suitcase,potted plant,dining table,couch,bed,tv",
+        alias="ALERT_OBSTACLE_CLASSES",
     )
     # Max cosine distance vs recent session embeddings to treat a frame as near-duplicate (Task 41).
     frame_embedding_duplicate_max_distance: float = Field(
@@ -301,6 +316,10 @@ class Settings(BaseSettings):
         alias="VISION_DETECTOR_MIN_CONFIDENCE",
         ge=0.0,
         le=1.0,
+    )
+    # Optional per-class overrides, e.g. "door:0.2,closed door:0.2" (open-vocabulary models).
+    vision_detection_class_min_confidence: str = Field(
+        default="", alias="VISION_DETECTOR_CLASS_MIN_CONFIDENCE"
     )
     vision_detection_iou: float = Field(default=0.45, alias="VISION_DETECTION_IOU", ge=0.0, le=1.0)
     vision_ocr: Literal["none", "paddleocr"] = Field(default="none", alias="VISION_OCR")

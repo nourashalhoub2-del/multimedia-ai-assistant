@@ -87,6 +87,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get assistStart => 'بدء';
 
   @override
+  String get cameraStartAgain => 'ابدأ من جديد';
+
+  @override
   String get assistStop => 'إيقاف';
 
   @override

@@ -22,9 +22,9 @@
 
 | Event | Behavior |
 |-------|----------|
-| App pause / tab hidden | Camera screen **stops** preview and LiveKit (`didChangeAppLifecycleState`) — **not** “still live” |
-| Manual reconnect | `LiveKitPublisherController.attemptReconnect(maxAttempts: 3)` — bounded backoff |
-| Token **401/403** on reconnect | **Stop** retrying; `error` phase; user must start a new session |
+| App pause / tab hidden | Publishing tracks stop while the owner session is retained; resume automatically reconnects with a new publisher token |
+| Network disconnect | UI shows **“Reconnecting live stream…”** and automatically makes at most 3 attempts with bounded backoff |
+| Token **401/403** or exhausted reconnect | Retry stops; UI shows one **“Start again”** recovery action |
 | Operator messages | `OperatorMessageReceiver` dedupe; inbox cleared on disconnect; **no** delivery ack |
 | `message_id` | Preferred dedupe key; legacy `ts`-only payloads still accepted |
 
@@ -38,7 +38,7 @@
 1. Phone + laptop on same LAN; `LIVEKIT_URL` uses LAN IP (`--phone-test` preflight).
 2. Start camera session with live-stream consent; confirm **Live** only when `connected`.
 3. Disable Wi‑Fi **5 seconds**; re-enable.
-4. Expected (when server returns): user may tap **Refresh** / restart camera to reconnect; app must **not** show “delivered” for unsent questions.
+4. Expected (when server returns): the app shows the reconnecting state and restores the stream automatically. If bounded reconnect fails, it shows one **Start again** action.
 
 **NOT VERIFIED** on audit laptop (no LiveKit server, no device run).
 
@@ -50,4 +50,6 @@
 | `frontend/mobile_flutter/test/pending_question_queue_test.dart` | Queue bounds |
 | `frontend/mobile_flutter/test/resilient_session_data_client_test.dart` | Queue + flush |
 | `frontend/mobile_flutter/test/livekit_reconnect_task62_test.dart` | Fake transport reconnect |
+| `frontend/mobile_flutter/test/camera_screen_test.dart` | Disconnect and app-pause reconnect UI |
+| `backend/tests/test_livekit_dead_room_retry.py` | Ended session and bounded missing-room retries |
 | `backend/tests/test_network_interruption_offline.py` | Doc + contract guards |

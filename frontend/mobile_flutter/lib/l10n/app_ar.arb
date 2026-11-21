@@ -30,6 +30,8 @@
   "assistMicrophonePermission": "الميكروفون",
   "assistLiveStreamPermission": "البث المباشر",
   "assistStart": "بدء",
+  "cameraStartAgain": "ابدأ من جديد",
+  "@cameraStartAgain": { "description": "DRAFT Arabic translation — pending native-speaker review" },
   "assistStop": "إيقاف",
   "cameraReadText": "قراءة النص",
   "assistMoreOptions": "خيارات إضافية",

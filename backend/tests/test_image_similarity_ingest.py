@@ -86,6 +86,23 @@ class Monotonic:
         return self.t
 
 
+class AlertRecorder:
+    def __init__(self) -> None:
+        self.observed = []
+        self.door_only = []
+
+    def observe(self, evidence, *, preview_rgb=None):
+        self.observed.append(evidence.frame_id)
+        return []
+
+    def observe_door(self, evidence):
+        self.door_only.append(evidence.frame_id)
+        return []
+
+    def forget_session(self, session_id):
+        return 0
+
+
 def _png(color: tuple[int, int, int], size=(64, 48)) -> bytes:
     buf = io.BytesIO()
     Image.new("RGB", size, color).save(buf, "PNG")
@@ -108,6 +125,7 @@ def similarity_client(
         embedder=embedder,
     )
     visual_memory = InMemoryVisualMemory()
+    alerts = AlertRecorder()
     ingestion = FrameIngestionService(
         registry=session_registry,
         store=memory_store,
@@ -121,6 +139,7 @@ def similarity_client(
         monotonic=mono,
         embedding_duplicate_max_distance=0.06,
         embedding_dedup_lookback=20,
+        alerts=alerts,
     )
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("SESSION_AUTH_MODE", "enforced")
@@ -142,7 +161,7 @@ def similarity_client(
         clock=fake_clock,
     )
     with TestClient(app) as client:
-        yield {"client": client, "mono": mono}
+        yield {"client": client, "mono": mono, "alerts": alerts}
     get_settings.cache_clear()
 
 
@@ -180,6 +199,10 @@ def test_near_duplicate_png_same_color_axis_suppressed(similarity_client, fake_c
     assert dup["stored"] is False
     assert "near_duplicate" in dup["issues"]
     assert dup["frame_id"] == first["frame_id"]
+    alerts = similarity_client["alerts"]
+    assert [str(frame_id) for frame_id in alerts.observed] == [first["frame_id"]]
+    assert len(alerts.door_only) == 1
+    assert str(alerts.door_only[0]) != first["frame_id"]
 
 
 def test_distant_color_stored_as_separate_frame(similarity_client, fake_clock) -> None:

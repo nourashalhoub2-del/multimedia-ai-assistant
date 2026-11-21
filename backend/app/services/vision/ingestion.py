@@ -192,6 +192,11 @@ class FrameIngestionService:
             near = self._near_duplicate_match(session_id, result)
             if near is not None:
                 self._refresh_near_duplicate(session_id, near, result)
+                if result.evidence is not None and self._alerts is not None:
+                    try:
+                        self._alerts.observe_door(result.evidence)
+                    except Exception as exc:  # noqa: BLE001 - alerts are best-effort
+                        logger.warning("frame ingest: near-duplicate door evaluation failed (%s)", type(exc).__name__)
                 self._count("near_duplicate")
                 with self._lock:
                     self._state(session_id).last_accepted = previous_accepted

@@ -21,6 +21,7 @@ void main() {
     message: 'Possibly a closed door ahead.',
     spokenMessage: 'Maybe a closed door ahead.',
     timestamp: DateTime.utc(2026, 11, 21),
+    announce: true,
   );
 
   test('automatic warning uses device speech only when enabled', () async {
@@ -32,6 +33,20 @@ void main() {
 
     await announcer.announce([alert], enabled: true, languageCode: 'ar');
     expect(playback.spoken, ['ar:ربما باب مغلق أمامك.']);
+
+    final informational = ProactiveAlert(
+      sequence: 2,
+      type: 'scene_change',
+      message: 'The camera view changed.',
+      timestamp: DateTime.utc(2026, 11, 21),
+      announce: false,
+    );
+    await announcer.announce(
+      [informational],
+      enabled: true,
+      languageCode: 'en',
+    );
+    expect(playback.spoken, hasLength(1));
   });
 
   test('warning types select distinct vibration patterns', () async {
@@ -40,9 +55,9 @@ void main() {
     final announcer = ProactiveAlertAnnouncer(playback, haptics: haptics);
     final alerts = [
       alert,
-      ProactiveAlert(sequence: 2, type: 'sign', message: 'Sign: EXIT', spokenMessage: 'Text: EXIT', timestamp: alert.timestamp),
-      ProactiveAlert(sequence: 3, type: 'new_object', message: 'New object in view: chair', spokenMessage: 'chair.', timestamp: alert.timestamp),
-      ProactiveAlert(sequence: 4, type: 'new_text', message: 'Info', timestamp: alert.timestamp),
+      ProactiveAlert(sequence: 2, type: 'sign', message: 'Sign: EXIT', spokenMessage: 'Text: EXIT', timestamp: alert.timestamp, announce: true),
+      ProactiveAlert(sequence: 3, type: 'new_object', message: 'New object in view: chair', spokenMessage: 'chair.', timestamp: alert.timestamp, announce: true),
+      ProactiveAlert(sequence: 4, type: 'new_text', message: 'Info', timestamp: alert.timestamp, announce: false),
     ];
 
     await announcer.announce(alerts, enabled: true, languageCode: 'en');
@@ -78,6 +93,7 @@ void main() {
       message: 'Wall close ahead.',
       spokenMessage: 'Wall close ahead.',
       timestamp: alert.timestamp,
+      announce: true,
     );
     await announcer.announce([wall], enabled: true, languageCode: 'ar');
     expect(playback.spoken, ['ar:حائط قريب أمامك']);
@@ -88,10 +104,10 @@ void main() {
     final labels = DetectorLabelLocalizer.fromMap({'chair': 'كرسي'});
     final announcer = ProactiveAlertAnnouncer(playback, translateLabel: labels.translate);
     final warnings = [
-      ProactiveAlert(sequence: 10, type: 'new_object', message: 'New object in view: chair', spokenMessage: 'Chair.', value: 'chair', timestamp: alert.timestamp),
-      ProactiveAlert(sequence: 11, type: 'new_object', message: 'Possibly a new object in view: chair', spokenMessage: 'Maybe a chair.', value: 'chair', timestamp: alert.timestamp),
-      ProactiveAlert(sequence: 12, type: 'closed_door', message: 'Closed door detected ahead.', spokenMessage: 'Closed door ahead.', value: 'closed door', timestamp: alert.timestamp),
-      ProactiveAlert(sequence: 13, type: 'closed_door', message: 'Possible closed door detected ahead.', spokenMessage: 'Maybe a closed door ahead.', value: 'closed door', timestamp: alert.timestamp),
+      ProactiveAlert(sequence: 10, type: 'new_object', message: 'New object in view: chair', spokenMessage: 'Chair.', value: 'chair', timestamp: alert.timestamp, announce: true),
+      ProactiveAlert(sequence: 11, type: 'new_object', message: 'Possibly a new object in view: chair', spokenMessage: 'Maybe a chair.', value: 'chair', timestamp: alert.timestamp, announce: true),
+      ProactiveAlert(sequence: 12, type: 'closed_door', message: 'Closed door detected ahead.', spokenMessage: 'Closed door ahead.', value: 'closed door', timestamp: alert.timestamp, announce: true),
+      ProactiveAlert(sequence: 13, type: 'closed_door', message: 'Possible closed door detected ahead.', spokenMessage: 'Maybe a closed door ahead.', value: 'closed door', timestamp: alert.timestamp, announce: true),
     ];
     await announcer.announce(warnings, enabled: true, languageCode: 'ar');
     expect(playback.spoken, ['ar:كرسي. ربما كرسي. باب مغلق أمامك. ربما باب مغلق أمامك.']);

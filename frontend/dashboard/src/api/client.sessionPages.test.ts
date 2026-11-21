@@ -179,6 +179,7 @@ describe("proactive warnings", () => {
           message: "Sign: EXIT",
           frame_id: "f1",
           confidence: 0.95,
+          announce: true,
         },
       ],
       next_after_seq: 1,

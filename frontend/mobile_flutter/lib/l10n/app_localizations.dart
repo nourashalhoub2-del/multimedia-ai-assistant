@@ -248,6 +248,12 @@ abstract class AppLocalizations {
   /// **'Start'**
   String get assistStart;
 
+  /// No description provided for @cameraStartAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Start again'**
+  String get cameraStartAgain;
+
   /// No description provided for @assistStop.
   ///
   /// In en, this message translates to:

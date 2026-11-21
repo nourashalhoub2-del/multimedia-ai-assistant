@@ -24,7 +24,12 @@ from app.services.vision.embeddings.protocol import EmbeddingProvider
 from app.services.vision.image_validation import ImageLimits
 from app.services.vision.pipeline import InferenceExecutor, VisionPipeline
 from app.services.vision.preprocessing import PreprocessingUnavailable, UnavailableDecoder
-from app.services.vision.providers import DetectionConfig, OcrConfig, ProviderUnavailable
+from app.services.vision.providers import (
+    DetectionConfig,
+    OcrConfig,
+    ProviderUnavailable,
+    parse_class_thresholds,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +146,13 @@ class VisionRuntime:
             max_age=timedelta(seconds=s.frame_max_age_seconds),
         )
 
+    def _detection_config(self) -> DetectionConfig:
+        s = self._settings
+        return DetectionConfig(
+            min_confidence=s.vision_detection_min_confidence,
+            class_min_confidence=parse_class_thresholds(s.vision_detection_class_min_confidence),
+        )
+
     def pipeline(self) -> VisionPipeline:
         """Build once (lazily, under a lock). If a configured provider failed to
         load, retry at most once per cooldown so a model added later is picked
@@ -204,7 +216,7 @@ class VisionRuntime:
             embedding_dimensions=s.embedding_dimensions,
             decoder=decoder,
             limits=self.limits,
-            detection_config=DetectionConfig(min_confidence=s.vision_detection_min_confidence),
+            detection_config=self._detection_config(),
             ocr_config=OcrConfig(min_confidence=s.vision_ocr_min_confidence, languages=frozenset({s.vision_ocr_language})),
             max_side=s.vision_max_side,
             step_timeout_seconds=s.vision_step_timeout_seconds,
@@ -246,7 +258,7 @@ class VisionRuntime:
                     s.vision_detector_model_path,
                     labels_path=s.vision_detector_labels_path or None,
                     device=s.vision_device,
-                    score_threshold=min(0.25, s.vision_detection_min_confidence),
+                    score_threshold=min(0.25, self._detection_config().lowest_threshold),
                     iou_threshold=s.vision_detection_iou,
                     intra_op_threads=s.vision_threads,
                 )

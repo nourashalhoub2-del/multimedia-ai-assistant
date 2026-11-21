@@ -41,8 +41,8 @@ part of the sampler. Live vision remains off by default.
    approved models already on this laptop:
 
    ```dotenv
-   # In this local .env only, change FRAME_INGESTION_ENABLED and
-   # LIVEKIT_FRAME_SAMPLER_ENABLED from false to true for the test.
+   # Or use scripts\demo_start.ps1 -Vision, which performs the streaming sync
+   # first and then changes only these two non-secret keys in the local root .env.
    FRAME_INGEST_WORKER_ENABLED=true
    FRAME_INGEST_QUEUE_MAX=1
    FRAME_MAX_CONCURRENT=1
@@ -142,15 +142,21 @@ vision settings above are working:
 ```dotenv
 PROACTIVE_ALERTS_ENABLED=true
 ALERT_COOLDOWN_SECONDS=20
-ALERT_CLOSED_DOOR_MIN_PROBABILITY=0.55
-ALERT_CLOSED_DOOR_MIN_MARGIN=0.04
+ALERT_CLOSED_DOOR_MIN_PROBABILITY=0.32
+ALERT_CLOSED_DOOR_MIN_MARGIN=-0.02
 ```
 
 The door check compares the existing OpenCLIP image embedding with fixed
-closed-door, open-door, doorway and neutral prompts. The default threshold is
-an initial calibration value, not a real-device accuracy result. OCR warnings
-read only these newly observed sign terms: EXIT, STOP, DANGER, CAUTION,
-WARNING, PUSH, PULL, NO ENTRY and their configured Arabic equivalents.
+closed-door, open-door, doorway, wall and hallway prompts. It uses CLIP's
+standard logit scale of 100. The default probability and margin were calibrated
+from the 2026-11-21 phone-test pair; keep local calibration frames gitignored.
+OCR warnings
+announce only configured sign keywords whose OCR text is at least three
+characters and confidence is at least 0.6. Object announcements use only the
+configured obstacle-class list at confidence 0.6 or higher. Generic text,
+other objects and scene changes remain information-only dashboard events.
+Override the comma-separated lists with `ALERT_SIGN_KEYWORDS` and
+`ALERT_OBSTACLE_CLASSES`.
 
 To inspect prompt scores without committing images, point the local scoring
 script at a folder outside the repository and an approved checkpoint already
