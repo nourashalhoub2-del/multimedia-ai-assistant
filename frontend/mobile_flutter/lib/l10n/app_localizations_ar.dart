@@ -691,4 +691,130 @@ class AppLocalizationsAr extends AppLocalizations {
   String cameraAnnounceTextMessage(String text) {
     return 'النص: $text';
   }
+
+  @override
+  String get helpTitle => 'كيفية استخدام ViewSense';
+
+  @override
+  String get helpButton => 'كيفية الاستخدام';
+
+  @override
+  String get helpButtonHint =>
+      'يفتح إرشادات مرحلية للمساعدة والتحذيرات والسجل والمشاركة.';
+
+  @override
+  String get helpStepConnect =>
+      'في الإعدادات، تحقق من الاتصال بالخادم قبل البدء.';
+
+  @override
+  String get helpStepCamera =>
+      'في المساعدة، اسمح باستخدام الكاميرا ثم اضغط بدء.';
+
+  @override
+  String get helpStepVoice =>
+      'اضغط مطولاً على زر الميكروفون أثناء السؤال، ثم ارفع إصبعك.';
+
+  @override
+  String get helpStepRead => 'اضغط قراءة النص لسماع النص الذي تكتشفه الكاميرا.';
+
+  @override
+  String get helpStepWarnings =>
+      'تستخدم التحذيرات رنة للباب، ونقرة للحائط، والاهتزاز. ينتظر التحذير المنطوق أثناء تشغيل الإجابة.';
+
+  @override
+  String get helpStepLanguage =>
+      'بدّل بين العربية والإنجليزية في الإعدادات؛ يتبع التخطيط اللغة المختارة.';
+
+  @override
+  String get helpStepHistory =>
+      'افتح السجل لمراجعة أسئلة الجلسة وإجاباتها وتحذيراتها.';
+
+  @override
+  String get helpStepShare =>
+      'استخدم المشاركة مع لوحة المتابعة لعرض رمز QR وبيانات المشاهد لشخص تثق به.';
+
+  @override
+  String helpStepSemantics(int number, String text) {
+    return 'الخطوة $number: $text';
+  }
+
+  @override
+  String get assistStartHint => 'يبدأ جلسة الكاميرا بالأذونات المحددة أعلاه.';
+
+  @override
+  String get assistStopHint => 'يوقف الكاميرا وينهي هذه الجلسة.';
+
+  @override
+  String get cameraReadTextHint =>
+      'يقرأ كل النص الذي تراه الكاميرا بصوت مسموع.';
+
+  @override
+  String get settingsSpeakAnswersHint =>
+      'يقرأ الإجابات بصوت مسموع بعد الأسئلة الصوتية.';
+
+  @override
+  String get settingsAutomaticWarningsHint =>
+      'يعلن عن التحذيرات المهمة الجديدة أثناء الجلسة.';
+
+  @override
+  String get settingsVibrateWarningsHint =>
+      'يهتز بنمط مختلف لكل نوع من التحذيرات.';
+
+  @override
+  String get settingsWarningSoundsHint =>
+      'يشغل صوتاً قصيراً لتحذيرات الباب والحائط وغيرها.';
+
+  @override
+  String get settingsConnectionCheckHint =>
+      'يتحقق من ميزات الخادم المتاحة الآن.';
+
+  @override
+  String get settingsLanguageEnglishHint =>
+      'يغير الواجهة والأسئلة إلى الإنجليزية.';
+
+  @override
+  String get settingsLanguageArabicHint => 'يغير الواجهة والأسئلة إلى العربية.';
+
+  @override
+  String get historyEmptyTitle => 'لا يوجد نشاط بعد';
+
+  @override
+  String get historyEmptyBody =>
+      'ابدأ الكاميرا في المساعدة. ستظهر أسئلتك وإجاباتك وتحذيراتك هنا.';
+
+  @override
+  String get historyOpenAssist => 'الذهاب إلى المساعدة';
+
+  @override
+  String get historyOpenAssistHint => 'يفتح المساعدة لبدء الكاميرا.';
+
+  @override
+  String get historyClear => 'مسح';
+
+  @override
+  String get historyClearHint => 'يزيل نشاط آخر جلسة من هذا الجهاز.';
+
+  @override
+  String historyWarningsSection(int count) {
+    return 'التحذيرات ($count)';
+  }
+
+  @override
+  String get historyWarningsEmpty => 'لا توجد تحذيرات في هذه الجلسة.';
+
+  @override
+  String get historyRefreshHint => 'يحمل أحدث الأسئلة والإجابات والتحذيرات.';
+
+  @override
+  String get historyLastSessionLabel => 'نشاط آخر جلسة';
+
+  @override
+  String historyQuestionLabel(String text) {
+    return 'السؤال: $text';
+  }
+
+  @override
+  String historyAnswerLabel(String text) {
+    return 'الإجابة: $text';
+  }
 }

@@ -20,7 +20,16 @@ void main() {
     await pumpApp(tester);
 
     await tapTab(tester, 'nav-history');
-    expect(find.text('History not connected yet'), findsOneWidget);
+    expect(find.text('No activity yet'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('history-open-assist')));
+    await tester.pumpAndSettle();
+    expect(_selectedIndex(tester), 0);
+
+    await tapTab(tester, 'nav-settings');
+    await scrollAndTap(tester, find.byKey(const Key('settings-help')));
+    expect(find.text('How to use ViewSense'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await tapTab(tester, 'nav-settings');
     expect(find.text('Language'), findsOneWidget);
