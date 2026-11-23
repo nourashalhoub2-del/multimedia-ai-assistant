@@ -3,6 +3,7 @@ import 'dart:async';
 import '../session/owner_session.dart';
 import 'live_detections.dart';
 import 'session_data_client.dart';
+import '../diagnostics/warning_diagnostics.dart';
 
 typedef ProactiveAlertFetcher = Future<ProactiveAlertBatch> Function(
   OwnerSession session, {
@@ -13,9 +14,9 @@ class ProactiveAlertPoller {
   ProactiveAlertPoller(
     this._fetch,
     this._onAlerts, {
-    Duration interval = const Duration(seconds: 5),
+    Duration interval = const Duration(seconds: 2),
     PeriodicSchedule? schedule,
-  }) : assert(interval >= const Duration(seconds: 5)),
+  }) : assert(interval >= const Duration(seconds: 2)),
        _interval = interval,
        _schedule =
            schedule ??
@@ -56,9 +57,11 @@ class ProactiveAlertPoller {
       final batch = await _fetch(session, afterSequence: _afterSequence);
       if (generation == _generation && _session != null) {
         _afterSequence = batch.nextSequence;
-        if (batch.alerts.isNotEmpty) _onAlerts(batch.alerts);
+        warningDiagnostic('poll events=${batch.alerts.length} enabled=${batch.enabled} cursor=$_afterSequence');
+        if (batch.enabled && batch.alerts.isNotEmpty) _onAlerts(batch.alerts);
       }
-    } on Object {
+    } on Object catch (error) {
+      warningDiagnostic('poll_failed ${error.runtimeType}');
       // A warning poll failure must not interrupt the camera session.
     } finally {
       if (generation == _generation) _inFlight = false;

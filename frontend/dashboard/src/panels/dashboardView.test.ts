@@ -7,11 +7,19 @@ import {
   liveOffReason,
   metricLines,
   pickNewerObservation,
+  qualityText,
   rowTitle,
   summarizeObservation,
 } from "./dashboardView";
 
 const box = { x_min: 0.1, y_min: 0.1, x_max: 0.2, y_max: 0.2 };
+
+it("qualifies opt-in mild blur without hiding severe blur or exposure warnings", () => {
+  expect(qualityText(["image_blurry"])).toBe("Blurry");
+  expect(qualityText(["image_blurry", "image_mild_blur"])).toBe("Mild blur (some details may be unclear)");
+  expect(qualityText(["image_too_dark", "image_blurry", "image_mild_blur"]))
+    .toBe("Too dark, Mild blur (some details may be unclear)");
+});
 
 function obs(id: string, at: string, extra: Partial<Observation> = {}): Observation {
   return {

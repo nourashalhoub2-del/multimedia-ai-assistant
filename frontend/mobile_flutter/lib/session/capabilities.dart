@@ -77,6 +77,8 @@ class BackendCapabilities {
 
   /// Features the UI may offer. Anything not explicitly enabled stays off.
   bool get canAnalyseFrames => frameAnalysisEnabled;
+  bool get hasVoiceAnswerProvider =>
+      answerProvider == 'grounded' || answerProvider == 'local_smol';
   bool get canAskByVoice =>
       voiceQuestionsEnabled &&
       (speechToText == ComponentAvailability.ready ||

@@ -160,6 +160,32 @@ Body `{"enabled": false}` turns alerts off for this session; a viewer gets `403`
 | `ALERT_SIGN_KEYWORDS` | EXIT, STOP, … | Comma-separated keywords eligible for announcement, including configured Arabic equivalents |
 | `ALERT_OBSTACLE_CLASSES` | person, chair, … | Comma-separated detector classes eligible for announcement |
 
+### Local conservative image-occupancy warnings
+
+`PROACTIVE_ALERTS_ENABLED=true` plus `ALERT_PROXIMITY_ONLY=true` selects the local
+proximity-only mode (both default off). It emits `alert_type: "proximity"` through
+the same authenticated session alert route. The rule requires a successful
+detection run, a frame no more than 5 seconds old, confidence at least
+`ALERT_MIN_CONFIDENCE` (local demo: 0.6), a configured obstacle label, and a
+normalized box area at least 0.40. A large box is only an image-occupancy cue;
+messages say “Large chair in camera view. Distance unknown.” No physical distance,
+collision prediction, or navigation clearance is inferred.
+
+In this mode, a first large detection can warn immediately. Holding the same
+large object does not repeat, even after cooldown. A fresh small/absent detection
+re-arms it; `ALERT_COOLDOWN_SECONDS` (local demo: 20 seconds) still suppresses rapid
+re-entry. Low-confidence, future-dated, stale, or failed detections do not warn.
+Semantic near-duplicates use fresh box geometry and cite the retained observation.
+Legacy sign/object-change/CLIP-door alerts are not emitted in this mode.
+
+Flutter polls every 2 seconds while streaming, honors the server enabled flag,
+and drops stale proximity events. Eligible fresh boxes turn red. One obstacle
+tone and vibration pattern accompany a new event; warning audio is skipped
+while an answer/text reading or voice recording is busy. Warning output is not
+queued for later interruption. Stop, session expiry and warning-disable cancel
+polling/output; an already-delivered native haptic pulse cannot be undone.
+The old area-dependent repeating parking-tone path is no longer used by Assist.
+
 - The first frame of a session is a silent baseline.
 - Messages only describe evidence. They never judge safety, never say a path is clear and never give directions. OCR text is quoted as read.
 - Privacy: no images are kept; only the last 16×16 grayscale signature per session plus the event list. Both are deleted with the session's derived evidence (`DELETE /sessions/{id}`, `POST /sessions/{id}/end`, expiry sweep).

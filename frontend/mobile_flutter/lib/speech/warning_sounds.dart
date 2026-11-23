@@ -6,6 +6,7 @@ import 'package:audioplayers/audioplayers.dart';
 
 import '../api/live_detections.dart';
 import '../api/session_data_client.dart';
+import '../diagnostics/warning_diagnostics.dart';
 
 enum WarningTone { door, wall, sign, obstacle }
 
@@ -14,6 +15,7 @@ WarningTone? warningToneForAlert(ProactiveAlert alert) => switch (alert.type) {
   'wall' => WarningTone.wall,
   'sign' => WarningTone.sign,
   'new_object' => WarningTone.obstacle,
+  'proximity' => WarningTone.obstacle,
   _ => null,
 };
 
@@ -60,7 +62,8 @@ Uint8List synthesizeWarningWav(WarningTone tone, {int sampleRate = 16000}) {
     WarningTone.door => const [(880.0, 0.16), (0.0, 0.07), (660.0, 0.20)],
     WarningTone.wall => const [(1050.0, 0.045)],
     WarningTone.sign => const [(760.0, 0.18)],
-    WarningTone.obstacle => const [(220.0, 0.14)],
+    // Keep the one-shot cue audible on small phone speakers.
+    WarningTone.obstacle => const [(880.0, 0.40)],
   };
   final samples = <int>[];
   for (final (frequency, seconds) in parts) {
@@ -107,17 +110,41 @@ abstract interface class WarningSoundOutput {
 
 class SystemWarningSoundOutput implements WarningSoundOutput {
   AudioPlayer? _player;
+  Completer<void>? _cancelled;
+  int _generation = 0;
 
   @override
   Future<void> play(WarningTone tone) async {
+    final generation = _generation + 1;
+    await stop();
+    if (generation != _generation) return;
     final player = _player ??= AudioPlayer();
-    await player.stop();
-    await player.play(BytesSource(synthesizeWarningWav(tone)));
-    await player.onPlayerComplete.first;
+    final completed = Completer<void>();
+    _cancelled = completed;
+    final subscription = player.onPlayerComplete.listen((_) {
+      if (!completed.isCompleted) completed.complete();
+    });
+    final states = player.onPlayerStateChanged.listen((state) {
+      warningDiagnostic('sound_platform_state ${state.name}');
+    });
+    try {
+      await player.play(BytesSource(synthesizeWarningWav(tone)));
+      if (generation != _generation) await player.stop();
+      await completed.future;
+    } finally {
+      await subscription.cancel();
+      await states.cancel();
+      if (identical(_cancelled, completed)) _cancelled = null;
+    }
   }
 
   @override
-  Future<void> stop() async => _player?.stop();
+  Future<void> stop() async {
+    _generation++;
+    final cancelled = _cancelled;
+    if (cancelled != null && !cancelled.isCompleted) cancelled.complete();
+    await _player?.stop();
+  }
 
   Future<void> dispose() async {
     await stop();

@@ -24,3 +24,4 @@ open-clip-torch>=2.24.0,<2.27.0
 #   transformers>=4.45,<5
 # Optional STT (Task 33; install after approval — CPU int8, local_weights only):
 #   faster-whisper>=1.0.0,<2.0.0
+opencv-python-headless>=4.8,<5

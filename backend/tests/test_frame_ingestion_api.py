@@ -161,6 +161,28 @@ def test_read_text_refreshes_stale_newest_frame(frame_client, fake_clock) -> Non
     assert [line["text"] for line in response.json()["ocr_lines"]] == ["EXIT"]
 
 
+def test_read_text_preserves_arabic_row_and_english_word_order(
+    frame_client, fake_clock, memory_store,
+) -> None:
+    from uuid import UUID
+    from app.schemas.evidence import OcrLine, BoundingBox
+
+    sid, token = start(frame_client)
+    assert send(frame_client, sid, token, fake_clock=fake_clock).status_code == 200
+    evidence, = memory_store.list_recent_frame_evidence(UUID(sid))
+    def line(text, lang, x, y):
+        return OcrLine(text=text, confidence=0.99, language=lang,
+                       bbox=BoundingBox(x_min=x, x_max=x+0.2, y_min=y, y_max=y+0.1))
+    memory_store.refresh_frame(evidence.model_copy(update={'ocr_lines': [
+        line('الخروج', 'ar', 0.1, 0.1), line('الدخول', 'ar', 0.6, 0.1),
+        line('CLOSED', 'en', 0.6, 0.5), line('DOOR', 'en', 0.1, 0.5),
+    ]}))
+    response = frame_client.post(f'/api/v1/sessions/{sid}/read-text',
+                                headers={'Authorization': f'Bearer {token}'})
+    assert response.status_code == 200
+    assert [line['text'] for line in response.json()['ocr_lines']] == ['الدخول', 'الخروج', 'DOOR', 'CLOSED']
+
+
 def test_latest_appearance_is_owner_scoped_and_derived_from_cached_frame(frame_client, fake_clock) -> None:
     sid, token = start(frame_client)
     assert send(frame_client, sid, token, png(color=(20, 80, 220)), fake_clock=fake_clock).status_code == 200

@@ -119,6 +119,23 @@ class LiveObservation {
   }
 }
 
+/// Image occupancy cue only. It is not depth, meters, or navigation clearance.
+bool largeInView(LiveDetection detection) {
+  const labels = {
+    'person', 'chair', 'bench', 'bicycle', 'car', 'dog', 'suitcase',
+    'potted plant', 'dining table', 'couch', 'bed', 'tv', 'bottle', 'cup', 'laptop',
+  };
+  final box = detection.bbox;
+  return labels.contains(detection.label.trim().toLowerCase().replaceAll('_', ' ')) &&
+      detection.confidence >= 0.6 &&
+      (box.xMax-box.xMin)*(box.yMax-box.yMin) >= 0.40;
+}
+
+bool freshWarningObservation(LiveObservation observation, DateTime now) {
+  final age = now.toUtc().difference(observation.capturedAt.toUtc());
+  return !age.isNegative && age <= const Duration(seconds: 5);
+}
+
 class LiveTextReading {
   const LiveTextReading({required this.lines, required this.refreshed});
 

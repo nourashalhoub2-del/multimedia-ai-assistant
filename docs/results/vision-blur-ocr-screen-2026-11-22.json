@@ -1,0 +1,642 @@
+{
+  "model": "paddleocr-3.4.0:PP-OCRv5_mobile_det+en_PP-OCRv5_mobile_rec+arabic_PP-OCRv5_mobile_rec:shared-detector",
+  "repeats": 1,
+  "ocr": [
+    {
+      "id": "exit_sign",
+      "level": "sharp",
+      "radius": 0,
+      "expected": "EXIT",
+      "quality": {
+        "brightness": 0.387,
+        "sharpness": 1.0,
+        "score": 0.9745
+      },
+      "methods": {
+        "original": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1250.1048000412993,
+          "samples_ms": [
+            1250.1048000412993
+          ]
+        },
+        "unsharp_0.6": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1013.2082999916747,
+          "samples_ms": [
+            1013.2082999916747
+          ]
+        },
+        "unsharp_1.2": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1035.4256000136957,
+          "samples_ms": [
+            1035.4256000136957
+          ]
+        },
+        "bilateral": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1037.009500025306,
+          "samples_ms": [
+            1037.009500025306
+          ]
+        },
+        "median": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1104.1395999491215,
+          "samples_ms": [
+            1104.1395999491215
+          ]
+        }
+      }
+    },
+    {
+      "id": "exit_sign",
+      "level": "mild",
+      "radius": 1.2,
+      "expected": "EXIT",
+      "quality": {
+        "brightness": 0.387,
+        "sharpness": 0.0635,
+        "score": 0.5062
+      },
+      "methods": {
+        "original": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1018.2126000290737,
+          "samples_ms": [
+            1018.2126000290737
+          ]
+        },
+        "unsharp_0.6": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1070.8900999743491,
+          "samples_ms": [
+            1070.8900999743491
+          ]
+        },
+        "unsharp_1.2": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1022.0663999789394,
+          "samples_ms": [
+            1022.0663999789394
+          ]
+        },
+        "bilateral": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1056.1027000076137,
+          "samples_ms": [
+            1056.1027000076137
+          ]
+        },
+        "median": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1026.4581999508664,
+          "samples_ms": [
+            1026.4581999508664
+          ]
+        }
+      }
+    },
+    {
+      "id": "exit_sign",
+      "level": "moderate",
+      "radius": 2.5,
+      "expected": "EXIT",
+      "quality": {
+        "brightness": 0.3871,
+        "sharpness": 0.0082,
+        "score": 0.4786
+      },
+      "methods": {
+        "original": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1285.232399997767,
+          "samples_ms": [
+            1285.232399997767
+          ]
+        },
+        "unsharp_0.6": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1375.6985999643803,
+          "samples_ms": [
+            1375.6985999643803
+          ]
+        },
+        "unsharp_1.2": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1371.8717999872752,
+          "samples_ms": [
+            1371.8717999872752
+          ]
+        },
+        "bilateral": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1350.7854999625124,
+          "samples_ms": [
+            1350.7854999625124
+          ]
+        },
+        "median": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1384.6095000044443,
+          "samples_ms": [
+            1384.6095000044443
+          ]
+        }
+      }
+    },
+    {
+      "id": "exit_sign",
+      "level": "severe",
+      "radius": 5,
+      "expected": "EXIT",
+      "quality": {
+        "brightness": 0.3871,
+        "sharpness": 0.0017,
+        "score": 0.4753
+      },
+      "methods": {
+        "original": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1292.4114000052214,
+          "samples_ms": [
+            1292.4114000052214
+          ]
+        },
+        "unsharp_0.6": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1234.6566999913193,
+          "samples_ms": [
+            1234.6566999913193
+          ]
+        },
+        "unsharp_1.2": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1250.8235999848694,
+          "samples_ms": [
+            1250.8235999848694
+          ]
+        },
+        "bilateral": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1385.459200013429,
+          "samples_ms": [
+            1385.459200013429
+          ]
+        },
+        "median": {
+          "text": "EXIT",
+          "cer": 0.0,
+          "median_ms": 1298.3343999949284,
+          "samples_ms": [
+            1298.3343999949284
+          ]
+        }
+      }
+    },
+    {
+      "id": "room_204",
+      "level": "sharp",
+      "radius": 0,
+      "expected": "ROOM 204",
+      "quality": {
+        "brightness": 0.7344,
+        "sharpness": 1.0,
+        "score": 0.8901
+      },
+      "methods": {
+        "original": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1930.7981999590993,
+          "samples_ms": [
+            1930.7981999590993
+          ]
+        },
+        "unsharp_0.6": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1944.8151999968104,
+          "samples_ms": [
+            1944.8151999968104
+          ]
+        },
+        "unsharp_1.2": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1984.3154000118375,
+          "samples_ms": [
+            1984.3154000118375
+          ]
+        },
+        "bilateral": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 2042.166500003077,
+          "samples_ms": [
+            2042.166500003077
+          ]
+        },
+        "median": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 2102.699799987022,
+          "samples_ms": [
+            2102.699799987022
+          ]
+        }
+      }
+    },
+    {
+      "id": "room_204",
+      "level": "mild",
+      "radius": 1.2,
+      "expected": "ROOM 204",
+      "quality": {
+        "brightness": 0.7344,
+        "sharpness": 0.1095,
+        "score": 0.4449
+      },
+      "methods": {
+        "original": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1999.9488999601454,
+          "samples_ms": [
+            1999.9488999601454
+          ]
+        },
+        "unsharp_0.6": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 2011.1339999712072,
+          "samples_ms": [
+            2011.1339999712072
+          ]
+        },
+        "unsharp_1.2": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1929.048000019975,
+          "samples_ms": [
+            1929.048000019975
+          ]
+        },
+        "bilateral": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1962.4609999591485,
+          "samples_ms": [
+            1962.4609999591485
+          ]
+        },
+        "median": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1772.814100026153,
+          "samples_ms": [
+            1772.814100026153
+          ]
+        }
+      }
+    },
+    {
+      "id": "room_204",
+      "level": "moderate",
+      "radius": 2.5,
+      "expected": "ROOM 204",
+      "quality": {
+        "brightness": 0.7344,
+        "sharpness": 0.0143,
+        "score": 0.3973
+      },
+      "methods": {
+        "original": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1809.360800019931,
+          "samples_ms": [
+            1809.360800019931
+          ]
+        },
+        "unsharp_0.6": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1887.2993999975733,
+          "samples_ms": [
+            1887.2993999975733
+          ]
+        },
+        "unsharp_1.2": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1734.70960004488,
+          "samples_ms": [
+            1734.70960004488
+          ]
+        },
+        "bilateral": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1862.9309000098146,
+          "samples_ms": [
+            1862.9309000098146
+          ]
+        },
+        "median": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1719.126799958758,
+          "samples_ms": [
+            1719.126799958758
+          ]
+        }
+      }
+    },
+    {
+      "id": "room_204",
+      "level": "severe",
+      "radius": 5,
+      "expected": "ROOM 204",
+      "quality": {
+        "brightness": 0.7344,
+        "sharpness": 0.0027,
+        "score": 0.3915
+      },
+      "methods": {
+        "original": {
+          "text": "ROOM 2 204",
+          "cer": 0.25,
+          "median_ms": 1750.7026999955997,
+          "samples_ms": [
+            1750.7026999955997
+          ]
+        },
+        "unsharp_0.6": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1944.5079999859445,
+          "samples_ms": [
+            1944.5079999859445
+          ]
+        },
+        "unsharp_1.2": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1726.796499977354,
+          "samples_ms": [
+            1726.796499977354
+          ]
+        },
+        "bilateral": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1862.2020999900997,
+          "samples_ms": [
+            1862.2020999900997
+          ]
+        },
+        "median": {
+          "text": "ROOM 204",
+          "cer": 0.0,
+          "median_ms": 1909.4713000231422,
+          "samples_ms": [
+            1909.4713000231422
+          ]
+        }
+      }
+    },
+    {
+      "id": "arabic_exit",
+      "level": "sharp",
+      "radius": 0,
+      "expected": "مخرج الطوارئ",
+      "quality": {
+        "brightness": 0.314,
+        "sharpness": 1.0,
+        "score": 0.9308
+      },
+      "methods": {
+        "original": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 2335.151399951428,
+          "samples_ms": [
+            2335.151399951428
+          ]
+        },
+        "unsharp_0.6": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 2208.2090999465436,
+          "samples_ms": [
+            2208.2090999465436
+          ]
+        },
+        "unsharp_1.2": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 1967.9248000029474,
+          "samples_ms": [
+            1967.9248000029474
+          ]
+        },
+        "bilateral": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 1881.8179999943823,
+          "samples_ms": [
+            1881.8179999943823
+          ]
+        },
+        "median": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 2006.991000031121,
+          "samples_ms": [
+            2006.991000031121
+          ]
+        }
+      }
+    },
+    {
+      "id": "arabic_exit",
+      "level": "mild",
+      "radius": 1.2,
+      "expected": "مخرج الطوارئ",
+      "quality": {
+        "brightness": 0.314,
+        "sharpness": 0.0902,
+        "score": 0.4759
+      },
+      "methods": {
+        "original": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 1973.8432000158355,
+          "samples_ms": [
+            1973.8432000158355
+          ]
+        },
+        "unsharp_0.6": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 1988.4629999869503,
+          "samples_ms": [
+            1988.4629999869503
+          ]
+        },
+        "unsharp_1.2": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 2053.9882999728434,
+          "samples_ms": [
+            2053.9882999728434
+          ]
+        },
+        "bilateral": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 2093.4381000115536,
+          "samples_ms": [
+            2093.4381000115536
+          ]
+        },
+        "median": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 2025.295500003267,
+          "samples_ms": [
+            2025.295500003267
+          ]
+        }
+      }
+    },
+    {
+      "id": "arabic_exit",
+      "level": "moderate",
+      "radius": 2.5,
+      "expected": "مخرج الطوارئ",
+      "quality": {
+        "brightness": 0.314,
+        "sharpness": 0.0107,
+        "score": 0.4362
+      },
+      "methods": {
+        "original": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 2171.6387000051327,
+          "samples_ms": [
+            2171.6387000051327
+          ]
+        },
+        "unsharp_0.6": {
+          "text": "مخرج ا الطوارئ",
+          "cer": 0.16666666666666666,
+          "median_ms": 2288.6272000032477,
+          "samples_ms": [
+            2288.6272000032477
+          ]
+        },
+        "unsharp_1.2": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 2039.555199968163,
+          "samples_ms": [
+            2039.555199968163
+          ]
+        },
+        "bilateral": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 1969.9246999807656,
+          "samples_ms": [
+            1969.9246999807656
+          ]
+        },
+        "median": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 1962.0931000099517,
+          "samples_ms": [
+            1962.0931000099517
+          ]
+        }
+      }
+    },
+    {
+      "id": "arabic_exit",
+      "level": "severe",
+      "radius": 5,
+      "expected": "مخرج الطوارئ",
+      "quality": {
+        "brightness": 0.314,
+        "sharpness": 0.0018,
+        "score": 0.4317
+      },
+      "methods": {
+        "original": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 1988.4709999896586,
+          "samples_ms": [
+            1988.4709999896586
+          ]
+        },
+        "unsharp_0.6": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 2267.994199995883,
+          "samples_ms": [
+            2267.994199995883
+          ]
+        },
+        "unsharp_1.2": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 2097.232600033749,
+          "samples_ms": [
+            2097.232600033749
+          ]
+        },
+        "bilateral": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 1875.9331000037491,
+          "samples_ms": [
+            1875.9331000037491
+          ]
+        },
+        "median": {
+          "text": "مخرج الطوارئ",
+          "cer": 0.0,
+          "median_ms": 1904.2906000395305,
+          "samples_ms": [
+            1904.2906000395305
+          ]
+        }
+      }
+    }
+  ]
+}

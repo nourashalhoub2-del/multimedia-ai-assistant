@@ -79,6 +79,24 @@ def test_transcribe_success_with_injected_model(tmp_path: Path) -> None:
     }
 
 
+def test_english_only_checkpoint_refuses_arabic(tmp_path: Path) -> None:
+    fake = _FakeModel()
+    fake.supported_languages = ["en"]
+    stt = FasterWhisperStt(str(tmp_path), model_factory=lambda *_: fake)
+    assert stt.languages == frozenset({"en"})
+    with pytest.raises(UnsupportedSpeechLanguage):
+        stt.transcribe(validate_wav(_wav_16k()), "ar")
+    assert fake.calls == 0
+
+
+@pytest.mark.parametrize("language", ["en", "ar"])
+def test_multilingual_checkpoint_preserves_selected_language(tmp_path: Path, language: str) -> None:
+    fake = _FakeModel()
+    fake.supported_languages = ["en", "ar"]
+    stt = FasterWhisperStt(str(tmp_path), model_factory=lambda *_: fake)
+    assert stt.transcribe(validate_wav(_wav_16k()), language).language == language
+
+
 @pytest.mark.parametrize(
     ("segments", "expected"),
     [

@@ -15,6 +15,7 @@ import '../livekit/operator_messages.dart';
 import '../livekit/publisher_consent.dart';
 import '../platform/screen_wake_lock.dart';
 import '../platform/warning_haptics.dart';
+import '../diagnostics/warning_diagnostics.dart';
 import '../session/capabilities.dart';
 import '../session/answer_language_guard.dart';
 import '../session/owner_session.dart';
@@ -115,17 +116,18 @@ class _CameraScreenState extends State<CameraScreen>
   late final ProactiveAlertPoller _alertPoller;
   late final ProactiveAlertAnnouncer _alertAnnouncer = ProactiveAlertAnnouncer(
     _answerPlayback,
-    haptics: const SystemWarningHaptics(),
+    haptics: _warningHaptics,
     sounds: _warningSoundOutput,
     translateLabel: _labelLocalizer.translate,
+    audioBusy: () => _voice.isPlaying || _readTextInFlight ||
+        _voice.state.phase == VoiceQuestionPhase.recording ||
+        _voice.state.phase == VoiceQuestionPhase.thinking,
   );
   late final DetectorLabelLocalizer _labelLocalizer =
       widget.labelLocalizer ?? DetectorLabelLocalizer();
   late final SystemWarningSoundOutput _warningSoundOutput =
       SystemWarningSoundOutput();
-  late final WarningToneRepeater _warningToneRepeater = WarningToneRepeater(
-    _warningSoundOutput.play,
-  );
+  final SystemWarningHaptics _warningHaptics = SystemWarningHaptics();
   final ObjectAnnouncementDeduplicator _announcementDeduplicator =
       ObjectAnnouncementDeduplicator();
   final ObjectAnnouncementDeduplicator _textAnnouncementDeduplicator =
@@ -171,6 +173,10 @@ class _CameraScreenState extends State<CameraScreen>
     _preferences.addListener(_handlePreferencesChanged);
     _liveKitPublisher.phaseNotifier.addListener(_handlePublisherPhaseChanged);
     _voice.onStateChanged = (_) {
+      if (!mounted) return;
+      _alertAnnouncer.cancel();
+      _warningHaptics.cancel();
+      unawaited(_warningSoundOutput.stop());
       if (mounted) setState(() {});
     };
     _detectionPoller = LiveDetectionPoller(
@@ -209,20 +215,31 @@ class _CameraScreenState extends State<CameraScreen>
       );
     }
     if (!_preferences.automaticWarnings) {
+      _alertAnnouncer.cancel();
+      _warningHaptics.cancel();
+      unawaited(_warningSoundOutput.stop());
       _latestAlert = null;
       unawaited(_answerPlayback.stop());
     }
     if (!_preferences.warningSounds) {
-      _warningToneRepeater.stop();
       unawaited(_warningSoundOutput.stop());
+    }
+    if (!_preferences.vibrateOnWarnings) {
+      _warningHaptics.cancel();
     }
     if (mounted) setState(() {});
   }
 
   void _handleProactiveAlerts(List<ProactiveAlert> alerts) {
-    if (!mounted || alerts.isEmpty || !_preferences.automaticWarnings) return;
-    final announced = alerts.where((alert) => alert.announce).toList();
-    if (announced.isEmpty) return;
+    warningDiagnostic('dispatch events=${alerts.length} automatic=${_preferences.automaticWarnings} sound=${_preferences.warningSounds} vibration=${_preferences.vibrateOnWarnings}');
+    if (!mounted || _phase != _CameraPhase.active || _ownerSession == null ||
+        alerts.isEmpty || !_preferences.automaticWarnings) {
+      return;
+    }
+    final owner = _ownerSession;
+    final announced = alerts.where((alert) => alert.announce &&
+        freshProactiveAlert(alert, DateTime.now())).toList();
+    if (announced.isEmpty) { warningDiagnostic('suppressed no_fresh_announceable_event'); return; }
     setState(() => _latestAlert = announced.last);
     unawaited(
       _alertAnnouncer
@@ -232,8 +249,10 @@ class _CameraScreenState extends State<CameraScreen>
             languageCode: Localizations.localeOf(context).languageCode,
             vibrate: _preferences.vibrateOnWarnings,
             playSounds: _preferences.warningSounds,
+            shouldContinue: () => mounted && identical(_ownerSession, owner) &&
+                _phase == _CameraPhase.active && _preferences.automaticWarnings,
           )
-          .catchError((Object _) {}),
+          .catchError((Object error) => warningDiagnostic('dispatch_failed ${error.runtimeType}')),
     );
   }
 
@@ -243,11 +262,14 @@ class _CameraScreenState extends State<CameraScreen>
         !_liveKitPublisher.isConnected) {
       return;
     }
-    setState(() => _latestObservation = observation);
-    _warningToneRepeater.observe(
-      observation,
-      enabled: _preferences.automaticWarnings && _preferences.warningSounds,
-    );
+    setState(() {
+      _latestObservation = observation;
+      if (_latestAlert?.type == 'proximity' && (observation == null ||
+          !freshWarningObservation(observation, DateTime.now()) ||
+          !observation.detections.any(largeInView))) {
+        _latestAlert = null;
+      }
+    });
     if (_announceObjects && observation != null) {
       unawaited(_announceNewEvidence(observation));
     }
@@ -297,6 +319,9 @@ class _CameraScreenState extends State<CameraScreen>
     final owner = _ownerSession;
     if (owner == null || _readTextInFlight) return;
     setState(() => _readTextInFlight = true);
+    _alertAnnouncer.cancel();
+    _warningHaptics.cancel();
+    await _warningSoundOutput.stop();
     try {
       final reading = await _sessionDataClient.readLatestText(owner);
       if (!mounted) return;
@@ -619,7 +644,8 @@ class _CameraScreenState extends State<CameraScreen>
   (LocalCameraSession?, OwnerSession?) _detachSessions() {
     _operation += 1;
     _detectionPoller.stop(clear: false);
-    _warningToneRepeater.stop();
+    _alertAnnouncer.cancel();
+    _warningHaptics.cancel();
     unawaited(_warningSoundOutput.stop());
     _alertPoller.stop();
     _latestObservation = null;
@@ -735,7 +761,7 @@ class _CameraScreenState extends State<CameraScreen>
     return owner.consent.microphone &&
         capabilities != null &&
         capabilities.canAskByVoice &&
-        capabilities.answerProvider == 'local_smol';
+        capabilities.hasVoiceAnswerProvider;
   }
 
   String _answerLanguageCode(BuildContext context) {
@@ -772,7 +798,7 @@ class _CameraScreenState extends State<CameraScreen>
       case ComponentAvailability.notLoaded:
         break;
     }
-    if (capabilities.answerProvider != 'local_smol') {
+    if (!capabilities.hasVoiceAnswerProvider) {
       return l10n.voiceAnswerModelNotConfigured;
     }
     return null;
@@ -868,6 +894,8 @@ class _CameraScreenState extends State<CameraScreen>
                 ocrLines: _latestObservation!.ocrLines,
                 labelTranslations: _labelLocalizer.arabicLabels,
                 languageCode: Localizations.localeOf(context).languageCode,
+                  warnLargeObjects: _serverAlertsEnabled && _preferences.automaticWarnings &&
+                      freshWarningObservation(_latestObservation!, DateTime.now()),
               ),
             if (streaming)
               PositionedDirectional(

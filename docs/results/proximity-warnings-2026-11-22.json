@@ -1,0 +1,94 @@
+{
+  "assessment": "Genuine code gaps plus disabled configuration; activation alone was insufficient.",
+  "prior_gaps": [
+    "YOLOv8n COCO has no wall or closed-door labels used by the old parking warning path.",
+    "New-object deltas do not detect an already-known object filling more of the image.",
+    "The Flutter overlay used one teal color; local repeating tones lacked freshness/confidence guards.",
+    "Warning audio could overlap answer audio; near-duplicate memory refresh retained old detection geometry."
+  ],
+  "implementation": {
+    "message": "Large chair in camera view. Distance unknown.",
+    "cue": "Image occupancy only, never measured physical distance or safe-navigation evidence.",
+    "minimum_confidence": 0.6,
+    "minimum_normalized_area": 0.4,
+    "maximum_frame_age_seconds": 5,
+    "cooldown_seconds": 20,
+    "trigger": "First large view or fresh small/absent-to-large transition; continuous large views stay silent.",
+    "duplicate_behavior": "Exact duplicates do not repeat; semantic duplicates use fresh detections and retained observation id.",
+    "flutter": "Red eligible boxes, existing synthesized obstacle tone, three-short-pulse vibration, English/Arabic speech; no area-dependent repeating tones in Assist.",
+    "busy_behavior": "Warning audio suppressed while answer/text reading/voice recording is busy; vibration may still occur.",
+    "lifecycle": "Late poll responses ignored; session stop/expiry and disable cancel queued output and further haptic pulses."
+  },
+  "launcher": "C:\\viewsense-models\\backend-demo312\\start-viewsense-demo.cmd",
+  "backup_suffix": ".before-proximity.bak",
+  "flags": {
+    "PROACTIVE_ALERTS_ENABLED": true,
+    "ALERT_PROXIMITY_ONLY": true,
+    "ALERT_MIN_CONFIDENCE": 0.6,
+    "ALERT_POSSIBLE_MIN_CONFIDENCE": 0.35,
+    "ALERT_COOLDOWN_SECONDS": 20,
+    "ALERT_CLOSED_DOOR_MIN_PROBABILITY": 1,
+    "ALERT_OBSTACLE_CLASSES": "person,chair,bench,bicycle,car,dog,suitcase,potted plant,dining table,couch,bed,tv,bottle,cup,laptop"
+  },
+  "preservation": "Only the old proactive-alerts line was replaced in the local launcher. Exact reverse-replacement check preserved OCR, YOLO, OpenCLIP, rotation, blur, auth and sampling configuration.",
+  "tests": {
+    "backend": {
+      "passed": 150,
+      "coverage": "Rules, normal/large/uncertain/stale/future/duplicate input, cooldown/rearm, near-duplicate box refresh, owner/session routing, consent, end cleanup, sampler and serialization."
+    },
+    "real_model": "Existing YOLOv8n model: normal generated chair scene silent; large laptop scene warned; duplicate and stale input silent; 401/403/end verified. A tightly cropped chair was not detected; no warning was fabricated.",
+    "flutter": {
+      "passed": 85,
+      "coverage": "Actual red pixel rendering, synthesized PCM tones, haptic calls/cancellation, English/Arabic phrases, stale event filtering, muted server batches, polling generation, answer-audio priority and camera lifecycle."
+    },
+    "analyzer": "No errors or warnings with --no-fatal-infos; existing Material import deprecation infos remain.",
+    "dashboard": "2 alert-panel tests and TypeScript checking passed; proximity added to the existing alert type union.",
+    "android_build": "Final arm64 debug build successful with Gradle --offline, no pub fetch and SDK downloads disabled.",
+    "diff_check": "passed"
+  },
+  "apk": "C:\\Users\\HP\\Desktop\\multimedia-ai-assistant\\frontend\\mobile_flutter\\build\\app\\outputs\\flutter-apk\\app-debug.apk",
+  "apk_api_base": "http://10.0.0.18:8000/api/v1/",
+  "apk_sha256": "1DA17E4CBD0B8A3A6F6351E714519975E786D750E1BD8A9E39CB5C48D65981F0",
+  "phone": {
+    "serial": "R58R724TFLP",
+    "last_adb_state": "unauthorized",
+    "installed": false,
+    "physical_audio_vibration_verified": false,
+    "limitation": "Two authorization attempts did not yield an authorized ADB device. Installation was not attempted against an unauthorized phone."
+  },
+  "running_demo_restarted": false,
+  "remaining_limitations": [
+    "Cold model loading or slow frames may suppress warnings until fresh observations arrive.",
+    "Large apparent size is affected by object type, cropping, zoom and viewpoint; no depth sensor or distance calibration was added.",
+    "Detection misses and false positives remain possible; silence does not establish that a view or route is clear.",
+    "Red overlay painting and sound/haptic dispatch were verified automatically; on-device alignment, audibility and vibration still require physical verification.",
+    "Native haptic pulses already delivered cannot be retracted; subsequent pulses are cancelled."
+  ],
+  "project_root": "C:\\Users\\HP\\Desktop\\multimedia-ai-assistant",
+  "changed_files": [
+    "backend/app/config.py",
+    "backend/app/main.py",
+    "backend/app/schemas/alerts.py",
+    "backend/app/services/alerts/service.py",
+    "backend/app/services/vision/ingestion.py",
+    "backend/tests/test_proximity_alerts.py",
+    "backend/tests/test_image_similarity_ingest.py",
+    "backend/tests/integration/test_proximity_alerts_real.py",
+    "frontend/mobile_flutter/lib/api/live_detections.dart",
+    "frontend/mobile_flutter/lib/api/proactive_alert_poller.dart",
+    "frontend/mobile_flutter/lib/platform/warning_haptics.dart",
+    "frontend/mobile_flutter/lib/screens/camera_screen.dart",
+    "frontend/mobile_flutter/lib/speech/proactive_alert_announcer.dart",
+    "frontend/mobile_flutter/lib/speech/voice_question_controller.dart",
+    "frontend/mobile_flutter/lib/speech/warning_sounds.dart",
+    "frontend/mobile_flutter/lib/widgets/detection_overlay.dart",
+    "frontend/mobile_flutter/test/proactive_alerts_test.dart",
+    "frontend/mobile_flutter/test/proximity_warning_test.dart",
+    "frontend/dashboard/src/api/client.ts",
+    "docs/api-additions-2026-11.md"
+  ],
+  "dependencies_changed": false,
+  "models_downloaded": false,
+  "committed": false,
+  "pushed": false
+}

@@ -393,6 +393,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Phone speech is unavailable. Text answer is still shown.';
 
   @override
+  String get voiceArabicVoiceMissing =>
+      'No installed Arabic phone voice is available. Install an Arabic voice in Android text-to-speech settings. The text answer is still shown.';
+
+  @override
   String get settingsTitle => 'Settings';
 
   @override

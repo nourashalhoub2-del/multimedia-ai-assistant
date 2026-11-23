@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:viewsense_flutter/session/answer_language_guard.dart';
 import 'package:viewsense_flutter/session/capabilities.dart';
 
-BackendCapabilities _caps(Map<String, String> cert) {
+BackendCapabilities _caps(Map<String, String> cert, {String provider = 'local_smol'}) {
   return BackendCapabilities(
     objectDetection: ComponentAvailability.notConfigured,
     textReading: ComponentAvailability.notConfigured,
@@ -11,13 +11,21 @@ BackendCapabilities _caps(Map<String, String> cert) {
     frameAnalysisEnabled: true,
     voiceQuestionsEnabled: true,
     liveStreamingEnabled: true,
-    answerProvider: 'local_smol',
+    answerProvider: provider,
     answerLanguages: const ['en'],
     answerLanguageCertification: cert,
   );
 }
 
 void main() {
+  test('grounded and local model providers support voice answers; unknown stays disabled', () {
+    for (final provider in ['grounded', 'local_smol']) {
+      final caps = _caps({'en': 'certified'}, provider: provider);
+      expect(caps.canAskByVoice && caps.hasVoiceAnswerProvider, isTrue);
+    }
+    expect(_caps({}, provider: 'mock').hasVoiceAnswerProvider, isFalse);
+    expect(_caps({}, provider: '').hasVoiceAnswerProvider, isFalse);
+  });
   test('Arabic locale uses English answer when Arabic not certified', () {
     final guard = AnswerLanguageGuard(_caps({
       'en': 'certified',

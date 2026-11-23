@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 
 import '../api/session_data_client.dart';
+import '../diagnostics/warning_diagnostics.dart';
 
 enum WarningVibrationPattern { doorTwoShort, signOneLong, obstacleThreeShort }
 
@@ -11,6 +12,7 @@ WarningVibrationPattern? warningVibrationPattern(ProactiveAlert alert) =>
       'closed_door' => WarningVibrationPattern.doorTwoShort,
       'sign' => WarningVibrationPattern.signOneLong,
       'new_object' => WarningVibrationPattern.obstacleThreeShort,
+      'proximity' => WarningVibrationPattern.obstacleThreeShort,
       _ => null,
     };
 
@@ -19,26 +21,13 @@ abstract interface class WarningHaptics {
 }
 
 class SystemWarningHaptics implements WarningHaptics {
-  const SystemWarningHaptics();
+  static const channel = MethodChannel('viewsense/warning_haptics');
+
+  void cancel() => unawaited(channel.invokeMethod<void>('cancel')
+      .catchError((Object error) => warningDiagnostic('vibration_cancel_failed ${error.runtimeType}')));
 
   @override
   Future<void> vibrate(WarningVibrationPattern pattern) async {
-    switch (pattern) {
-      case WarningVibrationPattern.doorTwoShort:
-        await _shortPulses(2);
-      case WarningVibrationPattern.signOneLong:
-        await HapticFeedback.heavyImpact();
-      case WarningVibrationPattern.obstacleThreeShort:
-        await _shortPulses(3);
-    }
-  }
-
-  Future<void> _shortPulses(int count) async {
-    for (var index = 0; index < count; index++) {
-      await HapticFeedback.lightImpact();
-      if (index + 1 < count) {
-        await Future<void>.delayed(const Duration(milliseconds: 120));
-      }
-    }
+    await channel.invokeMethod<void>('vibrate', {'pattern': pattern.name});
   }
 }

@@ -34,6 +34,8 @@ from app.services.alerts.change import FrameSignature, change_score, frame_signa
 from app.services.alerts.door import DoorPromptScorer
 
 TEMPLATES: dict[tuple[AlertType, bool], str] = {
+    ("proximity", True): "Large {value} in camera view. Distance unknown.",
+    ("proximity", False): "Possible large {value} in camera view. Distance unknown.",
     ("closed_door", True): "Closed door detected ahead.",
     ("closed_door", False): "Possible closed door detected ahead.",
     ("wall", True): "Wall close ahead.",
@@ -49,6 +51,8 @@ TEMPLATES: dict[tuple[AlertType, bool], str] = {
 }
 
 SPOKEN_TEMPLATES: dict[tuple[AlertType, bool], str] = {
+    ("proximity", True): "Large {value} in view. Distance unknown.",
+    ("proximity", False): "Possible large {value} in view. Distance unknown.",
     ("closed_door", True): "Closed door ahead.",
     ("closed_door", False): "Maybe a closed door ahead.",
     ("wall", True): "Wall close ahead.",
@@ -110,6 +114,7 @@ DEFAULT_OBSTACLE_LABELS = (
 
 @dataclass(frozen=True)
 class AlertPolicy:
+    proximity_only: bool = False
     min_confidence: float = 0.6
     possible_min_confidence: float = 0.35
     cooldown_seconds: float = 20.0
@@ -164,6 +169,7 @@ class _SessionState:
     baseline_set: bool = False
     texts: dict[str, str] = field(default_factory=dict)  # norm -> display
     labels: set[str] = field(default_factory=set)
+    proximity_labels: set[str] = field(default_factory=set)
     signature: FrameSignature | None = None
     signs: set[str] = field(default_factory=set)
     last_alerted: dict[str, datetime] = field(default_factory=dict)
@@ -189,9 +195,16 @@ class ProactiveAlertService:
 
     # ----- configuration -------------------------------------------------------------
 
+    @property
+    def proximity_only(self) -> bool:
+        return self._policy.proximity_only
+
     def set_enabled(self, session_id: UUID, enabled: bool) -> None:
         with self._lock:
-            self._state(session_id).enabled = enabled
+            state = self._state(session_id)
+            if state.enabled != enabled:
+                state.proximity_labels.clear()
+            state.enabled = enabled
 
     def is_enabled(self, session_id: UUID) -> bool:
         with self._lock:
@@ -207,6 +220,8 @@ class ProactiveAlertService:
         preview_rgb: tuple[bytes, int, int] | None = None,
     ) -> list[AlertEvent]:
         """Compare a stored frame with the session's previous one; return new alerts."""
+        if self._policy.proximity_only:
+            return self.observe_proximity(evidence)
         p = self._policy
         texts = self._usable(((line.text, line.confidence) for line in evidence.ocr_lines))
         labels = self._usable(((d.label, d.confidence) for d in evidence.detections))
@@ -263,6 +278,8 @@ class ProactiveAlertService:
 
     def observe_door(self, evidence: FrameEvidence) -> list[AlertEvent]:
         """Evaluate only the embedding-based door warning for an unstored frame."""
+        if self._policy.proximity_only:
+            return self.observe_proximity(evidence)
         score = self._score_door(evidence)
         if score is None:
             return []
@@ -272,6 +289,34 @@ class ProactiveAlertService:
             if not state.enabled:
                 return []
             return self._emit(state, evidence, [("closed_door", "closed", "", score, True, False)], now)
+
+    def observe_proximity(self, evidence: FrameEvidence) -> list[AlertEvent]:
+        """A large, confident box is a visual cue, never a measured distance.
+
+        Fresh normal views rearm the edge trigger. A continuous large detection
+        stays silent even after cooldown, including semantically duplicate frames.
+        Constants are mirrored by Flutter's largeInView helper for red overlays.
+        """
+        now = self._clock()
+        age = (now - evidence.captured_at).total_seconds()
+        provenance = evidence.provenance
+        if age < 0 or age > 5 or provenance is None or provenance.detection.status != "ok":
+            return []
+        large: dict[str, float] = {}
+        for detection in evidence.detections:
+            label = _norm(detection.label)
+            box = detection.bbox
+            area = (box.x_max-box.x_min) * (box.y_max-box.y_min)
+            if label in self._obstacle_labels and detection.confidence >= self._policy.min_confidence and area >= 0.40:
+                large[label] = max(large.get(label, 0.0), detection.confidence)
+        with self._lock:
+            state = self._state(evidence.session_id)
+            new = set(large) - state.proximity_labels
+            state.proximity_labels = set(large)
+            if not state.enabled:
+                return []
+            candidates = [("proximity", label, label, large[label], True, True) for label in sorted(new)]
+            return self._emit(state, evidence, candidates, now)
 
     # ----- polling / lifecycle ----------------------------------------------------------
 

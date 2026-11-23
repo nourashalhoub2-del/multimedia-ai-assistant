@@ -1,0 +1,3409 @@
+{
+  "model": "yolov8n.onnx@8.4.212",
+  "threshold": 0.35,
+  "iou": 0.5,
+  "repeats": 3,
+  "annotation_note": "Manual boxes on existing 768x512 generated fixtures; no people/private photos. Door is outside COCO. Visible dining tables are ignored rather than called false positives. All other unmatched detections are counted as false positives at confidence >=0.35, IoU >=0.5 for a match.",
+  "blur": [
+    {
+      "id": "office",
+      "level": "sharp",
+      "baseline_quality": {
+        "brightness": 0.5991,
+        "sharpness": 1.0,
+        "score": 0.9803,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.5991,
+        "sharpness": 1.0,
+        "score": 0.9803,
+        "mild_blur": false
+      },
+      "baseline_issues": [],
+      "improved_issues": [],
+      "quality_median_ms": 11.10920001519844,
+      "detection": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "chair"
+        ],
+        "median_ms": 105.31059995992109,
+        "samples_ms": [
+          111.10049998387694,
+          105.31059995992109,
+          100.92580004129559
+        ],
+        "enhance_ms": 0.000900006853044033,
+        "detections": [
+          {
+            "label": "chair",
+            "confidence": 0.952101469039917,
+            "box": [
+              151.81878662109375,
+              254.1859130859375,
+              312.872900390625,
+              493.6335205078125
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "baseline_quality_median_ms": 12.142299965489656,
+      "improved_quality_median_ms": 11.61119999596849
+    },
+    {
+      "id": "office",
+      "level": "mild",
+      "baseline_quality": {
+        "brightness": 0.5992,
+        "sharpness": 0.0364,
+        "score": 0.4985,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.5992,
+        "sharpness": 0.0364,
+        "score": 0.4985,
+        "mild_blur": true
+      },
+      "baseline_issues": [
+        "image_blurry"
+      ],
+      "improved_issues": [
+        "image_blurry",
+        "image_mild_blur"
+      ],
+      "quality_median_ms": 11.807999981101602,
+      "detection": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "chair"
+        ],
+        "median_ms": 138.10229999944568,
+        "samples_ms": [
+          138.89850000850856,
+          138.10229999944568,
+          109.89520000293851
+        ],
+        "enhance_ms": 0.00100000761449337,
+        "detections": [
+          {
+            "label": "chair",
+            "confidence": 0.951977014541626,
+            "box": [
+              152.2431884765625,
+              254.10432128906248,
+              313.0796630859375,
+              492.712939453125
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "baseline_quality_median_ms": 11.268400005064905,
+      "improved_quality_median_ms": 11.533299984876066
+    },
+    {
+      "id": "office",
+      "level": "severe",
+      "baseline_quality": {
+        "brightness": 0.5993,
+        "sharpness": 0.0018,
+        "score": 0.4811,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.5993,
+        "sharpness": 0.0018,
+        "score": 0.4811,
+        "mild_blur": false
+      },
+      "baseline_issues": [
+        "image_blurry"
+      ],
+      "improved_issues": [
+        "image_blurry"
+      ],
+      "quality_median_ms": 12.32710003387183,
+      "detection": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "chair"
+        ],
+        "median_ms": 107.87099995650351,
+        "samples_ms": [
+          105.71299999719486,
+          107.87099995650351,
+          114.17199997231364
+        ],
+        "enhance_ms": 0.000800006091594696,
+        "detections": [
+          {
+            "label": "chair",
+            "confidence": 0.9129045605659485,
+            "box": [
+              150.06497497558593,
+              250.12119140624998,
+              312.6476806640625,
+              492.98554687499995
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "baseline_quality_median_ms": 11.062700010370463,
+      "improved_quality_median_ms": 10.697000019717962
+    },
+    {
+      "id": "bottle_cup",
+      "level": "sharp",
+      "baseline_quality": {
+        "brightness": 0.7673,
+        "sharpness": 0.3936,
+        "score": 0.5539,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.7673,
+        "sharpness": 0.3936,
+        "score": 0.5539,
+        "mild_blur": false
+      },
+      "baseline_issues": [],
+      "improved_issues": [],
+      "quality_median_ms": 11.08399999793619,
+      "detection": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 1,
+        "matched": [
+          "cup",
+          "bottle"
+        ],
+        "median_ms": 103.51939999964088,
+        "samples_ms": [
+          102.15429996605963,
+          104.29579997435212,
+          103.51939999964088
+        ],
+        "enhance_ms": 0.000600004568696022,
+        "detections": [
+          {
+            "label": "cup",
+            "confidence": 0.934395432472229,
+            "box": [
+              422.22421875,
+              265.91473388671875,
+              635.8596679687499,
+              448.4654663085937
+            ],
+            "normalized": false
+          },
+          {
+            "label": "bottle",
+            "confidence": 0.6919801235198975,
+            "box": [
+              179.27684326171874,
+              22.066973876953124,
+              324.64467773437497,
+              457.96596679687497
+            ],
+            "normalized": false
+          },
+          {
+            "label": "cup",
+            "confidence": 0.4698701500892639,
+            "box": [
+              179.0608154296875,
+              71.96473388671875,
+              323.99611816406247,
+              452.9366821289062
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.41138333082199097,
+            "box": [
+              1.5919921874999998,
+              327.320068359375,
+              762.9949951171875,
+              502.24592285156245
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "baseline_quality_median_ms": 11.859799968078732,
+      "improved_quality_median_ms": 11.897100019268692
+    },
+    {
+      "id": "bottle_cup",
+      "level": "mild",
+      "baseline_quality": {
+        "brightness": 0.7673,
+        "sharpness": 0.0202,
+        "score": 0.3672,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.7673,
+        "sharpness": 0.0202,
+        "score": 0.3672,
+        "mild_blur": true
+      },
+      "baseline_issues": [
+        "image_blurry"
+      ],
+      "improved_issues": [
+        "image_blurry",
+        "image_mild_blur"
+      ],
+      "quality_median_ms": 10.542200005147606,
+      "detection": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "cup",
+          "bottle"
+        ],
+        "median_ms": 102.63490001671016,
+        "samples_ms": [
+          104.59260002244264,
+          102.63490001671016,
+          100.74729996267706
+        ],
+        "enhance_ms": 0.0007999478839337826,
+        "detections": [
+          {
+            "label": "cup",
+            "confidence": 0.9404438138008118,
+            "box": [
+              421.9342529296875,
+              265.72540283203125,
+              636.3870849609375,
+              448.3978637695312
+            ],
+            "normalized": false
+          },
+          {
+            "label": "bottle",
+            "confidence": 0.8325752019882202,
+            "box": [
+              179.006103515625,
+              19.484124755859373,
+              325.0571044921875,
+              458.3952392578125
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.4766088128089905,
+            "box": [
+              0.6826904296874999,
+              334.38369140624997,
+              767.5201904296874,
+              501.58710937499995
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "baseline_quality_median_ms": 11.381099990103394,
+      "improved_quality_median_ms": 11.667300015687943
+    },
+    {
+      "id": "bottle_cup",
+      "level": "severe",
+      "baseline_quality": {
+        "brightness": 0.7673,
+        "sharpness": 0.0013,
+        "score": 0.3578,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.7673,
+        "sharpness": 0.0013,
+        "score": 0.3578,
+        "mild_blur": false
+      },
+      "baseline_issues": [
+        "image_blurry"
+      ],
+      "improved_issues": [
+        "image_blurry"
+      ],
+      "quality_median_ms": 10.56819997029379,
+      "detection": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "cup",
+          "bottle"
+        ],
+        "median_ms": 100.82689998671412,
+        "samples_ms": [
+          100.82689998671412,
+          101.2341000023298,
+          98.3968999935314
+        ],
+        "enhance_ms": 0.0010999501682817936,
+        "detections": [
+          {
+            "label": "cup",
+            "confidence": 0.8510621786117554,
+            "box": [
+              420.9180908203125,
+              262.8519287109375,
+              642.4083984375,
+              448.1637451171875
+            ],
+            "normalized": false
+          },
+          {
+            "label": "bottle",
+            "confidence": 0.7580224275588989,
+            "box": [
+              178.7597900390625,
+              17.709741210937498,
+              328.6554931640625,
+              454.026708984375
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "baseline_quality_median_ms": 11.199100001249462,
+      "improved_quality_median_ms": 11.112999985925853
+    },
+    {
+      "id": "laptop",
+      "level": "sharp",
+      "baseline_quality": {
+        "brightness": 0.6541,
+        "sharpness": 0.9986,
+        "score": 0.9518,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.6541,
+        "sharpness": 0.9986,
+        "score": 0.9518,
+        "mild_blur": false
+      },
+      "baseline_issues": [],
+      "improved_issues": [],
+      "quality_median_ms": 10.39769995259121,
+      "detection": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "laptop"
+        ],
+        "median_ms": 105.3902999847196,
+        "samples_ms": [
+          104.05009996611625,
+          105.3902999847196,
+          108.70179999619722
+        ],
+        "enhance_ms": 0.000500003807246685,
+        "detections": [
+          {
+            "label": "laptop",
+            "confidence": 0.9630658030509949,
+            "box": [
+              96.5237548828125,
+              63.311206054687496,
+              652.1772216796875,
+              454.0197509765625
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.5497781038284302,
+            "box": [
+              1.072265625,
+              257.30910644531247,
+              715.4391357421874,
+              503.80576171875
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "baseline_quality_median_ms": 10.90749999275431,
+      "improved_quality_median_ms": 11.015900003258139
+    },
+    {
+      "id": "laptop",
+      "level": "mild",
+      "baseline_quality": {
+        "brightness": 0.6542,
+        "sharpness": 0.0363,
+        "score": 0.4706,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.6542,
+        "sharpness": 0.0363,
+        "score": 0.4706,
+        "mild_blur": true
+      },
+      "baseline_issues": [
+        "image_blurry"
+      ],
+      "improved_issues": [
+        "image_blurry",
+        "image_mild_blur"
+      ],
+      "quality_median_ms": 12.693999975454062,
+      "detection": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "laptop"
+        ],
+        "median_ms": 104.64259999571368,
+        "samples_ms": [
+          102.01120004057884,
+          104.70230004284531,
+          104.64259999571368
+        ],
+        "enhance_ms": 0.000800006091594696,
+        "detections": [
+          {
+            "label": "laptop",
+            "confidence": 0.9525637030601501,
+            "box": [
+              98.29700317382812,
+              62.97800903320312,
+              647.845458984375,
+              456.91743164062495
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.5192455053329468,
+            "box": [
+              1.10947265625,
+              256.561083984375,
+              715.01337890625,
+              504.01040039062497
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "baseline_quality_median_ms": 10.868800047319382,
+      "improved_quality_median_ms": 10.829600039869547
+    },
+    {
+      "id": "laptop",
+      "level": "severe",
+      "baseline_quality": {
+        "brightness": 0.6541,
+        "sharpness": 0.002,
+        "score": 0.4535,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.6541,
+        "sharpness": 0.002,
+        "score": 0.4535,
+        "mild_blur": false
+      },
+      "baseline_issues": [
+        "image_blurry"
+      ],
+      "improved_issues": [
+        "image_blurry"
+      ],
+      "quality_median_ms": 10.513700020965189,
+      "detection": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "laptop"
+        ],
+        "median_ms": 104.28610001690686,
+        "samples_ms": [
+          102.6549999951385,
+          109.36689999653026,
+          104.28610001690686
+        ],
+        "enhance_ms": 0.000600004568696022,
+        "detections": [
+          {
+            "label": "laptop",
+            "confidence": 0.9108782410621643,
+            "box": [
+              97.04721679687499,
+              56.194793701171875,
+              665.3783935546875,
+              459.153662109375
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "baseline_quality_median_ms": 10.717400000430644,
+      "improved_quality_median_ms": 10.604300012346357
+    },
+    {
+      "id": "exit_sign",
+      "level": "sharp",
+      "baseline_quality": {
+        "brightness": 0.387,
+        "sharpness": 1.0,
+        "score": 0.9745,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.387,
+        "sharpness": 1.0,
+        "score": 0.9745,
+        "mild_blur": false
+      },
+      "baseline_issues": [],
+      "improved_issues": [],
+      "quality_median_ms": 9.881100035272539,
+      "detection": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 104.80000003008172,
+        "samples_ms": [
+          104.80000003008172,
+          102.89799998281524,
+          106.57919995719567
+        ],
+        "enhance_ms": 0.000700005330145359,
+        "detections": []
+      },
+      "baseline_quality_median_ms": 10.856300010345876,
+      "improved_quality_median_ms": 11.12400001147762
+    },
+    {
+      "id": "exit_sign",
+      "level": "mild",
+      "baseline_quality": {
+        "brightness": 0.387,
+        "sharpness": 0.0635,
+        "score": 0.5062,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.387,
+        "sharpness": 0.0635,
+        "score": 0.5062,
+        "mild_blur": true
+      },
+      "baseline_issues": [
+        "image_blurry"
+      ],
+      "improved_issues": [
+        "image_blurry",
+        "image_mild_blur"
+      ],
+      "quality_median_ms": 10.480199998710304,
+      "detection": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 102.077100018505,
+        "samples_ms": [
+          102.79279999667779,
+          100.97459994722158,
+          102.077100018505
+        ],
+        "enhance_ms": 0.000700005330145359,
+        "detections": []
+      },
+      "baseline_quality_median_ms": 11.423799965996295,
+      "improved_quality_median_ms": 10.366300004534423
+    },
+    {
+      "id": "exit_sign",
+      "level": "severe",
+      "baseline_quality": {
+        "brightness": 0.3871,
+        "sharpness": 0.0017,
+        "score": 0.4753,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.3871,
+        "sharpness": 0.0017,
+        "score": 0.4753,
+        "mild_blur": false
+      },
+      "baseline_issues": [
+        "image_blurry"
+      ],
+      "improved_issues": [
+        "image_blurry"
+      ],
+      "quality_median_ms": 10.955900012049824,
+      "detection": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 103.10609999578446,
+        "samples_ms": [
+          105.6389000150375,
+          101.66539996862411,
+          103.10609999578446
+        ],
+        "enhance_ms": 0.000700005330145359,
+        "detections": []
+      },
+      "baseline_quality_median_ms": 11.429400008637458,
+      "improved_quality_median_ms": 10.920199973043054
+    },
+    {
+      "id": "room_204",
+      "level": "sharp",
+      "baseline_quality": {
+        "brightness": 0.7344,
+        "sharpness": 1.0,
+        "score": 0.8901,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.7344,
+        "sharpness": 1.0,
+        "score": 0.8901,
+        "mild_blur": false
+      },
+      "baseline_issues": [],
+      "improved_issues": [],
+      "quality_median_ms": 9.995800035540015,
+      "detection": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 102.08420001436025,
+        "samples_ms": [
+          100.8365000016056,
+          104.07190001569688,
+          102.08420001436025
+        ],
+        "enhance_ms": 0.000700005330145359,
+        "detections": []
+      },
+      "baseline_quality_median_ms": 10.391399962827563,
+      "improved_quality_median_ms": 10.051799996290356
+    },
+    {
+      "id": "room_204",
+      "level": "mild",
+      "baseline_quality": {
+        "brightness": 0.7344,
+        "sharpness": 0.1095,
+        "score": 0.4449,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.7344,
+        "sharpness": 0.1095,
+        "score": 0.4449,
+        "mild_blur": false
+      },
+      "baseline_issues": [],
+      "improved_issues": [],
+      "quality_median_ms": 10.219299991149455,
+      "detection": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 102.58829995291308,
+        "samples_ms": [
+          102.58829995291308,
+          104.04579999158159,
+          101.103900000453
+        ],
+        "enhance_ms": 0.000700005330145359,
+        "detections": []
+      },
+      "baseline_quality_median_ms": 10.55039995117113,
+      "improved_quality_median_ms": 10.836999979801476
+    },
+    {
+      "id": "room_204",
+      "level": "severe",
+      "baseline_quality": {
+        "brightness": 0.7344,
+        "sharpness": 0.0027,
+        "score": 0.3915,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.7344,
+        "sharpness": 0.0027,
+        "score": 0.3915,
+        "mild_blur": false
+      },
+      "baseline_issues": [
+        "image_blurry"
+      ],
+      "improved_issues": [
+        "image_blurry"
+      ],
+      "quality_median_ms": 10.785799997393042,
+      "detection": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 1,
+        "matched": [],
+        "median_ms": 102.65670000808313,
+        "samples_ms": [
+          100.7001000107266,
+          104.77390000596642,
+          102.65670000808313
+        ],
+        "enhance_ms": 0.000800006091594696,
+        "detections": [
+          {
+            "label": "clock",
+            "confidence": 0.6120148301124573,
+            "box": [
+              44.46826171875,
+              78.1436279296875,
+              745.5706054687499,
+              429.9267333984375
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "baseline_quality_median_ms": 10.482600016985089,
+      "improved_quality_median_ms": 10.148000030312687
+    },
+    {
+      "id": "arabic_exit",
+      "level": "sharp",
+      "baseline_quality": {
+        "brightness": 0.314,
+        "sharpness": 1.0,
+        "score": 0.9308,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.314,
+        "sharpness": 1.0,
+        "score": 0.9308,
+        "mild_blur": false
+      },
+      "baseline_issues": [],
+      "improved_issues": [],
+      "quality_median_ms": 11.862199986353517,
+      "detection": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 103.36890001781285,
+        "samples_ms": [
+          103.36890001781285,
+          104.32980000041425,
+          103.18519995780662
+        ],
+        "enhance_ms": 0.000900006853044033,
+        "detections": []
+      },
+      "baseline_quality_median_ms": 10.911699966527522,
+      "improved_quality_median_ms": 11.329400003887713
+    },
+    {
+      "id": "arabic_exit",
+      "level": "mild",
+      "baseline_quality": {
+        "brightness": 0.314,
+        "sharpness": 0.0902,
+        "score": 0.4759,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.314,
+        "sharpness": 0.0902,
+        "score": 0.4759,
+        "mild_blur": false
+      },
+      "baseline_issues": [],
+      "improved_issues": [],
+      "quality_median_ms": 10.366400005295873,
+      "detection": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 103.06739999214187,
+        "samples_ms": [
+          100.11220001615584,
+          104.46970001794398,
+          103.06739999214187
+        ],
+        "enhance_ms": 0.001100008375942707,
+        "detections": []
+      },
+      "baseline_quality_median_ms": 11.14910002797842,
+      "improved_quality_median_ms": 11.007499997504056
+    },
+    {
+      "id": "arabic_exit",
+      "level": "severe",
+      "baseline_quality": {
+        "brightness": 0.314,
+        "sharpness": 0.0018,
+        "score": 0.4317,
+        "mild_blur": false
+      },
+      "improved_quality": {
+        "brightness": 0.314,
+        "sharpness": 0.0018,
+        "score": 0.4317,
+        "mild_blur": false
+      },
+      "baseline_issues": [
+        "image_blurry"
+      ],
+      "improved_issues": [
+        "image_blurry"
+      ],
+      "quality_median_ms": 11.654599977191538,
+      "detection": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 105.49879999598488,
+        "samples_ms": [
+          109.60829997202381,
+          101.93730000173673,
+          105.49879999598488
+        ],
+        "enhance_ms": 0.000700005330145359,
+        "detections": []
+      },
+      "baseline_quality_median_ms": 10.533400054555386,
+      "improved_quality_median_ms": 10.62159996945411
+    }
+  ],
+  "rotation": [
+    {
+      "id": "office",
+      "orientation_ccw": "0",
+      "baseline": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "chair"
+        ],
+        "median_ms": 107.07680002087727,
+        "samples_ms": [
+          105.15670001041144,
+          112.67330002738163,
+          107.07680002087727
+        ],
+        "enhance_ms": 0.000800006091594696,
+        "detections": [
+          {
+            "label": "chair",
+            "confidence": 0.952101469039917,
+            "box": [
+              151.81878662109375,
+              254.1859130859375,
+              312.872900390625,
+              493.6335205078125
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "improved": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "chair"
+        ],
+        "repeat_scores": [
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "chair"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "chair"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "chair"
+            ]
+          }
+        ],
+        "median_ms": 104.64239999419078,
+        "samples_ms": [
+          104.64239999419078,
+          107.44569997768849,
+          103.43159997137263
+        ],
+        "inference_calls": [
+          1,
+          1,
+          1
+        ],
+        "detections": [
+          {
+            "label": "chair",
+            "confidence": 0.952101469039917,
+            "box": [
+              151.81878662109375,
+              254.1859130859375,
+              312.872900390625,
+              493.6335205078125
+            ],
+            "normalized": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "office",
+      "orientation_ccw": "90",
+      "baseline": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "chair"
+        ],
+        "median_ms": 104.76890002610162,
+        "samples_ms": [
+          104.74929999327287,
+          106.74729995662346,
+          104.76890002610162
+        ],
+        "enhance_ms": 0.000800006091594696,
+        "detections": [
+          {
+            "label": "chair",
+            "confidence": 0.6131062507629395,
+            "box": [
+              354.6718505859375,
+              456.59384765625,
+              493.89155273437495,
+              610.56123046875
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "improved": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "chair"
+        ],
+        "repeat_scores": [
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "chair"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "chair"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "chair"
+            ]
+          }
+        ],
+        "median_ms": 420.61610001837835,
+        "samples_ms": [
+          418.2316000224091,
+          420.61610001837835,
+          421.86430003494024
+        ],
+        "inference_calls": [
+          4,
+          4,
+          4
+        ],
+        "detections": [
+          {
+            "label": "chair",
+            "confidence": 0.952101469039917,
+            "box": [
+              254.1859130859375,
+              455.127099609375,
+              493.6335205078125,
+              616.1812133789062
+            ],
+            "normalized": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "office",
+      "orientation_ccw": "180",
+      "baseline": {
+        "tp": 0,
+        "fn": 1,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 103.61130000092089,
+        "samples_ms": [
+          103.61130000092089,
+          103.50159998051822,
+          106.69200000120327
+        ],
+        "enhance_ms": 0.000600004568696022,
+        "detections": []
+      },
+      "improved": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "chair"
+        ],
+        "repeat_scores": [
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "chair"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "chair"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "chair"
+            ]
+          }
+        ],
+        "median_ms": 309.8159999935888,
+        "samples_ms": [
+          303.2002999680117,
+          311.02379999356344,
+          309.8159999935888
+        ],
+        "inference_calls": [
+          3,
+          3,
+          3
+        ],
+        "detections": [
+          {
+            "label": "chair",
+            "confidence": 0.952101469039917,
+            "box": [
+              455.127099609375,
+              18.366479492187523,
+              616.1812133789062,
+              257.8140869140625
+            ],
+            "normalized": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "office",
+      "orientation_ccw": "270",
+      "baseline": {
+        "tp": 0,
+        "fn": 1,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 105.41550000198185,
+        "samples_ms": [
+          109.81160000665113,
+          105.41550000198185,
+          102.80670004431158
+        ],
+        "enhance_ms": 0.000700005330145359,
+        "detections": []
+      },
+      "improved": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "chair"
+        ],
+        "repeat_scores": [
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "chair"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "chair"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "chair"
+            ]
+          }
+        ],
+        "median_ms": 210.95769997918978,
+        "samples_ms": [
+          208.25440000044182,
+          214.95420002611354,
+          210.95769997918978
+        ],
+        "inference_calls": [
+          2,
+          2,
+          2
+        ],
+        "detections": [
+          {
+            "label": "chair",
+            "confidence": 0.952101469039917,
+            "box": [
+              18.366479492187523,
+              151.81878662109375,
+              257.8140869140625,
+              312.872900390625
+            ],
+            "normalized": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "office",
+      "orientation_ccw": "flip",
+      "baseline": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "chair"
+        ],
+        "median_ms": 103.02490001777187,
+        "samples_ms": [
+          103.02490001777187,
+          102.45190002024174,
+          104.98319996986538
+        ],
+        "enhance_ms": 0.000800006091594696,
+        "detections": [
+          {
+            "label": "chair",
+            "confidence": 0.9653562307357788,
+            "box": [
+              454.62355957031247,
+              254.4421875,
+              616.992333984375,
+              494.68959960937497
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "improved": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "chair"
+        ],
+        "repeat_scores": [
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "chair"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "chair"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "chair"
+            ]
+          }
+        ],
+        "median_ms": 103.81530004087836,
+        "samples_ms": [
+          104.64919998776168,
+          103.81530004087836,
+          102.52330004004762
+        ],
+        "inference_calls": [
+          1,
+          1,
+          1
+        ],
+        "detections": [
+          {
+            "label": "chair",
+            "confidence": 0.9653562307357788,
+            "box": [
+              454.62355957031247,
+              254.4421875,
+              616.992333984375,
+              494.68959960937497
+            ],
+            "normalized": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "bottle_cup",
+      "orientation_ccw": "0",
+      "baseline": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 1,
+        "matched": [
+          "cup",
+          "bottle"
+        ],
+        "median_ms": 103.09970000525936,
+        "samples_ms": [
+          103.2948000356555,
+          102.41989995120093,
+          103.09970000525936
+        ],
+        "enhance_ms": 0.000500003807246685,
+        "detections": [
+          {
+            "label": "cup",
+            "confidence": 0.934395432472229,
+            "box": [
+              422.22421875,
+              265.91473388671875,
+              635.8596679687499,
+              448.4654663085937
+            ],
+            "normalized": false
+          },
+          {
+            "label": "bottle",
+            "confidence": 0.6919801235198975,
+            "box": [
+              179.27684326171874,
+              22.066973876953124,
+              324.64467773437497,
+              457.96596679687497
+            ],
+            "normalized": false
+          },
+          {
+            "label": "cup",
+            "confidence": 0.4698701500892639,
+            "box": [
+              179.0608154296875,
+              71.96473388671875,
+              323.99611816406247,
+              452.9366821289062
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.41138333082199097,
+            "box": [
+              1.5919921874999998,
+              327.320068359375,
+              762.9949951171875,
+              502.24592285156245
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "improved": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 1,
+        "matched": [
+          "cup",
+          "bottle"
+        ],
+        "repeat_scores": [
+          {
+            "tp": 2,
+            "fn": 0,
+            "fp": 1,
+            "matched": [
+              "cup",
+              "bottle"
+            ]
+          },
+          {
+            "tp": 2,
+            "fn": 0,
+            "fp": 1,
+            "matched": [
+              "cup",
+              "bottle"
+            ]
+          },
+          {
+            "tp": 2,
+            "fn": 0,
+            "fp": 1,
+            "matched": [
+              "cup",
+              "bottle"
+            ]
+          }
+        ],
+        "median_ms": 100.96069995779544,
+        "samples_ms": [
+          98.7942999927327,
+          100.96069995779544,
+          101.85740003362298
+        ],
+        "inference_calls": [
+          1,
+          1,
+          1
+        ],
+        "detections": [
+          {
+            "label": "cup",
+            "confidence": 0.934395432472229,
+            "box": [
+              422.22421875,
+              265.91473388671875,
+              635.8596679687499,
+              448.4654663085937
+            ],
+            "normalized": false
+          },
+          {
+            "label": "bottle",
+            "confidence": 0.6919801235198975,
+            "box": [
+              179.27684326171874,
+              22.066973876953124,
+              324.64467773437497,
+              457.96596679687497
+            ],
+            "normalized": false
+          },
+          {
+            "label": "cup",
+            "confidence": 0.4698701500892639,
+            "box": [
+              179.0608154296875,
+              71.96473388671875,
+              323.99611816406247,
+              452.9366821289062
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.41138333082199097,
+            "box": [
+              1.5919921874999998,
+              327.320068359375,
+              762.9949951171875,
+              502.24592285156245
+            ],
+            "normalized": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "bottle_cup",
+      "orientation_ccw": "90",
+      "baseline": {
+        "tp": 0,
+        "fn": 2,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 104.76169997127727,
+        "samples_ms": [
+          105.12000002199784,
+          102.98039996996522,
+          104.76169997127727
+        ],
+        "enhance_ms": 0.000700005330145359,
+        "detections": []
+      },
+      "improved": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 1,
+        "matched": [
+          "cup",
+          "bottle"
+        ],
+        "repeat_scores": [
+          {
+            "tp": 2,
+            "fn": 0,
+            "fp": 1,
+            "matched": [
+              "cup",
+              "bottle"
+            ]
+          },
+          {
+            "tp": 2,
+            "fn": 0,
+            "fp": 1,
+            "matched": [
+              "cup",
+              "bottle"
+            ]
+          },
+          {
+            "tp": 2,
+            "fn": 0,
+            "fp": 1,
+            "matched": [
+              "cup",
+              "bottle"
+            ]
+          }
+        ],
+        "median_ms": 423.30619995482266,
+        "samples_ms": [
+          421.0064000217244,
+          425.4573999787681,
+          423.30619995482266
+        ],
+        "inference_calls": [
+          4,
+          4,
+          4
+        ],
+        "detections": [
+          {
+            "label": "cup",
+            "confidence": 0.934395432472229,
+            "box": [
+              265.91473388671875,
+              132.14033203125007,
+              448.4654663085937,
+              345.77578125
+            ],
+            "normalized": false
+          },
+          {
+            "label": "bottle",
+            "confidence": 0.6919801235198975,
+            "box": [
+              22.066973876953124,
+              443.35532226562503,
+              457.96596679687497,
+              588.7231567382812
+            ],
+            "normalized": false
+          },
+          {
+            "label": "cup",
+            "confidence": 0.4698701500892639,
+            "box": [
+              71.96473388671875,
+              444.00388183593753,
+              452.9366821289062,
+              588.9391845703125
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.41138333082199097,
+            "box": [
+              327.320068359375,
+              5.0050048828125,
+              502.24592285156245,
+              766.4080078125
+            ],
+            "normalized": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "bottle_cup",
+      "orientation_ccw": "180",
+      "baseline": {
+        "tp": 0,
+        "fn": 2,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 105.78520002309233,
+        "samples_ms": [
+          104.76960003143176,
+          107.51139995409176,
+          105.78520002309233
+        ],
+        "enhance_ms": 0.000800006091594696,
+        "detections": []
+      },
+      "improved": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 1,
+        "matched": [
+          "cup",
+          "bottle"
+        ],
+        "repeat_scores": [
+          {
+            "tp": 2,
+            "fn": 0,
+            "fp": 1,
+            "matched": [
+              "cup",
+              "bottle"
+            ]
+          },
+          {
+            "tp": 2,
+            "fn": 0,
+            "fp": 1,
+            "matched": [
+              "cup",
+              "bottle"
+            ]
+          },
+          {
+            "tp": 2,
+            "fn": 0,
+            "fp": 1,
+            "matched": [
+              "cup",
+              "bottle"
+            ]
+          }
+        ],
+        "median_ms": 332.12559996172786,
+        "samples_ms": [
+          326.3114000437781,
+          332.12559996172786,
+          355.51500000292435
+        ],
+        "inference_calls": [
+          3,
+          3,
+          3
+        ],
+        "detections": [
+          {
+            "label": "cup",
+            "confidence": 0.934395432472229,
+            "box": [
+              132.14033203125007,
+              63.534533691406295,
+              345.77578125,
+              246.08526611328125
+            ],
+            "normalized": false
+          },
+          {
+            "label": "bottle",
+            "confidence": 0.6919801235198975,
+            "box": [
+              443.35532226562503,
+              54.034033203125034,
+              588.7231567382812,
+              489.9330261230469
+            ],
+            "normalized": false
+          },
+          {
+            "label": "cup",
+            "confidence": 0.4698701500892639,
+            "box": [
+              444.00388183593753,
+              59.06331787109377,
+              588.9391845703125,
+              440.03526611328124
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.41138333082199097,
+            "box": [
+              5.0050048828125,
+              9.754077148437545,
+              766.4080078125,
+              184.679931640625
+            ],
+            "normalized": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "bottle_cup",
+      "orientation_ccw": "270",
+      "baseline": {
+        "tp": 0,
+        "fn": 2,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 102.83879999769852,
+        "samples_ms": [
+          102.83879999769852,
+          118.57180000515655,
+          100.19719996489584
+        ],
+        "enhance_ms": 0.000700005330145359,
+        "detections": []
+      },
+      "improved": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 1,
+        "matched": [
+          "cup",
+          "bottle"
+        ],
+        "repeat_scores": [
+          {
+            "tp": 2,
+            "fn": 0,
+            "fp": 1,
+            "matched": [
+              "cup",
+              "bottle"
+            ]
+          },
+          {
+            "tp": 2,
+            "fn": 0,
+            "fp": 1,
+            "matched": [
+              "cup",
+              "bottle"
+            ]
+          },
+          {
+            "tp": 2,
+            "fn": 0,
+            "fp": 1,
+            "matched": [
+              "cup",
+              "bottle"
+            ]
+          }
+        ],
+        "median_ms": 214.60320003097877,
+        "samples_ms": [
+          202.57510000374168,
+          214.60320003097877,
+          219.5149000035599
+        ],
+        "inference_calls": [
+          2,
+          2,
+          2
+        ],
+        "detections": [
+          {
+            "label": "cup",
+            "confidence": 0.934395432472229,
+            "box": [
+              63.534533691406295,
+              422.22421875,
+              246.08526611328125,
+              635.8596679687499
+            ],
+            "normalized": false
+          },
+          {
+            "label": "bottle",
+            "confidence": 0.6919801235198975,
+            "box": [
+              54.034033203125034,
+              179.27684326171874,
+              489.9330261230469,
+              324.64467773437497
+            ],
+            "normalized": false
+          },
+          {
+            "label": "cup",
+            "confidence": 0.4698701500892639,
+            "box": [
+              59.06331787109377,
+              179.0608154296875,
+              440.03526611328124,
+              323.99611816406247
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.41138333082199097,
+            "box": [
+              9.754077148437545,
+              1.5919921874999998,
+              184.679931640625,
+              762.9949951171875
+            ],
+            "normalized": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "bottle_cup",
+      "orientation_ccw": "flip",
+      "baseline": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 1,
+        "matched": [
+          "cup",
+          "bottle"
+        ],
+        "median_ms": 107.3525000247173,
+        "samples_ms": [
+          108.33200003253296,
+          107.3525000247173,
+          102.30550001142547
+        ],
+        "enhance_ms": 0.000900006853044033,
+        "detections": [
+          {
+            "label": "cup",
+            "confidence": 0.9624766111373901,
+            "box": [
+              129.90399169921875,
+              266.403662109375,
+              346.14345703124997,
+              448.268408203125
+            ],
+            "normalized": false
+          },
+          {
+            "label": "bottle",
+            "confidence": 0.5335450768470764,
+            "box": [
+              444.5343383789062,
+              21.297125244140624,
+              588.7529663085937,
+              455.6282958984375
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.4257311224937439,
+            "box": [
+              13.2952880859375,
+              340.7908447265625,
+              765.1883056640625,
+              503.7018310546875
+            ],
+            "normalized": false
+          },
+          {
+            "label": "cup",
+            "confidence": 0.398244172334671,
+            "box": [
+              445.40090332031247,
+              50.2177734375,
+              588.8865966796875,
+              452.497412109375
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "improved": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 1,
+        "matched": [
+          "cup",
+          "bottle"
+        ],
+        "repeat_scores": [
+          {
+            "tp": 2,
+            "fn": 0,
+            "fp": 1,
+            "matched": [
+              "cup",
+              "bottle"
+            ]
+          },
+          {
+            "tp": 2,
+            "fn": 0,
+            "fp": 1,
+            "matched": [
+              "cup",
+              "bottle"
+            ]
+          },
+          {
+            "tp": 2,
+            "fn": 0,
+            "fp": 1,
+            "matched": [
+              "cup",
+              "bottle"
+            ]
+          }
+        ],
+        "median_ms": 101.911400037352,
+        "samples_ms": [
+          102.692200045567,
+          100.87169997859746,
+          101.911400037352
+        ],
+        "inference_calls": [
+          1,
+          1,
+          1
+        ],
+        "detections": [
+          {
+            "label": "cup",
+            "confidence": 0.9624766111373901,
+            "box": [
+              129.90399169921875,
+              266.403662109375,
+              346.14345703124997,
+              448.268408203125
+            ],
+            "normalized": false
+          },
+          {
+            "label": "bottle",
+            "confidence": 0.5335450768470764,
+            "box": [
+              444.5343383789062,
+              21.297125244140624,
+              588.7529663085937,
+              455.6282958984375
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.4257311224937439,
+            "box": [
+              13.2952880859375,
+              340.7908447265625,
+              765.1883056640625,
+              503.7018310546875
+            ],
+            "normalized": false
+          },
+          {
+            "label": "cup",
+            "confidence": 0.398244172334671,
+            "box": [
+              445.40090332031247,
+              50.2177734375,
+              588.8865966796875,
+              452.497412109375
+            ],
+            "normalized": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "laptop",
+      "orientation_ccw": "0",
+      "baseline": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "laptop"
+        ],
+        "median_ms": 102.2817000048235,
+        "samples_ms": [
+          101.16620000917464,
+          110.17820000415668,
+          102.2817000048235
+        ],
+        "enhance_ms": 0.000600004568696022,
+        "detections": [
+          {
+            "label": "laptop",
+            "confidence": 0.9630658030509949,
+            "box": [
+              96.5237548828125,
+              63.311206054687496,
+              652.1772216796875,
+              454.0197509765625
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.5497781038284302,
+            "box": [
+              1.072265625,
+              257.30910644531247,
+              715.4391357421874,
+              503.80576171875
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "improved": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "laptop"
+        ],
+        "repeat_scores": [
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "laptop"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "laptop"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "laptop"
+            ]
+          }
+        ],
+        "median_ms": 104.79790001409128,
+        "samples_ms": [
+          104.79790001409128,
+          106.71840002760291,
+          100.65189999295399
+        ],
+        "inference_calls": [
+          1,
+          1,
+          1
+        ],
+        "detections": [
+          {
+            "label": "laptop",
+            "confidence": 0.9630658030509949,
+            "box": [
+              96.5237548828125,
+              63.311206054687496,
+              652.1772216796875,
+              454.0197509765625
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.5497781038284302,
+            "box": [
+              1.072265625,
+              257.30910644531247,
+              715.4391357421874,
+              503.80576171875
+            ],
+            "normalized": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "laptop",
+      "orientation_ccw": "90",
+      "baseline": {
+        "tp": 0,
+        "fn": 1,
+        "fp": 1,
+        "matched": [],
+        "median_ms": 104.75890000816435,
+        "samples_ms": [
+          101.5942000085488,
+          104.75890000816435,
+          105.25379999307916
+        ],
+        "enhance_ms": 0.000700005330145359,
+        "detections": [
+          {
+            "label": "tv",
+            "confidence": 0.425750732421875,
+            "box": [
+              62.68179931640625,
+              115.23332519531249,
+              452.88768310546874,
+              682.113427734375
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "improved": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "laptop"
+        ],
+        "repeat_scores": [
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "laptop"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "laptop"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "laptop"
+            ]
+          }
+        ],
+        "median_ms": 423.89659996842965,
+        "samples_ms": [
+          428.62359998980537,
+          420.2585000311956,
+          423.89659996842965
+        ],
+        "inference_calls": [
+          4,
+          4,
+          4
+        ],
+        "detections": [
+          {
+            "label": "laptop",
+            "confidence": 0.9630658030509949,
+            "box": [
+              63.311206054687496,
+              115.82277832031252,
+              454.0197509765625,
+              671.4762451171875
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.5497781038284302,
+            "box": [
+              257.30910644531247,
+              52.56086425781257,
+              503.80576171875,
+              766.927734375
+            ],
+            "normalized": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "laptop",
+      "orientation_ccw": "180",
+      "baseline": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 1,
+        "matched": [
+          "laptop"
+        ],
+        "median_ms": 106.82220000308007,
+        "samples_ms": [
+          107.0598000078462,
+          106.82220000308007,
+          103.34500001044944
+        ],
+        "enhance_ms": 0.001100008375942707,
+        "detections": [
+          {
+            "label": "laptop",
+            "confidence": 0.6563636064529419,
+            "box": [
+              111.03017578125,
+              54.12138061523437,
+              675.137841796875,
+              458.1525146484375
+            ],
+            "normalized": false
+          },
+          {
+            "label": "tv",
+            "confidence": 0.6369743347167969,
+            "box": [
+              116.53903198242188,
+              40.89111328125,
+              591.89296875,
+              451.28847656249997
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "improved": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "laptop"
+        ],
+        "repeat_scores": [
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "laptop"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "laptop"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "laptop"
+            ]
+          }
+        ],
+        "median_ms": 317.27960001444444,
+        "samples_ms": [
+          316.3504999829456,
+          317.27960001444444,
+          320.0860000215471
+        ],
+        "inference_calls": [
+          3,
+          3,
+          3
+        ],
+        "detections": [
+          {
+            "label": "laptop",
+            "confidence": 0.9630658030509949,
+            "box": [
+              115.82277832031252,
+              57.98024902343752,
+              671.4762451171875,
+              448.6887939453125
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.5497781038284302,
+            "box": [
+              52.56086425781257,
+              8.194238281250023,
+              766.927734375,
+              254.69089355468753
+            ],
+            "normalized": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "laptop",
+      "orientation_ccw": "270",
+      "baseline": {
+        "tp": 0,
+        "fn": 1,
+        "fp": 1,
+        "matched": [],
+        "median_ms": 104.91860000183806,
+        "samples_ms": [
+          104.91860000183806,
+          104.16579997399822,
+          107.50839998945594
+        ],
+        "enhance_ms": 0.000600004568696022,
+        "detections": [
+          {
+            "label": "tv",
+            "confidence": 0.42097151279449463,
+            "box": [
+              53.5811279296875,
+              165.09931640624998,
+              450.1408447265625,
+              656.923095703125
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "improved": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "laptop"
+        ],
+        "repeat_scores": [
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "laptop"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "laptop"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "laptop"
+            ]
+          }
+        ],
+        "median_ms": 211.44589997129515,
+        "samples_ms": [
+          223.96430000662804,
+          211.20299998437986,
+          211.44589997129515
+        ],
+        "inference_calls": [
+          2,
+          2,
+          2
+        ],
+        "detections": [
+          {
+            "label": "laptop",
+            "confidence": 0.9630658030509949,
+            "box": [
+              57.98024902343752,
+              96.5237548828125,
+              448.6887939453125,
+              652.1772216796875
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.5497781038284302,
+            "box": [
+              8.194238281250023,
+              1.072265625,
+              254.69089355468753,
+              715.4391357421874
+            ],
+            "normalized": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "laptop",
+      "orientation_ccw": "flip",
+      "baseline": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "laptop"
+        ],
+        "median_ms": 102.61260002152994,
+        "samples_ms": [
+          108.72449999442324,
+          102.32970002107322,
+          102.61260002152994
+        ],
+        "enhance_ms": 0.000600004568696022,
+        "detections": [
+          {
+            "label": "laptop",
+            "confidence": 0.9067865610122681,
+            "box": [
+              123.34013671874999,
+              62.49721069335937,
+              675.18369140625,
+              453.3739013671875
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.502571702003479,
+            "box": [
+              50.566333007812496,
+              258.39272460937497,
+              767.8849365234374,
+              503.138671875
+            ],
+            "normalized": false
+          }
+        ]
+      },
+      "improved": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "matched": [
+          "laptop"
+        ],
+        "repeat_scores": [
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "laptop"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "laptop"
+            ]
+          },
+          {
+            "tp": 1,
+            "fn": 0,
+            "fp": 0,
+            "matched": [
+              "laptop"
+            ]
+          }
+        ],
+        "median_ms": 102.47330000856891,
+        "samples_ms": [
+          101.61000001244247,
+          109.51450001448393,
+          102.47330000856891
+        ],
+        "inference_calls": [
+          1,
+          1,
+          1
+        ],
+        "detections": [
+          {
+            "label": "laptop",
+            "confidence": 0.9067865610122681,
+            "box": [
+              123.34013671874999,
+              62.49721069335937,
+              675.18369140625,
+              453.3739013671875
+            ],
+            "normalized": false
+          },
+          {
+            "label": "dining table",
+            "confidence": 0.502571702003479,
+            "box": [
+              50.566333007812496,
+              258.39272460937497,
+              767.8849365234374,
+              503.138671875
+            ],
+            "normalized": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "exit_sign",
+      "orientation_ccw": "0",
+      "baseline": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 102.76969999540597,
+        "samples_ms": [
+          101.81880003074184,
+          107.91070002596825,
+          102.76969999540597
+        ],
+        "enhance_ms": 0.000700005330145359,
+        "detections": []
+      },
+      "improved": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "repeat_scores": [
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          }
+        ],
+        "median_ms": 423.2021999778226,
+        "samples_ms": [
+          423.2021999778226,
+          450.7906999788247,
+          419.5546999690123
+        ],
+        "inference_calls": [
+          4,
+          4,
+          4
+        ],
+        "detections": []
+      }
+    },
+    {
+      "id": "exit_sign",
+      "orientation_ccw": "90",
+      "baseline": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 106.3473999965936,
+        "samples_ms": [
+          102.36239997902885,
+          110.08370004128665,
+          106.3473999965936
+        ],
+        "enhance_ms": 0.001200009137392044,
+        "detections": []
+      },
+      "improved": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "repeat_scores": [
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          }
+        ],
+        "median_ms": 419.21750002074987,
+        "samples_ms": [
+          415.54830002132803,
+          419.21750002074987,
+          436.06560002081096
+        ],
+        "inference_calls": [
+          4,
+          4,
+          4
+        ],
+        "detections": []
+      }
+    },
+    {
+      "id": "exit_sign",
+      "orientation_ccw": "180",
+      "baseline": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 102.59760002372786,
+        "samples_ms": [
+          102.69760002847761,
+          100.75219999998808,
+          102.59760002372786
+        ],
+        "enhance_ms": 0.000700005330145359,
+        "detections": []
+      },
+      "improved": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "repeat_scores": [
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          }
+        ],
+        "median_ms": 423.23959997156635,
+        "samples_ms": [
+          428.0175999738276,
+          423.23959997156635,
+          422.81660001026466
+        ],
+        "inference_calls": [
+          4,
+          4,
+          4
+        ],
+        "detections": []
+      }
+    },
+    {
+      "id": "exit_sign",
+      "orientation_ccw": "270",
+      "baseline": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 103.12759998487309,
+        "samples_ms": [
+          101.03420005179942,
+          103.12759998487309,
+          107.89300000760704
+        ],
+        "enhance_ms": 0.000800006091594696,
+        "detections": []
+      },
+      "improved": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "repeat_scores": [
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          }
+        ],
+        "median_ms": 423.3096999814734,
+        "samples_ms": [
+          413.2447999436408,
+          423.3096999814734,
+          423.33149997284636
+        ],
+        "inference_calls": [
+          4,
+          4,
+          4
+        ],
+        "detections": []
+      }
+    },
+    {
+      "id": "exit_sign",
+      "orientation_ccw": "flip",
+      "baseline": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 110.2800999651663,
+        "samples_ms": [
+          111.05250002583489,
+          105.08810001192614,
+          110.2800999651663
+        ],
+        "enhance_ms": 0.000800006091594696,
+        "detections": []
+      },
+      "improved": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "repeat_scores": [
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          }
+        ],
+        "median_ms": 428.37139999028295,
+        "samples_ms": [
+          443.61939997179434,
+          428.37139999028295,
+          423.2731999945827
+        ],
+        "inference_calls": [
+          4,
+          4,
+          4
+        ],
+        "detections": []
+      }
+    },
+    {
+      "id": "room_204",
+      "orientation_ccw": "0",
+      "baseline": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 107.53750003641471,
+        "samples_ms": [
+          104.97410001698881,
+          108.08789997827262,
+          107.53750003641471
+        ],
+        "enhance_ms": 0.000800006091594696,
+        "detections": []
+      },
+      "improved": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "repeat_scores": [
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          }
+        ],
+        "median_ms": 431.36609997600317,
+        "samples_ms": [
+          431.36609997600317,
+          435.18730002688244,
+          416.423799993936
+        ],
+        "inference_calls": [
+          4,
+          4,
+          4
+        ],
+        "detections": []
+      }
+    },
+    {
+      "id": "room_204",
+      "orientation_ccw": "90",
+      "baseline": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 115.82569999154657,
+        "samples_ms": [
+          130.10799995390698,
+          115.82569999154657,
+          105.8128000004217
+        ],
+        "enhance_ms": 0.000900006853044033,
+        "detections": []
+      },
+      "improved": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "repeat_scores": [
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          }
+        ],
+        "median_ms": 421.53709998819977,
+        "samples_ms": [
+          412.9848000011407,
+          421.53709998819977,
+          427.66889999620616
+        ],
+        "inference_calls": [
+          4,
+          4,
+          4
+        ],
+        "detections": []
+      }
+    },
+    {
+      "id": "room_204",
+      "orientation_ccw": "180",
+      "baseline": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 103.63890003645793,
+        "samples_ms": [
+          103.56889996910468,
+          103.63890003645793,
+          107.48010000679642
+        ],
+        "enhance_ms": 0.000700005330145359,
+        "detections": []
+      },
+      "improved": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "repeat_scores": [
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          }
+        ],
+        "median_ms": 424.59369997959584,
+        "samples_ms": [
+          439.14169998606667,
+          421.22610000660643,
+          424.59369997959584
+        ],
+        "inference_calls": [
+          4,
+          4,
+          4
+        ],
+        "detections": []
+      }
+    },
+    {
+      "id": "room_204",
+      "orientation_ccw": "270",
+      "baseline": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 105.13719997834414,
+        "samples_ms": [
+          108.16350003005937,
+          105.13719997834414,
+          103.3855999703519
+        ],
+        "enhance_ms": 0.000900006853044033,
+        "detections": []
+      },
+      "improved": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "repeat_scores": [
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          }
+        ],
+        "median_ms": 419.50300004100427,
+        "samples_ms": [
+          419.50300004100427,
+          418.170899967663,
+          421.67010001139715
+        ],
+        "inference_calls": [
+          4,
+          4,
+          4
+        ],
+        "detections": []
+      }
+    },
+    {
+      "id": "room_204",
+      "orientation_ccw": "flip",
+      "baseline": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 102.51960001187399,
+        "samples_ms": [
+          103.33800001535565,
+          99.96570000657812,
+          102.51960001187399
+        ],
+        "enhance_ms": 0.000900006853044033,
+        "detections": []
+      },
+      "improved": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "repeat_scores": [
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          }
+        ],
+        "median_ms": 417.3849999788217,
+        "samples_ms": [
+          412.73410001304,
+          431.365399970673,
+          417.3849999788217
+        ],
+        "inference_calls": [
+          4,
+          4,
+          4
+        ],
+        "detections": []
+      }
+    },
+    {
+      "id": "arabic_exit",
+      "orientation_ccw": "0",
+      "baseline": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 107.29419998824596,
+        "samples_ms": [
+          109.06049999175593,
+          105.32629996305332,
+          107.29419998824596
+        ],
+        "enhance_ms": 0.000700005330145359,
+        "detections": []
+      },
+      "improved": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "repeat_scores": [
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          }
+        ],
+        "median_ms": 446.42300001578405,
+        "samples_ms": [
+          446.42300001578405,
+          448.2179000042379,
+          439.7352999658324
+        ],
+        "inference_calls": [
+          4,
+          4,
+          4
+        ],
+        "detections": []
+      }
+    },
+    {
+      "id": "arabic_exit",
+      "orientation_ccw": "90",
+      "baseline": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 107.93410002952442,
+        "samples_ms": [
+          107.93410002952442,
+          111.27370002213866,
+          106.47570004221052
+        ],
+        "enhance_ms": 0.000800006091594696,
+        "detections": []
+      },
+      "improved": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "repeat_scores": [
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          }
+        ],
+        "median_ms": 435.8218999695964,
+        "samples_ms": [
+          435.8218999695964,
+          380.85830002091825,
+          450.6398999947123
+        ],
+        "inference_calls": [
+          4,
+          3,
+          4
+        ],
+        "detections": []
+      }
+    },
+    {
+      "id": "arabic_exit",
+      "orientation_ccw": "180",
+      "baseline": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 103.73850003816187,
+        "samples_ms": [
+          107.05019999295473,
+          103.64069999195635,
+          103.73850003816187
+        ],
+        "enhance_ms": 0.000800006091594696,
+        "detections": []
+      },
+      "improved": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "repeat_scores": [
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          }
+        ],
+        "median_ms": 413.82350004278123,
+        "samples_ms": [
+          364.1273999819532,
+          413.82350004278123,
+          454.06240003649145
+        ],
+        "inference_calls": [
+          3,
+          4,
+          4
+        ],
+        "detections": []
+      }
+    },
+    {
+      "id": "arabic_exit",
+      "orientation_ccw": "270",
+      "baseline": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 106.86060000443831,
+        "samples_ms": [
+          110.18289998173714,
+          106.86060000443831,
+          102.0643999800086
+        ],
+        "enhance_ms": 0.000800006091594696,
+        "detections": []
+      },
+      "improved": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "repeat_scores": [
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          }
+        ],
+        "median_ms": 422.03939997125417,
+        "samples_ms": [
+          438.5255000088364,
+          422.03939997125417,
+          409.1093000024557
+        ],
+        "inference_calls": [
+          4,
+          4,
+          4
+        ],
+        "detections": []
+      }
+    },
+    {
+      "id": "arabic_exit",
+      "orientation_ccw": "flip",
+      "baseline": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "median_ms": 97.96690003713593,
+        "samples_ms": [
+          97.62570000020787,
+          106.60749999806285,
+          97.96690003713593
+        ],
+        "enhance_ms": 0.000800006091594696,
+        "detections": []
+      },
+      "improved": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "matched": [],
+        "repeat_scores": [
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          },
+          {
+            "tp": 0,
+            "fn": 0,
+            "fp": 0,
+            "matched": []
+          }
+        ],
+        "median_ms": 520.91769996332,
+        "samples_ms": [
+          411.687100015115,
+          520.91769996332,
+          641.7998000397347
+        ],
+        "inference_calls": [
+          4,
+          2,
+          2
+        ],
+        "detections": []
+      }
+    }
+  ],
+  "cooldown": [
+    {
+      "second": 0,
+      "inference_calls": 2,
+      "latency_ms": 652.068399998825,
+      "fp": 0
+    },
+    {
+      "second": 1,
+      "inference_calls": 1,
+      "latency_ms": 316.530000010971,
+      "fp": 0
+    },
+    {
+      "second": 2,
+      "inference_calls": 1,
+      "latency_ms": 318.41930001974106,
+      "fp": 0
+    },
+    {
+      "second": 3,
+      "inference_calls": 1,
+      "latency_ms": 283.46359997522086,
+      "fp": 0
+    },
+    {
+      "second": 4,
+      "inference_calls": 1,
+      "latency_ms": 305.65369996475056,
+      "fp": 0
+    },
+    {
+      "second": 5,
+      "inference_calls": 2,
+      "latency_ms": 623.0661000008695,
+      "fp": 0
+    }
+  ]
+}

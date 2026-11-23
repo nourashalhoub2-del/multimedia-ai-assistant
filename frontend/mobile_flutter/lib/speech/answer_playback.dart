@@ -31,12 +31,38 @@ class AnswerPlayback implements AnswerPlaybackPort {
     await stop();
     final tts = _tts ??= FlutterTts();
     _playing = true;
-    await tts.awaitSpeakCompletion(true);
-    final arabic = languageCode.startsWith('ar');
-    await _selectEngineFor(tts, arabic: arabic);
-    await tts.setLanguage(arabic ? 'ar' : 'en-US');
-    await tts.speak(text);
-    _playing = false;
+    try {
+      await tts.awaitSpeakCompletion(true);
+      final arabic = languageCode.toLowerCase().split(RegExp('[-_]')).first == 'ar';
+      await _selectEngineFor(tts, arabic: arabic);
+      var locale = 'en-US';
+      if (arabic) {
+        var installed = await _installedArabicLocale(tts);
+        if (installed == null && _defaultEngine != null && _activeEngine != _defaultEngine) {
+          await tts.setEngine(_defaultEngine!);
+          _activeEngine = _defaultEngine;
+          installed = await _installedArabicLocale(tts);
+        }
+        if (installed == null) throw ArabicVoiceUnavailable();
+        locale = installed;
+      }
+      if (await tts.setLanguage(locale) != 1) throw StateError('tts_locale_unavailable');
+      if (await tts.speak(text) != 1) throw StateError('tts_playback_failed');
+    } finally {
+      _playing = false;
+    }
+  }
+
+  Future<String?> _installedArabicLocale(FlutterTts tts) async {
+    final voices = await tts.getVoices;
+    if (voices is! List) return null;
+    for (final voice in voices) {
+      if (voice is! Map || voice['locale'] is! String) continue;
+      final locale = (voice['locale'] as String).replaceAll('_', '-');
+      if (locale.toLowerCase().split('-').first == 'ar' &&
+          await tts.isLanguageInstalled(locale) == true) return locale;
+    }
+    return null;
   }
 
   /// Some phones (e.g. Samsung) default to an engine with no Arabic voice. For Arabic,

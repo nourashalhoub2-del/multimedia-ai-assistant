@@ -16,6 +16,7 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 
 from app.config import Settings
@@ -64,6 +65,8 @@ def validate_vision_config(settings: Settings) -> None:
     if settings.vision_ocr != "none":
         _check_abs_file(settings.vision_ocr_det_model_dir, "VISION_OCR_DET_MODEL_DIR", directory=True)
         _check_abs_file(settings.vision_ocr_rec_model_dir, "VISION_OCR_REC_MODEL_DIR", directory=True)
+        if settings.vision_ocr_secondary_rec_model_dir:
+            _check_abs_file(settings.vision_ocr_secondary_rec_model_dir, "VISION_OCR_SECONDARY_REC_MODEL_DIR", directory=True)
         if settings.vision_ocr_textline_orientation_model_dir:
             _check_abs_file(
                 settings.vision_ocr_textline_orientation_model_dir,
@@ -217,7 +220,10 @@ class VisionRuntime:
             decoder=decoder,
             limits=self.limits,
             detection_config=self._detection_config(),
-            ocr_config=OcrConfig(min_confidence=s.vision_ocr_min_confidence, languages=frozenset({s.vision_ocr_language})),
+            ocr_config=OcrConfig(
+                min_confidence=s.vision_ocr_min_confidence,
+                languages=ocr.languages if ocr is not None else frozenset({s.vision_ocr_language}),
+            ),
             max_side=s.vision_max_side,
             step_timeout_seconds=s.vision_step_timeout_seconds,
             ocr_first_call_timeout_seconds=s.vision_ocr_first_call_timeout_seconds,
@@ -241,6 +247,8 @@ class VisionRuntime:
 
             decoder = PillowDecoder(max_pixels=self.limits.max_pixels)
             self._decoder_status = ComponentStatus("pillow", "ready", decoder.version)
+            if self._settings.vision_mild_blur_tolerance_enabled:
+                return decoder, partial(frame_quality, mild_blur_tolerance=True)
             return decoder, frame_quality
         except (ImportError, PreprocessingUnavailable):
             self._decoder_status = ComponentStatus("pillow", "unavailable", reason="runtime_not_installed")
@@ -262,6 +270,13 @@ class VisionRuntime:
                     iou_threshold=s.vision_detection_iou,
                     intra_op_threads=s.vision_threads,
                 )
+                if s.vision_rotation_retry_enabled:
+                    from app.services.vision.onnx_yolo import SelectiveRotationDetector
+
+                    detector = SelectiveRotationDetector(
+                        detector, detection_config=self._detection_config(),
+                        interval_seconds=s.vision_rotation_retry_interval_ms / 1000,
+                    )
             else:
                 from app.services.vision.adapters import YoloDetector
 
@@ -286,27 +301,12 @@ class VisionRuntime:
                 rec_model_dir=s.vision_ocr_rec_model_dir,
                 textline_orientation_model_dir=s.vision_ocr_textline_orientation_model_dir or None,
                 enable_mkldnn=s.vision_ocr_enable_mkldnn,
+                secondary_rec_model_dir=s.vision_ocr_secondary_rec_model_dir.strip() or None,
             )
         except (ProviderUnavailable, ValueError) as exc:
             self._ocr_status = ComponentStatus(s.vision_ocr, "unavailable", reason=_reason(exc))
             logger.error("vision: OCR unavailable (%s)", self._ocr_status.reason)
             return None
-        secondary_dir = s.vision_ocr_secondary_rec_model_dir.strip()
-        if secondary_dir:
-            from app.services.vision.adapters import BilingualOcrEngine
-
-            secondary_language = "ar" if s.vision_ocr_language == "en" else "en"
-            try:
-                secondary = PaddleOcrEngine(
-                    language=secondary_language,
-                    det_model_dir=s.vision_ocr_det_model_dir,
-                    rec_model_dir=secondary_dir,
-                    textline_orientation_model_dir=s.vision_ocr_textline_orientation_model_dir or None,
-                    enable_mkldnn=s.vision_ocr_enable_mkldnn,
-                )
-                ocr = BilingualOcrEngine(ocr, secondary)
-            except (ProviderUnavailable, ValueError) as exc:
-                logger.warning("vision: second OCR language unavailable (%s); using one language", _reason(exc))
         self._ocr_status = ComponentStatus(s.vision_ocr, "ready", ocr.model_version)
         return ocr
 

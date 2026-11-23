@@ -22,11 +22,13 @@ from __future__ import annotations
 
 import ast
 import logging
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from app.services.vision.preprocessing import DecodedImage
-from app.services.vision.providers import ProviderUnavailable, RawDetection
+from app.services.vision.providers import DetectionConfig, ProviderUnavailable, RawDetection
 
 logger = logging.getLogger(__name__)
 
@@ -284,3 +286,88 @@ class OnnxYoloDetector:
                 )
             )
         return raw
+
+
+def rotate_image(image: DecodedImage, quarter_turns: int) -> DecodedImage:
+    """Counterclockwise image-plane rotation; this does not synthesize a 3D view."""
+    np = _np()
+    rgb = np.frombuffer(image.rgb, dtype=np.uint8).reshape(image.height, image.width, 3)
+    rotated = np.ascontiguousarray(np.rot90(rgb, quarter_turns))
+    return DecodedImage(rotated.shape[1], rotated.shape[0], rotated.tobytes())
+
+
+def unrotate_box(box, width: int, height: int, quarter_turns: int):
+    """Map pixel-edge xyxy coordinates from a CCW trial to the original image."""
+    x0, y0, x1, y1 = box
+    return (
+        (x0, y0, x1, y1),
+        (width-y1, x0, width-y0, x1),
+        (width-x1, height-y1, width-x0, height-y0),
+        (y0, height-x1, y1, height-x0),
+    )[quarter_turns % 4]
+
+
+class SelectiveRotationDetector:
+    """Bounded, opt-in YOLO fallback; never fuse detections across trial images.
+
+    Ordinary frames get one inference. Weak frames may get up to three rotated
+    trials once per cooldown across all sessions sharing this detector. Select
+    the trial with the strongest accepted detection; stop at 0.75 confidence.
+    The existing per-class output thresholds and model scores are unchanged.
+    """
+
+    def __init__(self, detector, *, detection_config: DetectionConfig,
+                 interval_seconds: float = 5.0, monotonic=time.monotonic,
+                 retry_budget_seconds: float = 0.25, perf_counter=time.perf_counter):
+        if interval_seconds <= 0 or retry_budget_seconds <= 0:
+            raise ValueError("rotation retry interval and budget must be positive")
+        self._detector = detector
+        self._config = detection_config
+        self._interval = interval_seconds
+        self._clock = monotonic
+        self._timer = perf_counter
+        self._budget = retry_budget_seconds
+        self._last_retry: float | None = None
+        self._lock = threading.Lock()
+        self.name, self.labels = detector.name, detector.labels
+        self.model_version = detector.model_version + ":selective-rotation"
+
+    def _confidence(self, detections):
+        return max((d.confidence for d in detections
+                    if d.confidence >= self._config.threshold_for(d.label)), default=0.0)
+
+    def detect(self, image: DecodedImage) -> list[RawDetection]:
+        best = self._detector.detect(image)
+        confidence = self._confidence(best)
+        if confidence >= 0.75:
+            return best
+        with self._lock:
+            now = self._clock()
+            if self._last_retry is not None and now-self._last_retry < self._interval:
+                return best
+            self._last_retry = now
+        started = self._timer()
+        for turns in (1, 2, 3):
+            # Soft CPU budget: an in-flight ONNX call cannot be interrupted.
+            # Always allow one retry; do not start more after 250 ms by default.
+            if turns > 1 and self._timer()-started >= self._budget:
+                break
+            try:
+                trial = self._detector.detect(rotate_image(image, turns))
+            except Exception:  # noqa: BLE001 - optional retries cannot erase baseline evidence
+                logger.warning("vision: rotated detector retry failed; retaining available result")
+                break
+            score = self._confidence(trial)
+            if score > confidence:
+                best = [RawDetection(d.label, d.confidence,
+                        unrotate_box(d.box, image.width, image.height, turns), False)
+                        for d in trial]
+                confidence = score
+            if confidence >= 0.75:
+                break
+        return best
+
+    def close(self):
+        close = getattr(self._detector, "close", None)
+        if callable(close):
+            close()

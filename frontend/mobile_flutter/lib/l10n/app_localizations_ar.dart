@@ -389,6 +389,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'صوت الهاتف غير متاح. يظل نص الإجابة ظاهرًا.';
 
   @override
+  String get voiceArabicVoiceMissing =>
+      'لا يوجد صوت عربي مثبت على الهاتف. ثبّت صوتًا عربيًا من إعدادات تحويل النص إلى كلام في أندرويد. يظل نص الإجابة ظاهرًا.';
+
+  @override
   String get settingsTitle => 'الإعدادات';
 
   @override

@@ -132,6 +132,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         alert_service = ProactiveAlertService(
             AlertPolicy(
+                proximity_only=settings.alert_proximity_only,
                 min_confidence=settings.alert_min_confidence,
                 possible_min_confidence=settings.alert_possible_min_confidence,
                 cooldown_seconds=settings.alert_cooldown_seconds,
