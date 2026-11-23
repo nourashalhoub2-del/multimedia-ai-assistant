@@ -10,6 +10,7 @@ class DetectionOverlay extends StatelessWidget {
     this.sourceSize = const Size(1280, 720),
     this.labelTranslations = const {},
     this.languageCode = 'en',
+    this.warnLargeObjects = false,
   });
 
   final List<LiveDetection> detections;
@@ -17,6 +18,7 @@ class DetectionOverlay extends StatelessWidget {
   final Size sourceSize;
   final Map<String, String> labelTranslations;
   final String languageCode;
+  final bool warnLargeObjects;
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +33,7 @@ class DetectionOverlay extends StatelessWidget {
             textDirection: Directionality.of(context),
             labelTranslations: labelTranslations,
             languageCode: languageCode,
+            warnLargeObjects: warnLargeObjects,
           ),
         ),
       ),
@@ -46,6 +49,7 @@ class _DetectionPainter extends CustomPainter {
     required this.textDirection,
     required this.labelTranslations,
     required this.languageCode,
+    required this.warnLargeObjects,
   });
 
   final List<LiveDetection> detections;
@@ -54,6 +58,7 @@ class _DetectionPainter extends CustomPainter {
   final TextDirection textDirection;
   final Map<String, String> labelTranslations;
   final String languageCode;
+  final bool warnLargeObjects;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -63,6 +68,10 @@ class _DetectionPainter extends CustomPainter {
       ..color = const Color(0xff35e0c1);
     final labelBackground = Paint()..color = const Color(0xee35e0c1);
     for (final detection in detections) {
+      final color = warnLargeObjects && largeInView(detection)
+          ? const Color(0xffff5252) : const Color(0xff35e0c1);
+      outline.color = color;
+      labelBackground.color = color.withAlpha(238);
       final rect = scaleDetectionBox(
         detection.bbox,
         sourceSize: sourceSize,
@@ -171,6 +180,7 @@ class _DetectionPainter extends CustomPainter {
         oldDelegate.sourceSize != sourceSize ||
         oldDelegate.textDirection != textDirection ||
         oldDelegate.labelTranslations != labelTranslations ||
-        oldDelegate.languageCode != languageCode;
+        oldDelegate.languageCode != languageCode ||
+        oldDelegate.warnLargeObjects != warnLargeObjects;
   }
 }

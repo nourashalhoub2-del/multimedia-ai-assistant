@@ -752,6 +752,12 @@ abstract class AppLocalizations {
   /// **'Phone speech is unavailable. Text answer is still shown.'**
   String get voiceDeviceTtsUnavailable;
 
+  /// No description provided for @voiceArabicVoiceMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'No installed Arabic phone voice is available. Install an Arabic voice in Android text-to-speech settings. The text answer is still shown.'**
+  String get voiceArabicVoiceMissing;
+
   /// No description provided for @settingsTitle.
   ///
   /// In en, this message translates to:

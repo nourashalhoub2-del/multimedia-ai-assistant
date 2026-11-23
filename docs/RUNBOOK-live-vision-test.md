@@ -71,9 +71,15 @@ part of the sampler. Live vision remains off by default.
    EMBEDDING_DIMENSIONS=512
    ```
 
-   For Arabic, stop the backend, change `VISION_OCR_LANGUAGE=ar` and point
-   `VISION_OCR_REC_MODEL_DIR` at the approved Arabic recognizer, then restart. One backend
-   process loads one OCR recognition language at a time.
+   For Arabic only, set `VISION_OCR_LANGUAGE=ar` and point
+   `VISION_OCR_REC_MODEL_DIR` at the approved Arabic recognizer. For bilingual
+   English/Arabic, retain the English primary model and set the local-only
+   `VISION_OCR_SECONDARY_REC_MODEL_DIR` to the existing Arabic recognizer.
+   PaddleOCR 3.x shares one detector/orientation pass and recognizes the same
+   crops with both models; uncertain Arabic crops get a recognition-only
+   orientation retry. Restart after changing local configuration. Keep the
+   5-second OCR cadence and measure CPU latency before phone testing. See
+   [bilingual validation and limitations](results/bilingual-ocr-2026-11-22.md).
 
 ### Optional voice questions with local models
 

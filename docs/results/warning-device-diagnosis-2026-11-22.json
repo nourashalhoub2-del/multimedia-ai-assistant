@@ -1,0 +1,52 @@
+{
+  "date": "2026-11-22",
+  "device": "Samsung Galaxy A32 / SM-A325F",
+  "result": "Vibration, replacement beep and spoken warning confirmed by the user on the real phone.",
+  "diagnosis": {
+    "vibration": "Existing Flutter lightImpact UI haptics did not actuate this Samsung motor. Device reports mIsHapticSupported=false but has a vibrator. Native timed Vibrator waveforms with VIBRATE permission restored physically confirmed vibration.",
+    "sound": "Fresh alert reached Flutter with all switches true; original 220 Hz / 140 ms cue completed playback without errors but was inaudible to the user, including at approximately half media volume. Changing only the obstacle waveform to 880 Hz / 400 ms made the beep audible with the same player, gain and routing. Practical cause is original cue audibility on this phone; exact speaker/short-buffer mechanism was not established.",
+    "routing": "Android reported speaker routing, unmuted media, player gain 1.0 and actual media-start/completion. No evidence justified changing LiveKit audio mode or forcing audio routes.",
+    "settings": "Automatic warnings, warning sounds and vibration were all enabled in device Settings and fresh-event dispatch logs. Preferences are shared within the running app but held in memory only; process restart restores defaults. Persistence was not changed.",
+    "red_box": "Local size/confidence/freshness warning heuristic over detection evidence; it does not prove that an alert API event was delivered.",
+    "event_delivery": "Authenticated session alert polling returned fresh events. Cursor advanced, followed by empty batches. No stale, duplicate, cooldown or answer-busy suppression applied to the tested sound failures. Backend API remains session-authorized, owner/viewer read and owner-only preference writes."
+  },
+  "changes_this_diagnosis": [
+    "frontend/mobile_flutter/android/app/src/main/AndroidManifest.xml: normal VIBRATE permission",
+    "frontend/mobile_flutter/android/app/src/main/kotlin/com/viewsense/flutterdev/MainActivity.kt: timed native vibration channel and cancellation",
+    "frontend/mobile_flutter/lib/platform/warning_haptics.dart: invoke native warning patterns",
+    "frontend/mobile_flutter/lib/diagnostics/warning_diagnostics.dart: debug-only status logging without credentials, session IDs or scene contents",
+    "frontend/mobile_flutter/lib/api/proactive_alert_poller.dart: batch/cursor/error diagnostics",
+    "frontend/mobile_flutter/lib/screens/camera_screen.dart: dispatch preference and failure diagnostics",
+    "frontend/mobile_flutter/lib/speech/proactive_alert_announcer.dart: independent vibration before sound, bounded output waits and suppression/failure diagnostics",
+    "frontend/mobile_flutter/lib/speech/warning_sounds.dart: player state diagnostics and phone-confirmed obstacle cue",
+    "frontend/mobile_flutter/test/proximity_warning_test.dart: native channel, cancellation and independent failure regressions",
+    "frontend/mobile_flutter/test/warning_sounds_test.dart: sustained midrange PCM energy regression"
+  ],
+  "validation": {
+    "backend": "51 passed: tests/test_proximity_alerts.py, tests/test_proactive_alerts.py, tests/test_yolo_world_support.py in existing backend-demo312 environment",
+    "flutter": "52 passed across proximity_warning_test.dart, proactive_alerts_test.dart, warning_sounds_test.dart, camera_screen_test.dart; after waveform change and new regression, warning_sounds_test.dart passed all 5 tests. 53 distinct tests covered in total.",
+    "analyzer": "No errors or warnings in six analyzed warning files; one existing deprecated Material import info in proximity_warning_test.dart. Analyze exits 1 on this info.",
+    "apk": "Offline Gradle assembleDebug succeeded; updated APK installed successfully with adb install -r.",
+    "physical": [
+      "Native vibration APK: user reported Vibration only.",
+      "Original tone at increased MEDIA volume: user reported Still no tone.",
+      "Only obstacle cue changed to 880 Hz / 400 ms: user reported Beep and speech audible.",
+      "Final device logs at 22:51:26 and 22:51:51: fresh dispatch with all switches true, vibration_started, sound_start, playing, completed, sound_complete."
+    ],
+    "regression_scope": "Normal, large, uncertain, stale, future, duplicate, cooldown/rearm, isolation/authorization, disabled preferences, cancellation/session stop and answer-priority behavior covered by focused tests. No physical overlapping-answer or stop-mid-pulse experiment performed."
+  },
+  "doors": {
+    "current_model": "D:\\viewsense-models\\yolo\\yolov8n.onnx is a COCO detector; COCO has no door class.",
+    "inventory": "No compatible local YOLO-World or door-state model found in C:\\viewsense-models, D:\\viewsense-models or backend/.models.",
+    "integration": "Existing scripts/export_yolo_world.py and fixed-vocabulary ONNX provider support exist, but no real door model was verified. Supply an approved local compatible YOLO-World ONNX with embedded class names (planned path C:\\viewsense-models\\yolo-world\\yolo-world-s.onnx), or an evaluated door-state detector. Door detection and open/closed state require separate accuracy checks. Review proximity allowlist and mode before enabling door alerts; do not infer a door from unrelated COCO classes or whole-image similarity.",
+    "downloads": "None. Export script was not run because its first run downloads weights."
+  },
+  "preserved": "Backend source, demo launcher, OCR, OpenCLIP, YOLO confidence, blur, rotation, authentication, consent and production configuration unchanged during this diagnosis. Existing answer priority, freshness, cooldown, deduplication and stop cancellation remain in place. No dependencies added or upgraded; no commit or push.",
+  "restart": {
+    "reinstall_powershell": "& 'D:\\dev\\Android-SDK\\platform-tools\\adb.exe' -s R58R724TFLP install -r 'C:\\Users\\HP\\Desktop\\multimedia-ai-assistant\\frontend\\mobile_flutter\\build\\app\\outputs\\flutter-apk\\app-debug.apk'",
+    "stop_app_powershell": "& 'D:\\dev\\Android-SDK\\platform-tools\\adb.exe' -s R58R724TFLP shell am force-stop com.viewsense.flutterdev",
+    "start_app_powershell": "& 'D:\\dev\\Android-SDK\\platform-tools\\adb.exe' -s R58R724TFLP shell am start -n com.viewsense.flutterdev/.MainActivity",
+    "backend": "No backend restart needed for this fix. If restarting the demo, stop its existing process and run & 'C:\\viewsense-models\\backend-demo312\\start-viewsense-demo.cmd'.",
+    "phone_steps": "Start a new explicitly consented streaming session, wait for warm-up, enable all three warning switches and set comfortable media volume. Frame a confidently detected laptop large enough to cross the image-occupancy threshold. Expect one beep and three short vibration pulses, with speech when audio is free. To re-test, show an absent/small object view before another large-object transition after the 20-second cooldown. A stationary continuously large object should not repeat. Stop the session and verify no later alerts. Size is not measured physical distance."
+  }
+}

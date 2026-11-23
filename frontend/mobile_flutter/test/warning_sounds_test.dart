@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:viewsense_flutter/api/live_detections.dart';
@@ -13,6 +14,26 @@ LiveDetection detection(String label, double area) {
   );
 }
 void main() {
+  test('proximity cue has sustained midrange energy without clipping', () {
+    final bytes = synthesizeWarningWav(WarningTone.obstacle);
+    final pcm = ByteData.sublistView(bytes);
+    final rate = pcm.getUint32(24, Endian.little);
+    final count = (bytes.length - 44) ~/ 2;
+    var peak = 0;
+    var crossings = 0;
+    var previous = 0;
+    for (var index = 0; index < count; index++) {
+      final sample = pcm.getInt16(44 + index * 2, Endian.little);
+      peak = math.max(peak, sample.abs());
+      if (previous <= 0 && sample > 0) crossings++;
+      previous = sample;
+    }
+    final seconds = count / rate;
+    expect(seconds, inInclusiveRange(0.3, 0.6));
+    expect(crossings / seconds, inInclusiveRange(600, 1200));
+    expect(peak, inInclusiveRange(4000, 10000));
+  });
+
   test('door repeat cadence increases across box-area bands', () {
     expect(selectParkingTone([detection('closed door', 0.10)])!.interval, const Duration(milliseconds: 1600));
     expect(selectParkingTone([detection('closed door', 0.25)])!.interval, const Duration(milliseconds: 900));

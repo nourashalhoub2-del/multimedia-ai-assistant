@@ -87,6 +87,7 @@ class VoiceQuestionController {
        _ownPlayback = false;
 
   VoiceQuestionState state = const VoiceQuestionState();
+  bool get isPlaying => _playback.isPlaying;
   void Function(VoiceQuestionState)? onStateChanged;
 
   void _emit(VoiceQuestionState next) {
@@ -96,7 +97,11 @@ class VoiceQuestionController {
 
   bool _micConsent(OwnerSession session) => session.consent.microphone;
 
-  Future<void> startRecording(OwnerSession session) async {
+  Future<void> startRecording(OwnerSession session, {
+    String sttLanguageCode = 'en',
+    String answerLanguageCode = 'en',
+    bool speak = true,
+  }) async {
     if (!_micConsent(session)) {
       _emit(state.copyWith(phase: VoiceQuestionPhase.consentRequired));
       return;
@@ -108,7 +113,8 @@ class VoiceQuestionController {
       _maxTimer?.cancel();
       _maxTimer = Timer(
         _maxRecord,
-        () => unawaited(stopAndSubmit(session, 'en')),
+        () => unawaited(stopAndSubmit(session, sttLanguageCode,
+            answerLanguageCode: answerLanguageCode, speak: speak)),
       );
       _emit(
         state.copyWith(
@@ -187,6 +193,8 @@ class VoiceQuestionController {
       if (state.playbackConsent) {
         try {
           await _playAnswer(answer, answer.language);
+        } on ArabicVoiceUnavailable {
+          _emit(state.copyWith(playbackError: 'arabic_voice_missing'));
         } on Object {
           _emit(state.copyWith(playbackError: 'device_tts_failed'));
         }
@@ -250,8 +258,8 @@ class VoiceQuestionController {
       await _playback.dispose();
     }
   }
-}
-
+}
+
 /// Spoken + on-screen message when the question was not understood, in the app language.
 /// Returns null for other failures.
 String? voiceNotUnderstoodMessage(VoiceQuestionFailure failure, String languageCode) {

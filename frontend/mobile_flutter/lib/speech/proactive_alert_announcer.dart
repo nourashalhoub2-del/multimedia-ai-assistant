@@ -2,19 +2,39 @@ import '../api/session_data_client.dart';
 import '../platform/warning_haptics.dart';
 import 'answer_playback_port.dart';
 import 'warning_sounds.dart';
+import '../diagnostics/warning_diagnostics.dart';
+
+bool freshProactiveAlert(ProactiveAlert alert, DateTime now) {
+  if (alert.type != 'proximity') return true;
+  final age = now.toUtc().difference(alert.timestamp.toUtc());
+  return !age.isNegative && age <= const Duration(seconds: 5);
+}
 
 class ProactiveAlertAnnouncer {
-  const ProactiveAlertAnnouncer(
+  ProactiveAlertAnnouncer(
     this._playback, {
     this.haptics,
     this.sounds,
     this.translateLabel,
-  });
+    DateTime Function()? clock,
+    this.audioBusy,
+  }) : _clock = clock ?? DateTime.now;
 
   final AnswerPlaybackPort _playback;
   final WarningHaptics? haptics;
   final WarningSoundOutput? sounds;
   final String Function(String label, String languageCode)? translateLabel;
+  final DateTime Function() _clock;
+  final bool Function()? audioBusy;
+  final Set<String> _seen = {};
+  int _generation = 0;
+  bool _announcing = false;
+
+  void cancel() {
+    _generation++;
+    _announcing = false;
+    _seen.clear();
+  }
 
   Future<void> announce(
     List<ProactiveAlert> alerts, {
@@ -22,33 +42,86 @@ class ProactiveAlertAnnouncer {
     required String languageCode,
     bool vibrate = true,
     bool playSounds = true,
+    bool Function()? shouldContinue,
   }) async {
-    final announced = alerts.where((alert) => alert.announce).toList();
-    if (!enabled || announced.isEmpty) return;
-    if (playSounds && sounds != null) {
-      for (final alert in announced) {
-        final tone = warningToneForAlert(alert);
-        if (tone != null) await sounds!.play(tone);
-      }
+    if (!enabled || _announcing) {
+      warningDiagnostic('suppressed ${!enabled ? 'disabled' : 'dispatch_busy'}');
+      return;
     }
-    if (vibrate && haptics != null) {
-      for (final alert in announced) {
-        final pattern = warningVibrationPattern(alert);
-        if (pattern != null) await haptics!.vibrate(pattern);
+    final generation = _generation;
+    bool active() =>
+        generation == _generation && (shouldContinue?.call() ?? true);
+    bool busy() => _playback.isPlaying || (audioBusy?.call() ?? false);
+    final announced = alerts.where((alert) {
+      if (!alert.announce) return false;
+      if (alert.type == 'proximity') {
+        if (!freshProactiveAlert(alert, _clock())) {
+          warningDiagnostic('suppressed stale_or_future'); return false;
+        }
+        if (!_seen.add('${alert.type}:${alert.sequence}')) {
+          warningDiagnostic('suppressed duplicate'); return false;
+        }
+        if (_seen.length > 128) _seen.remove(_seen.first);
       }
-    }
-    final spoken = announced
-        .map((alert) => _spokenMessage(alert, languageCode))
-        .whereType<String>()
-        .join(' ');
-    // Never cut off an answer or a text reading: the sound and vibration
-    // above already warned the user, so skip the spoken words while busy.
-    if (spoken.isNotEmpty && !_playback.isPlaying) {
-      await _playback.speakText(spoken, languageCode: languageCode);
+      return true;
+    }).toList();
+    if (announced.isEmpty || !active()) return;
+    _announcing = true;
+    try {
+      // Deliver vibration independently: a failed/hung audio player must never
+      // prevent the other warning channel from running.
+      if (vibrate && haptics != null) {
+        for (final alert in announced) {
+          if (!active()) return;
+          final pattern = warningVibrationPattern(alert);
+          if (pattern != null) {
+            try {
+              await haptics!.vibrate(pattern).timeout(const Duration(seconds: 1));
+              warningDiagnostic('vibration_started');
+            } catch (error) { warningDiagnostic('vibration_failed ${error.runtimeType}'); }
+          }
+        }
+      } else { warningDiagnostic('vibration_disabled'); }
+      if (busy()) warningDiagnostic('suppressed audio_answer_busy');
+      // Do not layer warning audio over an answer/recording. Haptics remain
+      // available while busy; stale/busy events are not queued for later replay.
+      if (playSounds && sounds != null && !busy()) {
+        for (final alert in announced) {
+          if (!active() || busy()) break;
+          final tone = warningToneForAlert(alert);
+          if (tone != null) {
+            try {
+              warningDiagnostic('sound_start');
+              await sounds!.play(tone).timeout(const Duration(seconds: 2));
+              warningDiagnostic('sound_complete');
+            } catch (error) {
+              warningDiagnostic('sound_failed ${error.runtimeType}');
+              await sounds!.stop();
+            }
+          }
+        }
+      }
+      final spoken = announced
+          .map((alert) => _spokenMessage(alert, languageCode))
+          .whereType<String>()
+          .join(' ');
+      if (spoken.isNotEmpty && active() && !busy()) {
+        await _playback.speakText(spoken, languageCode: languageCode);
+      }
+    } finally {
+      if (generation == _generation) _announcing = false;
     }
   }
 
   String? _spokenMessage(ProactiveAlert alert, String languageCode) {
+    if (alert.type == 'proximity' &&
+        languageCode.toLowerCase().startsWith('ar')) {
+      final label =
+          translateLabel?.call(alert.value ?? '', languageCode) ??
+          alert.value ??
+          '';
+      return '$label يشغل مساحة كبيرة في صورة الكاميرا. المسافة غير معروفة.';
+    }
     if (alert.type == 'wall' && languageCode.toLowerCase().startsWith('ar')) {
       return 'حائط قريب أمامك';
     }

@@ -37,7 +37,9 @@ class VoiceQuestionPanel extends StatelessWidget {
 
     Future<void> start() async {
       controller.setPlaybackConsent(speakAnswers);
-      await controller.startRecording(session);
+      await controller.startRecording(session,
+          sttLanguageCode: sttLanguageCode,
+          answerLanguageCode: answerLanguageCode, speak: speakAnswers);
     }
 
     Future<void> stop() => controller.stopAndSubmit(
@@ -151,13 +153,18 @@ class VoiceQuestionPanel extends StatelessWidget {
                 children: [
                   Text(
                     '${l10n.voiceTranscriptLabel} ${state.lastAnswer!.transcript}',
+                    textDirection: sttLanguageCode.startsWith('ar') ? TextDirection.rtl : TextDirection.ltr,
+                    textAlign: TextAlign.start,
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                   const SizedBox(height: 8),
-                  Text(state.lastAnswer!.answerText),
+                  Text(state.lastAnswer!.answerText,
+                    textDirection: state.lastAnswer!.language.startsWith('ar') ? TextDirection.rtl : TextDirection.ltr,
+                    textAlign: TextAlign.start),
                   if (state.playbackError != null)
                     Text(
-                      l10n.voiceDeviceTtsUnavailable,
+                      state.playbackError == 'arabic_voice_missing'
+                          ? l10n.voiceArabicVoiceMissing : l10n.voiceDeviceTtsUnavailable,
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.error,
                       ),

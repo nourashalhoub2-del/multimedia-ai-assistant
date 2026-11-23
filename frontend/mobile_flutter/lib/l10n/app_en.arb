@@ -128,6 +128,7 @@
   "voiceSpeechUnavailable": "Spoken answer audio unavailable ({reason}). Text answer is still shown.",
   "@voiceSpeechUnavailable": { "placeholders": { "reason": { "type": "String" } } },
   "voiceDeviceTtsUnavailable": "Phone speech is unavailable. Text answer is still shown.",
+  "voiceArabicVoiceMissing": "No installed Arabic phone voice is available. Install an Arabic voice in Android text-to-speech settings. The text answer is still shown.",
 
   "settingsTitle": "Settings",
   "settingsLanguageTitle": "Language",

@@ -203,11 +203,21 @@ def test_no_evidence_answer() -> None:
 
 
 def test_arabic_answers_use_arabic_templates() -> None:
-    draft = grounded().generate_answer(ctx("ماذا أمامي؟", [frame(3, ["door"])], language="ar"))
+    observed = frame(3, ["door"])
+    draft = grounded().generate_answer(ctx("ماذا أمامي؟", [observed], language="ar"))
     # Labels are localised (draft names, decision L2); no English label leaks through.
     assert draft.language == "ar" and draft.answer_text.startswith("أرى باب على اليسار")
     assert "door" not in draft.answer_text
+    assert draft.evidence_refs[0].frame_id == observed.frame_id
+    assert draft.evidence_refs[0].detection_labels == ["door"]
     assert draft.uncertainty.message == "الإجابة مبنية على أدلة حديثة وواضحة من الكاميرا."
+
+
+def test_arabic_without_evidence_does_not_invent_objects() -> None:
+    draft = grounded().generate_answer(ctx("ماذا أمامي؟", [], language="ar"))
+    assert draft.uncertainty.level == "high"
+    assert not draft.evidence_refs
+    assert "لا توجد لدي أي مشاهدات" in draft.answer_text
 
 
 # ----- local LLM provider (fake transport) ---------------------------------------------

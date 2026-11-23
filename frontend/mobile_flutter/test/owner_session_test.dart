@@ -49,6 +49,42 @@ JsonHttpResponse _createResponse() => const JsonHttpResponse(
 );
 
 void main() {
+  test('default gateway uses the compile-time backend URL', () async {
+    // Run with and without --dart-define=VIEWSENSE_API_BASE_URL=... .
+    // Do not inject baseUrl: exercise the same default as the Assist screen.
+    const configuredUrl = String.fromEnvironment('VIEWSENSE_API_BASE_URL');
+    expect(kApiBaseUrl, configuredUrl);
+    final transport = _FakeTransport([_createResponse()]);
+    final gateway = ConfiguredOwnerSessionGateway(transport: transport);
+    final uri = Uri.tryParse(configuredUrl.trim());
+
+    if (configuredUrl.trim().isEmpty ||
+        uri == null ||
+        !uri.hasScheme ||
+        uri.host.isEmpty) {
+      await expectLater(
+        gateway.create(_consent),
+        throwsA(
+          isA<SessionException>().having(
+            (error) => error.failure,
+            'failure',
+            SessionFailure.notConfigured,
+          ),
+        ),
+      );
+      expect(transport.requests, isEmpty);
+      return;
+    }
+
+    await gateway.create(_consent);
+    final expectedPath = uri.path.endsWith('/')
+        ? '${uri.path}sessions'
+        : '${uri.path}/sessions';
+    expect(transport.requests.single.uri, uri.replace(path: expectedPath));
+    expect(transport.requests.single.method, 'POST');
+    expect(transport.requests.single.body, {'consent': _consent.toJson()});
+  });
+
   test('POST sessions uses separate consent and server-generated ID', () async {
     final transport = _FakeTransport([_createResponse()]);
     final gateway = ConfiguredOwnerSessionGateway(

@@ -149,7 +149,12 @@ class FasterWhisperStt:
     """faster-whisper adapter (Task 33). Lazy load via SpeechRuntime; ``local_files_only`` — no downloads."""
 
     name = "faster-whisper"
-    languages = SPEECH_LANGUAGES
+    @property
+    def languages(self) -> frozenset[str]:
+        # English-only checkpoints must never accept an Arabic STT request.
+        return SPEECH_LANGUAGES.intersection(
+            getattr(self._model, "supported_languages", SPEECH_LANGUAGES)
+        )
 
     def __init__(
         self,

@@ -47,6 +47,7 @@ from app.services.vision.color_brightness import SceneAppearance, analyze_centra
 from app.services.vision.image_validation import ImageValidationError
 from app.services.vision.pipeline import ConsentRequired, ProcessingCancelled, VisionResult
 from app.services.vision.preprocessing import DecodedImage
+from app.services.vision.providers import reading_order
 from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
 from app.services.vision.factory import VisionRuntime
 from app.services.vision.frame_persistence import persist_frame_metadata
@@ -194,7 +195,9 @@ class FrameIngestionService:
                 self._refresh_near_duplicate(session_id, near, result)
                 if result.evidence is not None and self._alerts is not None:
                     try:
-                        self._alerts.observe_door(result.evidence)
+                        # Use fresh detection geometry, but cite the retained
+                        # observation rather than an unstored duplicate's id.
+                        self._alerts.observe_door(result.evidence.model_copy(update={"frame_id": near.frame_id}))
                     except Exception as exc:  # noqa: BLE001 - alerts are best-effort
                         logger.warning("frame ingest: near-duplicate door evaluation failed (%s)", type(exc).__name__)
                 self._count("near_duplicate")
@@ -300,10 +303,7 @@ class FrameIngestionService:
                     self._memory.refresh(evidence, retention=self._retention, now=self._clock())
                     refreshed = True
         lines = tuple(
-            sorted(
-                (line for line in evidence.ocr_lines if len(line.text.strip()) >= 2 and line.confidence >= 0.6),
-                key=lambda line: (round(line.bbox.y_min, 2), line.bbox.x_min),
-            )
+            reading_order([line for line in evidence.ocr_lines if len(line.text.strip()) >= 2 and line.confidence >= 0.6])
         )
         return ReadTextOutcome(evidence.frame_id, evidence.captured_at, lines, refreshed)
 
@@ -429,6 +429,19 @@ class FrameIngestionService:
                 error="consent_withdrawn",
             )
         refreshed = previous.model_copy(update={"captured_at": current.captured_at})
+        if getattr(self._alerts, "proximity_only", False) and current.provenance is not None:
+            # Semantic similarity is not identical geometry. The active warning
+            # overlay needs fresh boxes even when the memory entry is reused.
+            provenance = previous.provenance.model_copy(update={
+                "detection": current.provenance.detection,
+                "processed_width": current.provenance.processed_width,
+                "processed_height": current.provenance.processed_height,
+                "quality_issues": current.provenance.quality_issues,
+            }) if previous.provenance is not None else current.provenance
+            refreshed = refreshed.model_copy(update={
+                "detections": current.detections, "provenance": provenance,
+                "quality_score": current.quality_score,
+            })
         store_updated = self._store.refresh_frame(refreshed)
         memory_updated = self._memory.refresh(
             refreshed,

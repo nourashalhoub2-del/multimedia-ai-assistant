@@ -258,6 +258,8 @@ class Settings(BaseSettings):
     # ----- Bonus B-01 proactive change alerts (PROPOSED; off by default) -----
     # When off, GET /sessions/{id}/alerts and PUT .../alerts/preferences are NOT MOUNTED.
     proactive_alerts_enabled: bool = Field(default=False, alias="PROACTIVE_ALERTS_ENABLED")
+    # Conservative large-in-view warnings; no distance estimation. Local opt-in.
+    alert_proximity_only: bool = Field(default=False, alias="ALERT_PROXIMITY_ONLY")
     alert_min_confidence: float = Field(default=0.6, alias="ALERT_MIN_CONFIDENCE", ge=0.0, le=1.0)
     # Evidence between this and ALERT_MIN_CONFIDENCE is reported as "Possibly ..."; below is ignored.
     alert_possible_min_confidence: float = Field(
@@ -315,6 +317,11 @@ class Settings(BaseSettings):
     vision_detector_model_path: str = Field(default="", alias="VISION_DETECTOR_MODEL_PATH")
     vision_detector_labels_path: str = Field(default="", alias="VISION_DETECTOR_LABELS_PATH")
     vision_device: Literal["cpu", "cuda"] = Field(default="cpu", alias="VISION_DEVICE")
+    vision_rotation_retry_enabled: bool = Field(default=False, alias="VISION_ROTATION_RETRY_ENABLED")
+    vision_mild_blur_tolerance_enabled: bool = Field(default=False, alias="VISION_MILD_BLUR_TOLERANCE_ENABLED")
+    vision_rotation_retry_interval_ms: int = Field(
+        default=5000, alias="VISION_ROTATION_RETRY_INTERVAL_MS", ge=1000, le=60_000,
+    )
     vision_detection_min_confidence: float = Field(
         default=0.5,
         alias="VISION_DETECTOR_MIN_CONFIDENCE",

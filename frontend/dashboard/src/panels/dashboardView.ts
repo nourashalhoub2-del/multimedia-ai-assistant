@@ -36,11 +36,14 @@ export function analysisStepNote(run: AnalysisRun | null, kind: "Objects" | "Tex
 const QUALITY_TEXT: Record<string, string> = {
   image_too_dark: "Too dark",
   image_blurry: "Blurry",
+  image_mild_blur: "Mild blur (some details may be unclear)",
   image_overexposed: "Too bright",
 };
 
 export function qualityText(issues: string[]): string {
-  return issues.map((q) => QUALITY_TEXT[q] ?? q.replaceAll("_", " ")).join(", ");
+  return issues
+    .filter((q) => q !== "image_blurry" || !issues.includes("image_mild_blur"))
+    .map((q) => QUALITY_TEXT[q] ?? q.replaceAll("_", " ")).join(", ");
 }
 
 export function countLabels(observation: Observation): string {

@@ -115,7 +115,7 @@ void main() {
   });
 
   test(
-    'busy answer playback keeps warning sound and vibration but skips speech',
+    'busy answer playback suppresses all warning audio and keeps vibration',
     () async {
       final events = <String>[];
       final playback = _Playback(events: events, playing: true);
@@ -129,7 +129,7 @@ void main() {
 
       await announcer.announce([alert], enabled: true, languageCode: 'en');
 
-      expect(events, ['tone:door']);
+      expect(events, isEmpty);
       expect(haptics.patterns, [WarningVibrationPattern.doorTwoShort]);
       expect(playback.spoken, isEmpty);
     },

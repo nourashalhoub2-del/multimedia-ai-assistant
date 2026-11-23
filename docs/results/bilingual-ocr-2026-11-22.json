@@ -1,0 +1,376 @@
+{
+  "versions": "paddleocr-3.4.0:PP-OCRv5_mobile_det+en_PP-OCRv5_mobile_rec+arabic_PP-OCRv5_mobile_rec:shared-detector",
+  "cases": {
+    "english": {
+      "english_only": {
+        "text": "DOOR CLOSED",
+        "first_ms": 1448.19,
+        "warm_ms": [
+          1238.73,
+          1135.33,
+          1131.32
+        ],
+        "median_ms": 1135.33,
+        "lines": [
+          {
+            "text": "DOOR CLOSED",
+            "confidence": 0.9995712637901306,
+            "language": "en",
+            "bbox": {
+              "x_min": 0.046363636363636364,
+              "y_min": 0.16666666666666666,
+              "x_max": 0.4672727272727273,
+              "y_max": 0.37222222222222223,
+              "coordinate_space": "normalized_image"
+            }
+          }
+        ]
+      },
+      "bilingual": {
+        "text": "DOOR CLOSED",
+        "first_ms": 1598.23,
+        "warm_ms": [
+          1379.09,
+          1412.33,
+          1376.73
+        ],
+        "median_ms": 1379.09,
+        "lines": [
+          {
+            "text": "DOOR CLOSED",
+            "confidence": 0.9995712637901306,
+            "language": "en",
+            "bbox": {
+              "x_min": 0.046363636363636364,
+              "y_min": 0.16666666666666666,
+              "x_max": 0.4672727272727273,
+              "y_max": 0.37222222222222223,
+              "coordinate_space": "normalized_image"
+            }
+          }
+        ]
+      }
+    },
+    "arabic": {
+      "english_only": {
+        "text": "1",
+        "first_ms": 1149.24,
+        "warm_ms": [
+          1075.82,
+          1133.75,
+          1158.16
+        ],
+        "median_ms": 1133.75,
+        "lines": [
+          {
+            "text": "1",
+            "confidence": 0.6391801238059998,
+            "language": "en",
+            "bbox": {
+              "x_min": 0.74,
+              "y_min": 0.1527777777777778,
+              "x_max": 0.9490909090909091,
+              "y_max": 0.3888888888888889,
+              "coordinate_space": "normalized_image"
+            }
+          }
+        ]
+      },
+      "bilingual": {
+        "text": "الباب مغلق",
+        "first_ms": 1696.51,
+        "warm_ms": [
+          1662.58,
+          1588.54,
+          1627.91
+        ],
+        "median_ms": 1627.91,
+        "lines": [
+          {
+            "text": "الباب مغلق",
+            "confidence": 0.9579513669013977,
+            "language": "ar",
+            "bbox": {
+              "x_min": 0.74,
+              "y_min": 0.1527777777777778,
+              "x_max": 0.9490909090909091,
+              "y_max": 0.3888888888888889,
+              "coordinate_space": "normalized_image"
+            }
+          }
+        ]
+      }
+    },
+    "mixed_lines": {
+      "english_only": {
+        "text": "DOOR CLOSED",
+        "first_ms": 1633.29,
+        "warm_ms": [
+          1557.03,
+          1641.44,
+          1680.54
+        ],
+        "median_ms": 1641.44,
+        "lines": [
+          {
+            "text": "DOOR CLOSED",
+            "confidence": 0.9645971655845642,
+            "language": "en",
+            "bbox": {
+              "x_min": 0.04909090909090909,
+              "y_min": 0.10833333333333334,
+              "x_max": 0.4672727272727273,
+              "y_max": 0.2916666666666667,
+              "coordinate_space": "normalized_image"
+            }
+          }
+        ]
+      },
+      "bilingual": {
+        "text": "DOOR CLOSED الباب مغلق",
+        "first_ms": 2423.24,
+        "warm_ms": [
+          2447.14,
+          2410.86,
+          2406.46
+        ],
+        "median_ms": 2410.86,
+        "lines": [
+          {
+            "text": "DOOR CLOSED",
+            "confidence": 0.9645971655845642,
+            "language": "en",
+            "bbox": {
+              "x_min": 0.04909090909090909,
+              "y_min": 0.10833333333333334,
+              "x_max": 0.4672727272727273,
+              "y_max": 0.2916666666666667,
+              "coordinate_space": "normalized_image"
+            }
+          },
+          {
+            "text": "الباب مغلق",
+            "confidence": 0.926587700843811,
+            "language": "ar",
+            "bbox": {
+              "x_min": 0.7436363636363637,
+              "y_min": 0.5111111111111111,
+              "x_max": 0.9454545454545454,
+              "y_max": 0.7222222222222222,
+              "coordinate_space": "normalized_image"
+            }
+          }
+        ]
+      }
+    },
+    "mixed_row": {
+      "english_only": {
+        "text": "EXIT -r62",
+        "first_ms": 1662.91,
+        "warm_ms": [
+          1635.49,
+          1574.9,
+          1636.27
+        ],
+        "median_ms": 1635.49,
+        "lines": [
+          {
+            "text": "EXIT",
+            "confidence": 0.9998749494552612,
+            "language": "en",
+            "bbox": {
+              "x_min": 0.045454545454545456,
+              "y_min": 0.175,
+              "x_max": 0.18,
+              "y_max": 0.36666666666666664,
+              "coordinate_space": "normalized_image"
+            }
+          },
+          {
+            "text": "-r62",
+            "confidence": 0.7713813185691833,
+            "language": "en",
+            "bbox": {
+              "x_min": 0.8027272727272727,
+              "y_min": 0.18611111111111112,
+              "x_max": 0.9381818181818182,
+              "y_max": 0.40555555555555556,
+              "coordinate_space": "normalized_image"
+            }
+          }
+        ]
+      },
+      "bilingual": {
+        "text": "EXIT خروج",
+        "first_ms": 2311.55,
+        "warm_ms": [
+          2312.21,
+          2406.57,
+          2377.05
+        ],
+        "median_ms": 2377.05,
+        "lines": [
+          {
+            "text": "EXIT",
+            "confidence": 0.9998749494552612,
+            "language": "en",
+            "bbox": {
+              "x_min": 0.045454545454545456,
+              "y_min": 0.175,
+              "x_max": 0.18,
+              "y_max": 0.36666666666666664,
+              "coordinate_space": "normalized_image"
+            }
+          },
+          {
+            "text": "خروج",
+            "confidence": 0.998327910900116,
+            "language": "ar",
+            "bbox": {
+              "x_min": 0.8027272727272727,
+              "y_min": 0.18611111111111112,
+              "x_max": 0.9381818181818182,
+              "y_max": 0.40555555555555556,
+              "coordinate_space": "normalized_image"
+            }
+          }
+        ]
+      }
+    },
+    "mixed_inline": {
+      "english_only": {
+        "text": "CLOSED",
+        "first_ms": 1076.74,
+        "warm_ms": [
+          1108.83,
+          1120.06,
+          1130.55
+        ],
+        "median_ms": 1120.06,
+        "lines": [
+          {
+            "text": "CLOSED",
+            "confidence": 0.9300901293754578,
+            "language": "en",
+            "bbox": {
+              "x_min": 0.5963636363636363,
+              "y_min": 0.16666666666666666,
+              "x_max": 0.9436363636363636,
+              "y_max": 0.375,
+              "coordinate_space": "normalized_image"
+            }
+          }
+        ]
+      },
+      "bilingual": {
+        "text": "الباب CLOSED",
+        "first_ms": 1626.81,
+        "warm_ms": [
+          1484.91,
+          1411.36,
+          1424.86
+        ],
+        "median_ms": 1424.86,
+        "lines": [
+          {
+            "text": "الباب CLOSED",
+            "confidence": 0.967725932598114,
+            "language": "ar",
+            "bbox": {
+              "x_min": 0.5963636363636363,
+              "y_min": 0.16666666666666666,
+              "x_max": 0.9436363636363636,
+              "y_max": 0.375,
+              "coordinate_space": "normalized_image"
+            }
+          }
+        ]
+      }
+    },
+    "arabic_order": {
+      "english_only": {
+        "text": "",
+        "first_ms": 2134.37,
+        "warm_ms": [
+          2191.65,
+          2476.6,
+          2352.34
+        ],
+        "median_ms": 2352.34,
+        "lines": []
+      },
+      "bilingual": {
+        "text": "الدخول الخروج الاستقبال",
+        "first_ms": 2853.91,
+        "warm_ms": [
+          2859.91,
+          2848.32,
+          2788.37
+        ],
+        "median_ms": 2848.32,
+        "lines": [
+          {
+            "text": "الدخول",
+            "confidence": 0.9980165362358093,
+            "language": "ar",
+            "bbox": {
+              "x_min": 0.8209090909090909,
+              "y_min": 0.08611111111111111,
+              "x_max": 0.9627272727272728,
+              "y_max": 0.3055555555555556,
+              "coordinate_space": "normalized_image"
+            }
+          },
+          {
+            "text": "الخروج",
+            "confidence": 0.9993581771850586,
+            "language": "ar",
+            "bbox": {
+              "x_min": 0.22818181818181818,
+              "y_min": 0.08611111111111111,
+              "x_max": 0.3881818181818182,
+              "y_max": 0.3388888888888889,
+              "coordinate_space": "normalized_image"
+            }
+          },
+          {
+            "text": "الاستقبال",
+            "confidence": 0.9369474053382874,
+            "language": "ar",
+            "bbox": {
+              "x_min": 0.5209090909090909,
+              "y_min": 0.5083333333333333,
+              "x_max": 0.6890909090909091,
+              "y_max": 0.7166666666666667,
+              "coordinate_space": "normalized_image"
+            }
+          }
+        ]
+      }
+    },
+    "blank": {
+      "english_only": {
+        "text": "",
+        "first_ms": 794.88,
+        "warm_ms": [
+          904.12,
+          948.31,
+          1033.91
+        ],
+        "median_ms": 948.31,
+        "lines": []
+      },
+      "bilingual": {
+        "text": "",
+        "first_ms": 900.24,
+        "warm_ms": [
+          841.22,
+          939.11,
+          761.0
+        ],
+        "median_ms": 841.22,
+        "lines": []
+      }
+    }
+  }
+}

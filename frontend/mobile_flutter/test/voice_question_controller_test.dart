@@ -62,6 +62,21 @@ void main() {
     expect(validateWavBytes(Uint8List.fromList(client.lastWav!)), isNull);
   });
 
+  for (final language in ['en', 'ar']) {
+    testWidgets('30 second limit preserves $language request languages', (tester) async {
+      final client = _FakeClient();
+      final controller = VoiceQuestionController.test(
+        recorder: _FakeRecorder(), client: client, playback: _FakePlayback());
+      await controller.startRecording(sessionWithMic,
+          sttLanguageCode: language, answerLanguageCode: language, speak: false);
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pump();
+      expect(client.lastSttLanguage, language);
+      expect(client.lastAnswerLanguage, language);
+      await controller.dispose();
+    });
+  }
+
   for (final (language, answerText) in [
     ('en', 'A bottle is visible.'),
     ('ar', 'توجد زجاجة.'),
@@ -191,6 +206,7 @@ void main() {
       Future<void> pump(
         VoiceQuestionState state, {
         String? configurationError,
+        String sttLanguageCode = 'en',
       }) async {
         controller.state = state;
         await tester.pumpWidget(
@@ -201,7 +217,7 @@ void main() {
               body: VoiceQuestionPanel(
                 session: sessionWithMic,
                 controller: controller,
-                sttLanguageCode: 'en',
+                sttLanguageCode: sttLanguageCode,
                 answerLanguageCode: 'en',
                 configurationError: configurationError,
               ),
@@ -214,6 +230,13 @@ void main() {
       expect(find.text('Listening…'), findsOneWidget);
       expect(find.byKey(const Key('voice-listening-mic')), findsOneWidget);
       expect(find.byKey(const Key('voice-listening-level')), findsOneWidget);
+
+      await pump(const VoiceQuestionState(phase: VoiceQuestionPhase.success,
+        lastAnswer: VoiceAnswer(transcript: 'ماذا أمامي؟', answerText: 'أرى كرسيًا.', language: 'ar'),
+        playbackError: 'arabic_voice_missing'), sttLanguageCode: 'ar');
+      expect(tester.widget<Text>(find.text('أرى كرسيًا.')).textDirection, TextDirection.rtl);
+      expect(tester.widget<Text>(find.text('You asked: ماذا أمامي؟')).textDirection, TextDirection.rtl);
+      expect(find.textContaining('No installed Arabic phone voice'), findsOneWidget);
 
       await pump(const VoiceQuestionState(phase: VoiceQuestionPhase.thinking));
       expect(find.text('Thinking…'), findsOneWidget);
@@ -330,6 +353,8 @@ class _FakeClient extends VoiceQuestionClient {
 
   final VoiceAnswer answer;
   List<int>? lastWav;
+  String? lastSttLanguage;
+  String? lastAnswerLanguage;
 
   @override
   Future<VoiceAnswer> askWithWav(
@@ -340,6 +365,8 @@ class _FakeClient extends VoiceQuestionClient {
     bool speak = true,
   }) async {
     lastWav = wavBytes;
+    lastSttLanguage = sttLanguageCode;
+    lastAnswerLanguage = answerLanguageCode;
     return answer;
   }
 }

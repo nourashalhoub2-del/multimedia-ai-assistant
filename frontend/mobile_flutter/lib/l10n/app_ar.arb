@@ -121,6 +121,7 @@
   "voiceQuestionsNotEnabled": "الأسئلة الصوتية غير مفعّلة في الخادم.",
   "voiceSpeechUnavailable": "الصوت غير متاح ({reason}). يظل نص الإجابة ظاهرًا.",
   "voiceDeviceTtsUnavailable": "صوت الهاتف غير متاح. يظل نص الإجابة ظاهرًا.",
+  "voiceArabicVoiceMissing": "لا يوجد صوت عربي مثبت على الهاتف. ثبّت صوتًا عربيًا من إعدادات تحويل النص إلى كلام في أندرويد. يظل نص الإجابة ظاهرًا.",
 
   "settingsTitle": "الإعدادات",
   "settingsLanguageTitle": "اللغة",
