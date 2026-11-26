@@ -264,6 +264,25 @@ def test_paddle_v2_adapter_keeps_legacy_model_arguments(monkeypatch, tmp_path) -
     assert engine.languages == frozenset({"ar"})
 
 
+@pytest.mark.parametrize("count", [0, 1, 2])
+@pytest.mark.parametrize("wrapped", [False, True])
+@pytest.mark.parametrize("array_texts", [False, True])
+def test_paddle_v3_numpy_output_preserves_lines(count, wrapped, array_texts):
+    from app.services.vision.adapters import parse_paddle_output
+
+    # Include a zero score: a one-element array must not be treated as absent.
+    page = {"rec_texts": np.array(["OPEN", "EXIT"][:count]),
+            "rec_scores": np.array([0.0, 0.95][:count]),
+            "rec_boxes": np.array([[5, 5, 50, 20], [5, 40, 50, 55]][:count])}
+    if not array_texts:
+        page["rec_texts"] = page["rec_texts"].tolist()
+    output = [{"res": page} if wrapped else page]
+    raw = parse_paddle_output(output, language="en")
+    assert [line.text for line in raw] == ["OPEN", "EXIT"][:count]
+    lines = normalize_ocr(raw, width=128, height=64)
+    assert [line.text for line in lines] == (["EXIT"] if count == 2 else [])
+
+
 def test_paddle_v3_adapter_passes_enable_mkldnn_setting(monkeypatch, tmp_path) -> None:
     det, rec = tmp_path / "det", tmp_path / "rec"
     det.mkdir()

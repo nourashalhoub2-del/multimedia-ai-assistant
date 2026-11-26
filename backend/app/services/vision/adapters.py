@@ -22,6 +22,7 @@ the opt-in integration test.
 
 from __future__ import annotations
 
+
 import logging
 import re
 from collections.abc import Iterable, Mapping
@@ -132,8 +133,12 @@ def parse_paddle_output(output: Any, *, language: str) -> list[RawOcrLine]:
             mapping = mapping["res"]
         if isinstance(mapping, Mapping) and "rec_texts" in mapping:
             # PaddleOCR 3.x result
-            texts = list(mapping.get("rec_texts") or [])
-            scores = list(mapping.get("rec_scores") or [])
+            # Result fields may be NumPy arrays; their truth value is ambiguous
+            # (and a single zero score must not mean "missing").
+            texts = mapping.get("rec_texts")
+            texts = list(texts) if texts is not None else []
+            scores = mapping.get("rec_scores")
+            scores = list(scores) if scores is not None else []
             polys = mapping.get("rec_polys")
             if polys is None:
                 polys = mapping.get("rec_boxes")

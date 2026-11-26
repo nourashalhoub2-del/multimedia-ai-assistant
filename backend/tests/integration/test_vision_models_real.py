@@ -188,32 +188,36 @@ def test_real_paddleocr_ocr_line_contract_for_frame_evidence() -> None:
 
 @pytest.mark.skipif(not ocr_env_ready(), reason="PaddleOCR model dirs not set")
 def test_real_paddleocr_upload_answers_english_sign(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Task 36: real OCR evidence reaches the default mock answer provider over HTTP."""
+    """Real English OCR reaches button, typed and voice reading with grounded answers.
+
+    Speech providers are fakes; PaddleOCR uses the installed local CPU models.
+    """
     textline_dir = os.environ.get("VIEWSENSE_REAL_OCR_TEXTLINE_DIR")
     if not textline_dir:
         pytest.skip("VIEWSENSE_REAL_OCR_TEXTLINE_DIR is required for offline HTTP OCR")
     require_real_ocr()
 
-    from app.api.deps import get_memory_store
+    from app.api.deps import get_memory_store, get_speech_runtime, get_speech_runtime_optional
     from app.config import get_settings
     from app.main import create_app
     from app.services.storage.memory_store import MemoryStore
-    from tests.test_frame_ingestion_api import send, start
+    from tests.test_frame_ingestion_api import send
+    from tests.test_voice_questions import FakeRuntime, FakeStt, FakeTts, post, start
 
     settings = {
-        "APP_ENV": "test",
+        "APP_ENV": "development",
         "SESSION_AUTH_MODE": "enforced",
         "SESSION_REGISTRY_BACKEND": "memory",
         "SESSION_STORE_BACKEND": "memory",
         "VISUAL_MEMORY_BACKEND": "memory",
         "FRAME_INGESTION_ENABLED": "true",
         "FRAME_INGEST_WORKER_ENABLED": "false",
-        "VLM_PROVIDER": "mock",
+        "VLM_PROVIDER": "grounded",
         "MEDIA_STREAMING_ENABLED": "false",
         "LIVEKIT_ROOM_CONTROL": "none",
         "LIVEKIT_FRAME_SAMPLER_ENABLED": "false",
         "INTERNAL_FRAME_PROCESS_ENABLED": "false",
-        "VOICE_QUESTIONS_ENABLED": "false",
+        "VOICE_QUESTIONS_ENABLED": "true",
         "VISION_DETECTOR": "none",
         "EMBEDDING_PROVIDER": "none",
         "VISION_OCR": "paddleocr",
@@ -227,8 +231,15 @@ def test_real_paddleocr_upload_answers_english_sign(monkeypatch: pytest.MonkeyPa
         monkeypatch.setenv(key, value)
     get_settings.cache_clear()
     try:
-        with TestClient(create_app()) as client:
-            session_id, token = start(client, camera=True)
+        app = create_app()
+        stt = FakeStt()
+        stt.text = "Read the text"
+        speech = FakeRuntime(stt, FakeTts())
+        app.dependency_overrides[get_speech_runtime] = lambda: speech
+        app.dependency_overrides[get_speech_runtime_optional] = lambda: speech
+        with TestClient(app) as client:
+            session_id, auth = start(client)
+            token = auth["Authorization"].removeprefix("Bearer ")
             upload = send(
                 client, session_id, token, data=render_fixture_by_id("exit_sign"),
                 captured=datetime.now(timezone.utc).isoformat(),
@@ -251,6 +262,15 @@ def test_real_paddleocr_upload_answers_english_sign(monkeypatch: pytest.MonkeyPa
             assert 0 <= box.x_min < box.x_max <= 1
             assert 0 <= box.y_min < box.y_max <= 1
             assert body["ocr_lines"] == [line.model_dump(mode="json")]
+
+            button = client.post(f"/api/v1/sessions/{session_id}/read-text", headers=auth)
+            assert button.status_code == 200, button.text
+            assert button.json()["ocr_lines"] == body["ocr_lines"]
+
+            voice = post(client, session_id, auth, speak="false")
+            assert voice.status_code == 200, voice.text
+            assert "EXIT" in voice.json()["answer"]["answer_text"], voice.json()
+            assert voice.json()["answer"]["evidence_refs"][0]["ocr_snippets"] == ["EXIT"]
 
             response = client.post(
                 "/api/v1/questions",

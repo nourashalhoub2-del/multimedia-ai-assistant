@@ -35,6 +35,7 @@ coverage/
 # Logs and temporary files
 *.log
 *.tmp
+/scripts/start-viewsense-yoloworld.local.cmd
 
 # Editor / OS
 .vscode/

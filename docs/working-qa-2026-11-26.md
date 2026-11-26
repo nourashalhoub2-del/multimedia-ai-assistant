@@ -1,5 +1,9 @@
 # Samsung working QA checkpoint — 2026-11-26
 
+For the later Base.en English run, see the
+[successful English demo checkpoint](english-demo-checkpoint-2026-11-26.md).
+The observations below remain the record of this earlier run.
+
 Local checkpoint branch: `backup/working-qa-20261126`.
 
 ## Tested startup configuration
