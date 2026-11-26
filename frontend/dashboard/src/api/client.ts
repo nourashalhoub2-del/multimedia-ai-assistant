@@ -144,6 +144,7 @@ export interface AlertsPage {
 }
 
 export interface ObservationFilter {
+  current?: boolean;
   labels?: string[];
   text?: string;
   order?: "desc" | "asc";
@@ -402,6 +403,7 @@ export function createViewerClient(options: {
     },
     async listObservations(filter, signal) {
       const params: Record<string, string | string[]> = { limit: clamp(filter.limit ?? 20), order: filter.order ?? "desc" };
+      if (filter.current) params.current = "true";
       const labels = (filter.labels ?? []).map((l) => l.trim().toLowerCase()).filter((l) => l && l.length <= 64).slice(0, 10);
       if (labels.length) params.label = labels;
       const text = filter.text?.trim();

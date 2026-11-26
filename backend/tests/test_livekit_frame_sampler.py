@@ -406,7 +406,7 @@ def test_worker_backpressure_recovers_and_ocr_uses_slower_cadence(sampler_stack)
     assert worker.jobs[1].run_ocr is False
     sampler._on_worker_complete(worker.jobs[1], True)
 
-    mono.advance(4.0)
+    mono.advance(5.0)  # OCR cadence is measured from completion, not submission.
     sampler.on_video_frame(sub, _p(fake_clock, color=(4, 5, 6)))
     assert worker.jobs[2].run_ocr is True
 

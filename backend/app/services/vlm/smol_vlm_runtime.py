@@ -99,6 +99,7 @@ def load_smol_vlm(checkpoint_dir: Path, *, device: str = "cpu") -> LoadedSmolVlm
         )
     except OSError as exc:
         raise SmolVlmCheckpointError(f"failed to load local checkpoint: {exc}") from exc
+    torch.set_num_threads(1)  # leave CPU scheduling capacity for RTC reception
     model.eval()
     model.to(device)
     logger.info("SmolVLM loaded from %s (device=%s)", directory.name, device)
@@ -154,6 +155,7 @@ def run_smol_vlm_inference(
     tiles (~1,100 image tokens), which is too slow on the CPU laptop profile;
     fine print is read by OCR, not by the VLM.
     """
+    deadline = time.monotonic() + timeout_seconds
     try:
         import torch
         from PIL import Image
@@ -194,7 +196,6 @@ def run_smol_vlm_inference(
     inputs = {k: v.to(model.device) if hasattr(v, "to") else v for k, v in inputs.items()}
     if timeout_seconds <= 0:
         raise ValueError("timeout_seconds must be positive")
-    deadline = time.monotonic() + timeout_seconds
 
     class _Deadline:
         expired = False

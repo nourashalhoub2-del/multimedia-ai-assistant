@@ -150,7 +150,9 @@ def settings_for(model: Path, **kw) -> Settings:
 
 
 def test_detector_confidence_default_and_environment_override() -> None:
-    assert Settings().vision_detection_min_confidence == 0.5
+    # Separate the code default from the now-recognized template override (.35).
+    assert Settings(_env_file=None).vision_detection_min_confidence == 0.5
+    assert Settings().vision_detection_min_confidence == 0.35
     assert Settings(VISION_DETECTOR_MIN_CONFIDENCE=0.61).vision_detection_min_confidence == 0.61
 
 
@@ -250,7 +252,7 @@ def test_paddle_v2_adapter_keeps_legacy_model_arguments(monkeypatch, tmp_path) -
     mod.__version__ = "2.10.0"
 
     class PaddleOCR:
-        def __init__(self, *, lang, det_model_dir, rec_model_dir, use_angle_cls, show_log):
+        def __init__(self, *, lang, det_model_dir, rec_model_dir, use_angle_cls, show_log, **kwargs):
             assert (lang, det_model_dir, rec_model_dir) == ("arabic", str(det), str(rec))
             assert use_angle_cls and not show_log
 

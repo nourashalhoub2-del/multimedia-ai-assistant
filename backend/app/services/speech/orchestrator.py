@@ -13,6 +13,9 @@ from __future__ import annotations
 import concurrent.futures
 import logging
 import threading
+import time
+from contextvars import copy_context
+from app.services.questions.diagnostics import request_trace, add_time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TypeVar
@@ -84,12 +87,19 @@ class VoiceQuestionOrchestrator:
         tts_timeout_seconds: float = 10.0,
         audio_limits: AudioLimits = AudioLimits(),
         config: SpeechConfig = SpeechConfig(),
+        request_received_at=None,
+        request_started_at=None,
     ) -> None:
         self._stt, self._tts, self._answer = stt, tts, answer_question
         self._stt_timeout, self._tts_timeout = stt_timeout_seconds, tts_timeout_seconds
         self._limits, self._config = audio_limits, config
+        self._received_at, self._started_at = request_received_at, request_started_at
 
-    def ask(
+    def ask(self, **kwargs) -> VoiceAnswer:
+        with request_trace(kwargs["session_id"], received_at=self._received_at, started_at=self._started_at):
+            return self._ask(**kwargs)
+
+    def _ask(
         self,
         *,
         session_id: UUID,
@@ -120,7 +130,11 @@ class VoiceQuestionOrchestrator:
 
         audio = validate_wav(audio_wav, limits=self._limits)
         check()
-        transcript = self._timed(lambda: self._stt.transcribe(audio, language), self._stt_timeout, "transcription")
+        started = time.perf_counter()
+        try:
+            transcript = self._timed(lambda: self._stt.transcribe(audio, language), self._stt_timeout, "transcription")
+        finally:
+            add_time("transcription_ms", time.perf_counter()-started)
         text = check_transcript(transcript, expected_language=language, config=self._config)
         check()
 
@@ -167,7 +181,7 @@ class VoiceQuestionOrchestrator:
     @staticmethod
     def _timed(fn: Callable[[], R], timeout: float, stage: str) -> R:
         pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"speech-{stage}")
-        future = pool.submit(fn)
+        future = pool.submit(copy_context().run, fn)
         try:
             return future.result(timeout=timeout)
         except concurrent.futures.TimeoutError as exc:

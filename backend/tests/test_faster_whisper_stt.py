@@ -256,3 +256,33 @@ def test_matching_language_transcribes(tmp_path: Path) -> None:
     model = _DetectingModel(("en", 0.99))
     stt = _stt_with(model, tmp_path)
     assert stt.transcribe(validate_wav(_wav_16k()), "en").text == "what is on the sign"
+
+
+@pytest.mark.parametrize("question", [
+    "Did you see a bottle before?",
+    "Was there a bottle earlier?",
+])
+@pytest.mark.parametrize("detected, probabilities, rejected", [
+    (("en", 0.99), [("en", 0.99)], False),
+    (("fr", 0.4), [("fr", 0.4), ("en", 0.35)], False),
+    (("fr", 0.8), [("fr", 0.8), ("en", 0.1)], True),
+    (("fr", 0.4), [("fr", 0.4), ("en", 0.1)], True),
+])
+def test_historical_questions_language_gate_before_question_service(
+    tmp_path: Path, question, detected, probabilities, rejected,
+) -> None:
+    """Reproduce gate decisions; injected language scores do not prove phone accuracy."""
+    from tests.test_speech_pipeline import ask, orchestrator
+
+    model = _DetectingModel(detected, all_probs=probabilities, segments=[_Seg(question)])
+    stt = _stt_with(model, tmp_path)
+    orch, questions = orchestrator(stt=stt, tts=None)
+    if rejected:
+        with pytest.raises(UnsupportedSpeechLanguage):
+            ask(orch, audio_wav=_wav_16k(), speak=False)
+        assert model.calls == 0  # no transcript exists at this rejection stage
+        assert questions.asked == []
+    else:
+        result = ask(orch, audio_wav=_wav_16k(), speak=False)
+        assert result.transcript == question
+        assert questions.asked[0].question_text == question

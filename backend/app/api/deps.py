@@ -221,6 +221,8 @@ def get_question_service(
 ) -> QuestionService:
     prepare = getattr(ingestion, "read_latest_text", None)
     analyze = getattr(ingestion, "analyze_latest_appearance", None)
+    wait = getattr(ingestion, "wait_for_current_frame", None)
+    current = getattr(ingestion, "current_frames", None)
     return QuestionService(
         store=store,
         vlm=vlm,
@@ -228,6 +230,10 @@ def get_question_service(
         visual_memory=memory,
         prepare_current_text=prepare if callable(prepare) else None,
         analyze_current_frame=analyze if callable(analyze) else None,
+        wait_for_current_frame=wait if callable(wait) else None,
+        current_frames=current if callable(current) else None,
+        filter_current_scene=getattr(ingestion, "filter_current_scene", None),
+        diagnostics=getattr(ingestion, "question_diagnostics", None),
     )
 
 

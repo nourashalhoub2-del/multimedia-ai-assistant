@@ -3,8 +3,8 @@
 Arabic STT/TTS may be configured independently; **answer** certification
 requires VLM + speech benchmarks (tasks 21, 33, 34, 47).
 
-``supported_answer_languages`` is certified-only (generation gate). Provider
-draft capability is exposed separately via ``answer_language_certification``.
+Draft grounded Arabic can be explicitly enabled for validation without claiming
+certification. Certification remains separate from permitted answer languages.
 """
 
 from __future__ import annotations
@@ -33,6 +33,8 @@ def provider_draft_answer_languages(settings: Settings) -> frozenset[str]:
 
 def supported_answer_languages(settings: Settings) -> frozenset[str]:
     """Authoritative gate for ``POST /questions`` and voice answer generation."""
+    if settings.arabic_answer_draft_enabled and settings.vlm_provider in {"grounded", "local_smol"}:
+        return certified_answer_languages(settings) | {"ar"}
     return certified_answer_languages(settings)
 
 CERTIFIED = "certified"

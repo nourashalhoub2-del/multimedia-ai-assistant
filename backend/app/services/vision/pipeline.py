@@ -105,19 +105,28 @@ class InferenceExecutor:
 
     Python threads cannot be killed: on timeout the result is discarded and the
     worker finishes in the background. ``max_workers`` therefore bounds how many
-    runaway inferences can exist at once; callers beyond it wait in the queue
-    and are themselves subject to the same timeout.
+    runaway inferences can exist at once. Saturated callers are refused rather
+    than leaving unbounded work queued after their deadlines.
     """
 
     def __init__(self, *, max_workers: int = 2) -> None:
         if max_workers < 1:
             raise ValueError("max_workers must be >= 1")
         self._pool = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="vision")
+        self._slots = threading.BoundedSemaphore(max_workers)
 
     def run(self, fn: Callable[..., Any], *args: Any, timeout: float | None) -> Any:
         if timeout is None:
             return fn(*args)
-        future = self._pool.submit(fn, *args)
+        if not self._slots.acquire(blocking=False):
+            raise StepTimeout()
+        try:
+            from contextvars import copy_context
+            future = self._pool.submit(copy_context().run, fn, *args)
+        except Exception:
+            self._slots.release()
+            raise
+        future.add_done_callback(lambda _: self._slots.release())
         try:
             return future.result(timeout=timeout)
         except FutureTimeout as exc:
@@ -178,6 +187,8 @@ class VisionPipeline:
         declared_mime: str | None = None,
         should_continue: Callable[[], bool] | None = None,
         run_ocr: bool = True,
+        preview_only: bool = False,
+        on_current_frame: Callable[[VisionResult], None] | None = None,
     ) -> VisionResult:
         if not session_active:
             raise ConsentRequired("Session is not active.")
@@ -209,13 +220,48 @@ class VisionPipeline:
         quality_issues = tuple(quality.issues) if quality is not None else ()
         checkpoint()
 
+        frame_id = uuid4()
+        pending = AnalysisRun(provider="none", status="skipped", issue="analysis_pending")
+        evidence = FrameEvidence(
+            frame_id=frame_id, session_id=session_id, captured_at=captured_at,
+            quality_score=quality.score if quality is not None else None,
+            provenance=EvidenceProvenance(
+                pipeline_version=PIPELINE_VERSION, processed_width=decoded.width,
+                processed_height=decoded.height, detection=pending, ocr=pending,
+                embedding=pending, quality_issues=list(quality_issues),
+                decoder=getattr(self.decoder, "version", None) or getattr(self.decoder, "name", None),
+            ),
+        )
+
+        def publish() -> VisionResult:
+            checkpoint()
+            partial = VisionResult("partial", evidence, (), quality_issues, dict(timings),
+                                   (decoded.rgb, decoded.width, decoded.height))
+            if on_current_frame is not None:
+                on_current_frame(partial)
+            return partial
+
+        if preview_only:
+            return publish()  # validate/decode/quality only; never heavy inference
+        if on_current_frame is not None:
+            publish()
+
         analysis_image, enhancement = self._enhance(decoded, quality_issues, timings)
+        evidence = evidence.model_copy(update={
+            "provenance": evidence.provenance.model_copy(update={"enhancement": enhancement}),
+        })
         checkpoint()
 
         issues: list[str] = []
         detections, detection_run = self._detect(analysis_image, issues)
         timings["detection"] = detection_run.latency_ms or 0.0
         checkpoint()
+        evidence = evidence.model_copy(update={
+            "detections": detections,
+            "provenance": evidence.provenance.model_copy(update={"detection": detection_run}),
+        })
+        if on_current_frame is not None:
+            publish()
         if run_ocr:
             ocr_lines, ocr_run = self._read(analysis_image, issues)
         else:
@@ -228,6 +274,12 @@ class VisionPipeline:
             )
         timings["ocr"] = ocr_run.latency_ms or 0.0
         checkpoint()
+        evidence = evidence.model_copy(update={
+            "ocr_lines": ocr_lines,
+            "provenance": evidence.provenance.model_copy(update={"ocr": ocr_run}),
+        })
+        if on_current_frame is not None:
+            publish()  # current answers do not depend on CLIP or database writes
         clip_embedding, embedding_run = self._embed(decoded, issues)
         timings["embedding"] = embedding_run.latency_ms or 0.0
         checkpoint()
@@ -242,7 +294,6 @@ class VisionPipeline:
         ):
             return VisionResult("unavailable", None, tuple(issues), quality_issues, timings)
 
-        frame_id = uuid4()
         evidence = FrameEvidence(
             frame_id=frame_id,
             session_id=session_id,

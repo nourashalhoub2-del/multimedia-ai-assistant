@@ -159,6 +159,10 @@ def evidence_gate(
     intent = selection.intent
     if intent in _MULTI_FRAME_INTENTS:
         return "multi_frame_question"
+    if intent == "spatial":
+        # Object-label verification alone cannot verify a relationship. Use the
+        # conservative same-frame geometry template instead of free model text.
+        return "spatial_requires_grounded_relationship"
     if not selection.current:
         return "no_current_evidence"
     lines = _ocr_lines(selection)

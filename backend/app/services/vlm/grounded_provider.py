@@ -25,7 +25,10 @@ from app.services.grounding.evidence import (
     looks_like_injection,
     select_evidence,
 )
-from app.services.grounding.intent import classify_with_target, parse_time_window
+from app.services.grounding.intent import (
+    classify_with_target, is_history_presence_question, parse_time_window,
+)
+from app.services.grounding.spatial import image_neighbors
 from app.services.grounding.labels import (
     POSITION_TEXT,
     describe_group,
@@ -211,6 +214,8 @@ class GroundedTemplateProvider:
             cite_labels: bool = False,
             cite_snippets: bool = False,
         ):
+            if lang == "ar" and level == "medium" and t["u_medium"] not in text:
+                text += " " + t["u_medium"]
             refs = [
                 EvidenceRef(
                     frame_id=f.frame_id,
@@ -236,6 +241,51 @@ class GroundedTemplateProvider:
 
         if intent == "safety":
             return draft(t["safety"], "high", "safety_not_assessed", [])
+        if selection.current and intent not in ("history", "similar", "change"):
+            frame = selection.current[0]
+            status = frame.ocr_status if intent in ("read_text", "text_presence") else frame.detection_status
+            if status == "skipped":
+                bad = problem(frame)
+                if bad is not None:
+                    key = "quality_text" if intent in ("read_text", "text_presence") else "quality_objects"
+                    return draft(t[key].format(problem=t[bad]), "high", bad, [frame])
+                message = (
+                    "I have a recent camera image, but its analysis is still pending. I can't verify objects or text yet."
+                    if lang == "en" else
+                    "لدي صورة حديثة من الكاميرا، لكن تحليلها لم يكتمل بعد. لا أستطيع تأكيد الأشياء أو النصوص حتى الآن."
+                )
+                return draft(message, "high", "current_frame_analysis_pending", [frame])
+        if intent == "spatial" and lang == "en":
+            frame = selection.current[0] if selection.current else None
+            neighbors = image_neighbors(frame, target, min_confidence=0.70) if frame else []
+            if not neighbors:
+                return draft("I can't reliably tell which objects are next to that in the current camera image.",
+                             "high", "spatial_relationship_uncertain", [frame] if frame else [])
+            items = t["and"].join(dict.fromkeys(item(d.label) for d in neighbors))
+            return draft(f"In the camera image, I can see {items} beside the {name(target)}.",
+                         "medium", "image_relative_adjacency", [frame], True)
+        if intent == "history" and lang == "en" and is_history_presence_question(context.question_text):
+            # Current frames never establish a past sighting. Absence in a bounded
+            # selection is only a report of non-detection, not proof of absence.
+            frames = selection.historical
+            reliable = [f for f in frames if f.detection_status in (None, "ok") and not f.quality_issues]
+            matching = [f for f in reliable if any(d.label == target and d.confidence >= 0.70
+                                                 for d in f.detections)]
+            if target is not None and matching:
+                sighting = matching[0]
+                return draft(f"Yes, I saw {item(target)} earlier ({age(sighting)} ago).",
+                             "medium", "historical_object_seen", [sighting], True)
+            # Selection trims very weak detections. They still mean uncertainty,
+            # rather than evidence that the target was never detected.
+            historical_ids = {f.frame_id for f in frames}
+            weak_match = any(d.label == target for f in context.evidence_frames
+                             if f.frame_id in historical_ids for d in f.detections)
+            if target is None or not reliable or weak_match or context.retrieval_notes:
+                return draft("I'm not sure; I don't have enough reliable earlier evidence to answer that.",
+                             "high", "historical_presence_uncertain", [])
+            return draft(f"No, I didn't detect {item(target)} in the earlier observations I checked. "
+                         "The detector can miss objects.", "medium", "historical_object_not_detected",
+                         reliable, True)
         if not selection.frames:
             return draft(t["no_evidence"], "high", "no_evidence", [])
 
@@ -327,7 +377,7 @@ class GroundedTemplateProvider:
         frame = selection.current[0]
 
         if intent in ("read_text", "text_presence"):
-            if frame.ocr_status in ("unavailable", "failed"):
+            if frame.ocr_status in ("unavailable", "failed", "skipped"):
                 return draft(t["ocr_unavailable"], "high", "ocr_unavailable", [])
             lines = [
                 line

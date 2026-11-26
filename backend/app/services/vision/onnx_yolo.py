@@ -53,22 +53,32 @@ class Letterbox:
     source_size: tuple[int, int]  # (width, height) of the decoded image
 
 
-def letterbox(image: DecodedImage, input_size: tuple[int, int]):
+def letterbox(image: DecodedImage, input_size: tuple[int, int], *, interpolation: str = "nearest"):
     """Resize preserving aspect ratio and pad with grey (114) to ``input_size``.
 
-    Returns ``(tensor, Letterbox)`` where tensor is float32 NCHW in [0, 1].
+    Returns ``(tensor, Letterbox)`` where tensor is float32 RGB NCHW in [0, 1].
+    WorldDetect exports use Ultralytics' OpenCV bilinear resize. The default
+    retains the established preprocessing for existing closed-vocabulary models.
     """
     np = _np()
+    if interpolation not in {"nearest", "linear"}:
+        raise ValueError("unsupported letterbox interpolation")
     in_w, in_h = input_size
     src = np.frombuffer(image.rgb, dtype=np.uint8).reshape(image.height, image.width, 3)
     scale = min(in_w / image.width, in_h / image.height)
     new_w = max(1, round(image.width * scale))
     new_h = max(1, round(image.height * scale))
     if (new_w, new_h) != (image.width, image.height):
-        # Nearest-neighbour index mapping: dependency-free and deterministic.
-        ys = np.minimum((np.arange(new_h) + 0.5) / scale, image.height - 1).astype(np.int64)
-        xs = np.minimum((np.arange(new_w) + 0.5) / scale, image.width - 1).astype(np.int64)
-        resized = src[ys][:, xs]
+        if interpolation == "linear":
+            # Already a backend dependency; do not swap RGB to BGR here.
+            import cv2
+
+            resized = cv2.resize(src, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+        else:
+            # Keep existing YOLOv8n pixel mapping unchanged.
+            ys = np.minimum((np.arange(new_h) + 0.5) / scale, image.height - 1).astype(np.int64)
+            xs = np.minimum((np.arange(new_w) + 0.5) / scale, image.width - 1).astype(np.int64)
+            resized = src[ys][:, xs]
     else:
         resized = src
     pad_x = (in_w - new_w) / 2.0
@@ -237,6 +247,7 @@ class OnnxYoloDetector:
             raise ProviderUnavailable("YOLO ONNX model could not be loaded", reason="model_load_failed") from exc
 
         meta = self._session.get_modelmeta().custom_metadata_map or {}
+        self._interpolation = "linear" if meta.get("head") == "WorldDetect" else "nearest"
         if labels_path:
             lp = Path(labels_path).expanduser()
             if not lp.is_absolute() or not lp.is_file():
@@ -262,7 +273,7 @@ class OnnxYoloDetector:
         self.device = device
 
     def detect(self, image: DecodedImage) -> list[RawDetection]:
-        tensor, lb = letterbox(image, self._input_size)
+        tensor, lb = letterbox(image, self._input_size, interpolation=self._interpolation)
         outputs = self._session.run(None, {self._input_name: tensor})
         boxes, scores, classes = decode_output(
             outputs[0],

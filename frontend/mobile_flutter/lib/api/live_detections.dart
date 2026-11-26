@@ -84,12 +84,14 @@ class LiveObservation {
     required this.capturedAt,
     required this.detections,
     this.ocrLines = const [],
+    this.sourceSize = const Size(1280, 720),
   });
 
   final String observationId;
   final DateTime capturedAt;
   final List<LiveDetection> detections;
   final List<LiveOcrLine> ocrLines;
+  final Size sourceSize;
 
   factory LiveObservation.fromJson(Map<String, Object?> json) {
     final raw = json['detections'];
@@ -99,6 +101,8 @@ class LiveObservation {
     return LiveObservation(
       observationId: json['observation_id']! as String,
       capturedAt: DateTime.parse(json['captured_at']! as String).toUtc(),
+      sourceSize: Size((json['processed_width'] as num?)?.toDouble() ?? 1280,
+          (json['processed_height'] as num?)?.toDouble() ?? 720),
       detections: raw
           .map((item) {
             if (item is! Map<String, Object?>) {
@@ -134,6 +138,11 @@ bool largeInView(LiveDetection detection) {
 bool freshWarningObservation(LiveObservation observation, DateTime now) {
   final age = now.toUtc().difference(observation.capturedAt.toUtc());
   return !age.isNegative && age <= const Duration(seconds: 5);
+}
+
+bool freshCurrentObservation(LiveObservation observation, DateTime now) {
+  final age = now.toUtc().difference(observation.capturedAt.toUtc());
+  return age >= const Duration(seconds: -5) && age <= const Duration(seconds: 15);
 }
 
 class LiveTextReading {

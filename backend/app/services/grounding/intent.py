@@ -16,6 +16,7 @@ Intent = Literal[
     "read_text",  # "read the sign"
     "appearance",  # central colour / luminance
     "scene",  # "what is in front of me?", "what objects can you see?"
+    "spatial",  # objects beside a named anchor in the current image
     "find",  # "is there a chair?", "where is the door?" (needs a known label)
     "count",  # "how many chairs?" (needs a known label)
     "unknown",
@@ -63,9 +64,16 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
         re.compile(r"\b(colou?r|what shade|dark here|bright here|how dark|how bright)\b|لون|اللون|مظلم|معتم|ساطع|إضاءة"),
     ),
     (
+        "spatial",
+        re.compile(r"\b(next to|near|beside)\b"),
+    ),
+    (
         "scene",
         re.compile(
             r"\b(in front|around me|what (do|can) you see|what objects|what is (this|that|here)|describe)\b"
+            r"|\b(what('?s| is) (happening|going on|visible)|explain (this|the) (scene|image|picture)|what (is|can you see) in (this|the) (image|picture)|understand (this|the) scene)\b"
+            r"|\b(what am i looking at|tell me about (this|the) (scene|image|picture)|what can you tell me about (this|the) (scene|image|picture))\b"
+            r"|ما الذي تراه|ماذا يوجد|شو شايف|اشرح.*(الصورة|المشهد)"
             r"|أمامي|حولي|ماذا ترى|ما هذا|صف",
         ),
     ),
@@ -94,6 +102,16 @@ _FIND_CUE = re.compile(
 
 
 _COUNT_CUE = re.compile(r"\bhow many\b|\bnumber of\b|كم عدد|^كم |\sكم ")
+
+# A historical yes/no question must not be answered with a history inventory.
+_HISTORY_PRESENCE = re.compile(
+    r"^(?:did (?:you|i) (?:see|pass)|have (?:you|i) (?:seen|passed)|was there|were there)\b"
+)
+
+
+def is_history_presence_question(question: str) -> bool:
+    return bool(_HISTORY_PRESENCE.search(normalize_question(question)))
+
 
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 _WORD_NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "five": 5, "ten": 10, "fifteen": 15,
@@ -148,6 +166,10 @@ def classify_with_target(question: str, vocabulary) -> tuple[Intent, str | None]
     label = find_requested_label(q, vocabulary)
     if base == "history":
         return base, label
+    if base == "spatial":
+        # Match the anchor after the relation, not a longer object name elsewhere.
+        anchor = re.split(r"\b(?:next to|near|beside)\b", q, maxsplit=1)[-1]
+        return base, find_requested_label(anchor, vocabulary)
     if label is None:
         return base, None
     if _COUNT_CUE.search(q):

@@ -7,9 +7,10 @@ promising features that are not running (e.g. "object detection unavailable").
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from app.api.deps import get_frame_ingestion_optional, get_room_controller, get_speech_runtime_optional
@@ -64,6 +65,7 @@ def _static(provider: str) -> ComponentState:
 
 @router.get("/capabilities", response_model=CapabilitiesResponse, summary="Available AI capabilities")
 def get_capabilities(
+    request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
     ingestion: Annotated[object | None, Depends(get_frame_ingestion_optional)] = None,
     speech: Annotated[object | None, Depends(get_speech_runtime_optional)] = None,
@@ -128,12 +130,21 @@ def get_capabilities(
         text_to_speech=tts,
         text_to_speech_arabic=tts_ar,
         vision_metrics=ingestion.metrics() if ingestion is not None and hasattr(ingestion, "metrics") else None,
-        livekit=_livekit_status(settings),
+        livekit=_livekit_status(settings, request),
     )
 
 
-def _livekit_status(settings: Settings) -> dict:
+def _livekit_status(settings: Settings, request: Request) -> dict:
     status: dict = {"room_control": settings.livekit_room_control, "configured": bool(settings.livekit_url)}
+    runtime = getattr(request.app.state, "livekit_media_runtime", None)
+    if runtime is not None:
+        status["sampler"] = asdict(runtime.sampler.metrics)
+        active = runtime.consumer.active
+        source_metrics = getattr(active.source, "metrics", None) if active is not None else None
+        status["video_source"] = source_metrics() if callable(source_metrics) else None
+        worker = getattr(request.app.state, "frame_ingest_worker", None)
+        if worker is not None:
+            status["ingest_worker"] = {**asdict(worker.stats), "running": worker.running}
     try:
         rooms = get_room_controller()
     except RuntimeError:

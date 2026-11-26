@@ -15,6 +15,44 @@ import 'package:viewsense_flutter/speech/warning_sounds.dart';
 import 'package:viewsense_flutter/widgets/proactive_alert_banner.dart';
 
 void main() {
+  test('warning reserves speech output through beep and releases focus before TTS', () async {
+    final events = <String>[];
+    final now = DateTime.utc(2026, 11, 26);
+    late ProactiveAlertAnnouncer announcer;
+    final sounds = _FocusSounds(events, () => expect(announcer.isAnnouncing, isTrue));
+    announcer = ProactiveAlertAnnouncer(_Playback(events: events), sounds: sounds, clock: () => now);
+    final alert = ProactiveAlert(sequence: 1, type: 'proximity', message: 'Large chair in view.',
+        timestamp: now, announce: true);
+    await announcer.announce([alert], enabled: true, languageCode: 'en');
+    expect(events, ['tone', 'release_focus', 'speak']);
+    expect(announcer.isAnnouncing, isFalse);
+  });
+
+  test('warning expiring during beep is not spoken or replayed', () async {
+    final events = <String>[];
+    var now = DateTime.utc(2026, 11, 26);
+    final alert = ProactiveAlert(sequence: 1, type: 'proximity', message: 'Large chair in view.',
+        timestamp: now, announce: true);
+    final sounds = _FocusSounds(events, () => now = now.add(const Duration(seconds: 6)));
+    final announcer = ProactiveAlertAnnouncer(_Playback(events: events), sounds: sounds, clock: () => now);
+    await announcer.announce([alert], enabled: true, languageCode: 'en');
+    await announcer.announce([alert], enabled: true, languageCode: 'en');
+    expect(events, ['tone', 'release_focus']);
+  });
+  test('server capture expiry tolerates clock offset without replaying stale alerts', () {
+    final server = DateTime.utc(2026, 11, 26, 12);
+    Map<String, Object?> event(int age) => {
+      'seq': 1, 'alert_type': 'proximity', 'message': 'Large chair', 'announce': true,
+      'timestamp': server.toIso8601String(),
+      'captured_at': server.subtract(Duration(seconds: age)).toIso8601String(),
+    };
+    final fresh = ProactiveAlert.fromJson(event(1), serverTime: server,
+        roundTrip: const Duration(milliseconds: 100));
+    expect(freshProactiveAlert(fresh, DateTime.now()), isTrue);
+    final stale = ProactiveAlert.fromJson(event(6), serverTime: server);
+    expect(freshProactiveAlert(stale, DateTime.now()), isFalse);
+    expect(freshProactiveAlert(fresh, DateTime.now().add(const Duration(seconds: 5))), isFalse);
+  });
   final alert = ProactiveAlert(
     sequence: 1,
     type: 'closed_door',
@@ -293,6 +331,16 @@ class _Sounds implements WarningSoundOutput {
 
   @override
   Future<void> stop() async {}
+}
+
+class _FocusSounds implements WarningSoundOutput {
+  _FocusSounds(this.events, this.onPlay);
+  final List<String> events;
+  final void Function() onPlay;
+  @override
+  Future<void> play(WarningTone tone) async { events.add('tone'); onPlay(); }
+  @override
+  Future<void> stop() async { events.add('release_focus'); }
 }
 
 class _Haptics implements WarningHaptics {

@@ -5,6 +5,7 @@ export const OVERLAY_VISIBLE_MS = 3_000;
 export interface ArrivedObservation {
   observation: Observation;
   arrivedAtMs: number;
+  expiresAtMs: number;
 }
 
 export interface Size {
@@ -42,16 +43,18 @@ export function scaleBoundingBox(box: BoundingBox, videoRect: DisplayRect): Disp
   };
 }
 
-/** Capture time is intentionally ignored: model latency and device clock skew
- * must not make a newly received result stale before it can be displayed. */
+/** Receiving an old result cannot make its capture current again. */
 export function receiveObservation(
   current: ArrivedObservation | null,
   observation: Observation | null,
   arrivedAtMs = Date.now(),
 ): ArrivedObservation | null {
   if (!observation) return null;
-  if (current?.observation.observation_id === observation.observation_id) return current;
-  return { observation, arrivedAtMs };
+  const captured = Date.parse(observation.captured_at);
+  if (!Number.isFinite(captured) || arrivedAtMs - captured > 15_000 || captured - arrivedAtMs > 5_000) return null;
+  if (current?.observation.observation_id === observation.observation_id &&
+      current.observation.captured_at === observation.captured_at) return current;
+  return { observation, arrivedAtMs, expiresAtMs: Math.min(arrivedAtMs + OVERLAY_VISIBLE_MS, captured + 15_000) };
 }
 
 export function isFreshArrival(

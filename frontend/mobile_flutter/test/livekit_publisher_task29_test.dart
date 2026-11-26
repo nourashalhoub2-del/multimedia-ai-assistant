@@ -8,6 +8,13 @@ import 'package:viewsense_flutter/session/owner_session.dart';
 import 'livekit_token_client_test.dart';
 
 void main() {
+  test('CPU streaming uses one 540p layer at 12 fps', () {
+    expect(kPublisherRoomOptions.defaultCameraCaptureOptions.params.dimensions.width, 960);
+    expect(kPublisherRoomOptions.defaultCameraCaptureOptions.params.dimensions.height, 540);
+    expect(kPublisherRoomOptions.defaultCameraCaptureOptions.maxFrameRate, 12);
+    expect(kPublisherRoomOptions.defaultVideoPublishOptions.simulcast, isFalse);
+    expect(kPublisherRoomOptions.defaultVideoPublishOptions.backupVideoCodec.enabled, isFalse);
+  });
   const consentAll = SessionConsent(
     camera: true,
     microphone: true,

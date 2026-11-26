@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import asyncio
+from math import ceil
 from dataclasses import dataclass
 
 from app.config import Settings
@@ -56,6 +57,11 @@ def build_livekit_media_runtime(
         ingestion=ingestion,
         limits=limits,
         ingest_worker=ingest_worker,
+        # Spread analysis across the admission window instead of exhausting
+        # 30/min at 1 FPS and then rejecting frames until the window recovers.
+        # Preview cadence remains controlled by livekit_sample_interval_ms.
+        analysis_interval_ms=max(settings.frame_min_interval_ms,
+                                 ceil(60_000 / settings.frame_rate_limit_per_minute)),
     )
     consumer = LiveKitStreamConsumer(sampler)
     rtc_ok = False

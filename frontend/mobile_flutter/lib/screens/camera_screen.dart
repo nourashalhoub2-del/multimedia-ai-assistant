@@ -149,6 +149,7 @@ class _CameraScreenState extends State<CameraScreen>
   LocalCameraSession? _session;
   OwnerSession? _ownerSession;
   Timer? _expiryTimer;
+  Timer? _observationExpiry;
   _CameraPhase _phase = _CameraPhase.consent;
   SessionFailure? _sessionFailure;
   Duration? _retryAfter;
@@ -262,16 +263,25 @@ class _CameraScreenState extends State<CameraScreen>
         !_liveKitPublisher.isConnected) {
       return;
     }
+    _observationExpiry?.cancel();
+    if (observation != null && !freshCurrentObservation(observation, DateTime.now())) observation = null;
+    final current = observation;
+    if (current != null) {
+      final remaining = current.capturedAt.add(const Duration(seconds: 15)).difference(DateTime.now().toUtc());
+      _observationExpiry = Timer(remaining.isNegative ? Duration.zero : remaining, () {
+        if (mounted && identical(_latestObservation, current)) _handleObservation(null);
+      });
+    }
     setState(() {
-      _latestObservation = observation;
-      if (_latestAlert?.type == 'proximity' && (observation == null ||
-          !freshWarningObservation(observation, DateTime.now()) ||
-          !observation.detections.any(largeInView))) {
+      _latestObservation = current;
+      if (_latestAlert?.type == 'proximity' && (current == null ||
+          !freshWarningObservation(current, DateTime.now()) ||
+          !current.detections.any(largeInView))) {
         _latestAlert = null;
       }
     });
-    if (_announceObjects && observation != null) {
-      unawaited(_announceNewEvidence(observation));
+    if (_announceObjects && current != null) {
+      unawaited(_announceNewEvidence(current));
     }
   }
 
@@ -289,7 +299,7 @@ class _CameraScreenState extends State<CameraScreen>
       return;
     }
     // Don't interrupt an answer or a text reading that is still being spoken.
-    if (_answerPlayback.isPlaying || _readTextInFlight) return;
+    if (_answerPlayback.isPlaying || _readTextInFlight || _alertAnnouncer.isAnnouncing) return;
     final l10n = AppLocalizations.of(context);
     final messages = <String>[
       if (labels.isNotEmpty)
@@ -649,6 +659,7 @@ class _CameraScreenState extends State<CameraScreen>
     unawaited(_warningSoundOutput.stop());
     _alertPoller.stop();
     _latestObservation = null;
+    _observationExpiry?.cancel();
     _latestAlert = null;
     _announcementDeduplicator.clear();
     _textAnnouncementDeduplicator.clear();
@@ -806,6 +817,7 @@ class _CameraScreenState extends State<CameraScreen>
 
   @override
   void dispose() {
+    _observationExpiry?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _preferences.removeListener(_handlePreferencesChanged);
     _liveKitPublisher.phaseNotifier.removeListener(
@@ -892,6 +904,7 @@ class _CameraScreenState extends State<CameraScreen>
               DetectionOverlay(
                 detections: _latestObservation!.detections,
                 ocrLines: _latestObservation!.ocrLines,
+                sourceSize: _latestObservation!.sourceSize,
                 labelTranslations: _labelLocalizer.arabicLabels,
                 languageCode: Localizations.localeOf(context).languageCode,
                   warnLargeObjects: _serverAlertsEnabled && _preferences.automaticWarnings &&
@@ -1128,14 +1141,7 @@ class _CameraScreenState extends State<CameraScreen>
     if (streaming) {
       final livePreview = _liveKitPublisher.buildPreview();
       if (livePreview != null) {
-        return FittedBox(
-          fit: BoxFit.cover,
-          clipBehavior: Clip.hardEdge,
-          child: SizedBox(
-            width: _kPreviewLayoutWidth,
-            child: ExcludeSemantics(child: livePreview),
-          ),
-        );
+        return ExcludeSemantics(child: livePreview);
       }
       return const Center(child: CircularProgressIndicator(strokeWidth: 2));
     }

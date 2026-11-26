@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -191,6 +191,7 @@ class Settings(BaseSettings):
     )
     # ----- Voice questions (speech in/out). Disabled; not mounted unless enabled. -----
     voice_questions_enabled: bool = Field(default=False, alias="VOICE_QUESTIONS_ENABLED")
+    speech_language_debug: bool = Field(default=False, alias="SPEECH_LANGUAGE_DEBUG")
     stt_provider: Literal["none", "faster_whisper"] = Field(default="none", alias="STT_PROVIDER")
     stt_model_dir: str = Field(default="", alias="STT_MODEL_DIR")
     stt_model_size: Literal["tiny", "base", "small"] = Field(default="tiny", alias="STT_MODEL_SIZE")
@@ -206,6 +207,7 @@ class Settings(BaseSettings):
     piper_ar_voice_certified: bool = Field(default=False, alias="PIPER_AR_VOICE_CERTIFIED")
     # Task 54: Arabic *answer* generation; independent of STT/TTS and VLM_PROVIDER.
     arabic_answer_certified: bool = Field(default=False, alias="ARABIC_ANSWER_CERTIFIED")
+    arabic_answer_draft_enabled: bool = Field(default=False, alias="ARABIC_ANSWER_DRAFT_ENABLED")
     piper_ar_license_acknowledged: bool = Field(default=False, alias="PIPER_AR_LICENSE_ACK")
     tts_timeout_seconds: float = Field(default=10.0, alias="TTS_TIMEOUT_SECONDS", ge=1.0, le=120.0)
     voice_max_concurrent: int = Field(default=1, alias="VOICE_MAX_CONCURRENT", ge=1, le=8)
@@ -325,6 +327,7 @@ class Settings(BaseSettings):
     vision_detection_min_confidence: float = Field(
         default=0.5,
         alias="VISION_DETECTOR_MIN_CONFIDENCE",
+        validation_alias=AliasChoices("VISION_DETECTOR_MIN_CONFIDENCE", "VISION_DETECTION_MIN_CONFIDENCE"),
         ge=0.0,
         le=1.0,
     )

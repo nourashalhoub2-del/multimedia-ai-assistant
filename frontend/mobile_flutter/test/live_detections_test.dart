@@ -29,6 +29,24 @@ class _ManualHandle implements PollingHandle {
 }
 
 void main() {
+  test('portrait frame dimensions drive cover crop coordinates', () {
+    final observation = LiveObservation.fromJson({
+      'observation_id': 'portrait', 'captured_at': '2026-11-26T12:00:00Z',
+      'processed_width': 720, 'processed_height': 960, 'detections': <Object?>[],
+    });
+    expect(observation.sourceSize, const Size(720, 960));
+    final rect = scaleDetectionBox(const DetectionBoundingBox(
+      xMin: .25, yMin: .25, xMax: .75, yMax: .75),
+      sourceSize: observation.sourceSize, viewportSize: const Size(300, 600));
+    expect(rect, const Rect.fromLTRB(37.5, 150, 262.5, 450));
+  });
+  test('current overlays expire by capture time, not receipt time', () {
+    final capture = DateTime.utc(2026, 11, 26);
+    final frame = LiveObservation(observationId: 'capture', capturedAt: capture, detections: const []);
+    expect(freshCurrentObservation(frame, capture.add(const Duration(seconds: 14))), isTrue);
+    expect(freshCurrentObservation(frame, capture.add(const Duration(seconds: 16))), isFalse);
+    expect(freshCurrentObservation(frame, capture.subtract(const Duration(seconds: 6))), isFalse);
+  });
   test('parses OCR text and its normalized box from a live observation', () {
     final observation = LiveObservation.fromJson({
       'observation_id': 'frame-with-text',

@@ -7,7 +7,25 @@
 | Auth | Session bearer credentials as in `docs/session-auth-contract.md` |
 | Related | Frame upload: `docs/frame-ingestion-contract.md` (D12-B) |
 
-All existing routes keep their contracts. Additions that only fill optional fields: `AnalysisRun.latency_ms`, `AnalysisRun.issue`, `EvidenceProvenance.quality_issues`, `EvidenceProvenance.decoder`.
+All existing routes keep their default contracts. Additions that only fill optional fields: `AnalysisRun.latency_ms`, `AnalysisRun.issue`, `EvidenceProvenance.quality_issues`, `EvidenceProvenance.decoder`.
+
+### T2B.1 current overlay observations (2026-11-26)
+
+`GET /sessions/{session_id}/observations?current=true&limit=1` uses the same
+session-scoped, scene-filtered completed evidence as current questions. It can
+return completed stages from the ephemeral cache before OCR/embedding/storage
+finish. The response schema is unchanged; an expired or pending-only view returns
+an empty observations list. Owner/viewer authorization and consent remain
+enforced. `current=true` cannot be combined with history filters/cursors or
+ascending order (422). Without it, the endpoint remains the existing paginated
+history/search API. Both live overlay clients use the current variant and
+expire labels by capture time. It does not acknowledge what a phone displayed.
+
+The eight-frame RGB cache keys retained observation versions by BOTH frame ID
+and capture timestamp. No current RGB image is paired with another capture's
+detections or OCR. A near-duplicate still suppresses additional stored rows;
+freshly processed stage snapshots can remain accessible without rewriting old
+OCR timestamps.
 
 ## 1. `GET /capabilities` (public)
 

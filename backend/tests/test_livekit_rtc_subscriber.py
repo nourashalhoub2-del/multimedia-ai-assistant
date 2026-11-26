@@ -314,9 +314,79 @@ async def test_rtc_video_track_throttles_encoding_to_newest_frames() -> None:
     await asyncio.sleep(0.2)
     source.stop()
     # clock 0.0 .. 0.9 -> emitted at 0.0 and 0.5 only
-    assert len(delivered) == 2
+    assert 1 <= len(delivered) <= 2  # sampled waiting events can be replaced before encoding
 
 
 def test_rtc_video_track_rejects_negative_interval() -> None:
     with pytest.raises(ValueError):
         RtcVideoTrackSource(track=MagicMock(), loop=MagicMock(), min_emit_interval_s=-1)
+
+
+@pytest.mark.asyncio
+async def test_slow_jpeg_encoding_keeps_delivery_loop_and_latest_queue_responsive(monkeypatch):
+    import time
+    from app.services.livekit import rtc_video_track as module
+
+    queue = asyncio.Queue(maxsize=1)
+    delivered, encoded = [], []
+    total = 30
+
+    class Stream:
+        def __aiter__(self):
+            return self
+        async def __anext__(self):
+            item = await queue.get()
+            if item is None:
+                raise StopAsyncIteration
+            return item
+        async def aclose(self):
+            pass
+
+    def encode(index, *, captured_at):
+        encoded.append(index)
+        time.sleep(0.03)  # scripted CPU/encoder latency; no camera media
+        return VideoFramePacket(str(index).encode(), "image/jpeg", captured_at)
+
+    monkeypatch.setattr(module, "_frame_event_to_jpeg_packet", encode)
+    async def produce():
+        for index in range(total):
+            if queue.full():
+                queue.get_nowait()
+            queue.put_nowait(index)
+            await asyncio.sleep(0)  # burst without Windows timer-resolution dependence
+        await queue.put(None)
+
+    source = RtcVideoTrackSource(track=MagicMock(), loop=asyncio.get_running_loop(),
+                                video_stream_factory=lambda *_: Stream(), min_emit_interval_s=0)
+    source._sink = delivered.append
+    await asyncio.wait_for(asyncio.gather(source._pump_frames(), produce()), timeout=3)
+    assert len(encoded) < total // 2
+    assert delivered[-1].image_bytes == str(total - 1).encode()
+    metrics = source.metrics()
+    assert metrics["received"] == total
+    assert metrics["replaced_encode_waiting"] > 0
+    assert metrics["emitted"] == len(delivered)
+    assert metrics["pump_errors"] == 0
+    print(f"Controlled encoder: {total} arrivals, {len(encoded)} encoded, latest delivered={total - 1}")
+
+
+@pytest.mark.asyncio
+async def test_live_stream_does_not_request_rgb_conversion_for_every_frame(monkeypatch):
+    from livekit import rtc
+    captured = []
+    class EmptyStream:
+        def __aiter__(self):
+            return self
+        async def __anext__(self):
+            raise StopAsyncIteration
+        async def aclose(self):
+            pass
+    def factory(**kwargs):
+        captured.append(kwargs)
+        return EmptyStream()
+    monkeypatch.setattr(rtc.VideoStream, "from_track", factory)
+    source = RtcVideoTrackSource(track=MagicMock(), loop=asyncio.get_running_loop())
+    source._sink = lambda _: None
+    await source._pump_frames()
+    assert captured[0]["capacity"] == 1
+    assert "format" not in captured[0]

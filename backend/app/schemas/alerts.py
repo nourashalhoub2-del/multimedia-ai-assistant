@@ -7,6 +7,7 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+from app.core.datetime_utils import utc_now
 
 AlertType = Literal["proximity", "closed_door", "wall", "sign", "new_text", "new_object", "scene_change"]
 
@@ -18,6 +19,7 @@ class AlertEvent(BaseModel):
     seq: int = Field(ge=1, description="Per-session increasing number; poll with after_seq.")
     session_id: UUID
     timestamp: datetime
+    captured_at: datetime | None = None
     alert_type: AlertType
     message: str
     spoken_message: str | None = None
@@ -29,6 +31,7 @@ class AlertEvent(BaseModel):
 
 
 class AlertListResponse(BaseModel):
+    server_time: datetime = Field(default_factory=utc_now)
     session_id: UUID
     enabled: bool
     alerts: list[AlertEvent]

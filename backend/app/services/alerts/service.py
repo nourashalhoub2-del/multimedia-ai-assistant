@@ -428,6 +428,7 @@ class ProactiveAlertService:
                 seq=state.seq,
                 session_id=evidence.session_id,
                 timestamp=now,
+                captured_at=evidence.captured_at,
                 alert_type=alert_type,
                 message=TEMPLATES[(alert_type, confident)].format(value=display),
                 spoken_message=_spoken_message(alert_type, confident, display),

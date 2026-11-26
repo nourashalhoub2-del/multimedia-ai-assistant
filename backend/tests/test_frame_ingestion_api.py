@@ -148,7 +148,7 @@ def send(client, session_id, token, data=None, *, fake_clock=None, ctype="image/
     return client.post(f"/api/v1/sessions/{session_id}/frames", content=png() if data is None else data, headers=h)
 
 
-def test_read_text_refreshes_stale_newest_frame(frame_client, fake_clock) -> None:
+def test_read_text_reuses_current_completed_ocr_without_rereading_old_pixels(frame_client, fake_clock) -> None:
     sid, token = start(frame_client)
     assert send(frame_client, sid, token, fake_clock=fake_clock).status_code == 200
     fake_clock.advance(4)
@@ -157,7 +157,7 @@ def test_read_text_refreshes_stale_newest_frame(frame_client, fake_clock) -> Non
         headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 200
-    assert response.json()["refreshed"] is True
+    assert response.json()["refreshed"] is False
     assert [line["text"] for line in response.json()["ocr_lines"]] == ["EXIT"]
 
 

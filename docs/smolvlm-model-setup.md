@@ -31,8 +31,10 @@ The 12 files of the pinned revision are `added_tokens.json`, `chat_template.json
   one 512 px view, 64 image tokens. The checkpoint default splits each frame
   into up to 16 tiles (~870 prompt tokens); on the i7-1255U that took 32.7 s
   per answer instead of 3.1 s. Fine print is read by OCR, not by the VLM.
-- Generation stops at `VLM_TIMEOUT_SECONDS`; a timeout returns an explicit
-  "took too long" answer with high uncertainty.
+- Generation has a cooperative `VLM_TIMEOUT_SECONDS` deadline; timeout or
+  load/runtime failure returns grounded evidence templates with high uncertainty
+  and a diagnostic reason code. English answers disclose the limited fallback.
+  Loading and waiting for the inference gate can add time outside generation.
 - The model answers only from clear current evidence and every answer is
   verified (`smol_vlm_grounding.py`): no safety or navigation wording, no
   identity claims, only detected objects and OCR-read text. Anything else is
@@ -60,11 +62,15 @@ smolvlm-256m-instruct/
 VLM_PROVIDER=local_smol
 SMOL_VLM_MODEL_PATH=C:\viewsense-models\smolvlm-256m-instruct
 SMOL_VLM_MAX_NEW_TOKENS=96
-VLM_TIMEOUT_SECONDS=60
+VLM_TIMEOUT_SECONDS=30
 FRAME_INGESTION_ENABLED=true
 ```
 
 Ephemeral RGB previews for VLM are captured at frame ingest (not stored in PostgreSQL).
+
+The separate local demo launcher `C:\viewsense-models\backend-demo312\start-viewsense-smolvlm.cmd`
+was created and real offline inference validated on 2026-11-25. See
+[measured answers, limitations and rollback](results/smolvlm-activation-2026-11-25.md).
 
 ## Optional packages (after approval)
 

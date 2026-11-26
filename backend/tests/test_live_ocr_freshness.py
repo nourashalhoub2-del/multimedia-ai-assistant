@@ -1,0 +1,173 @@
+"""Controlled live OCR timing/concurrency, using synthetic frames and fake OCR."""
+
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from uuid import UUID
+
+import pytest
+
+from app.schemas.evidence import AnalysisRun, OcrLine
+from app.schemas.vlm import EvidenceFrame
+from app.services.grounding.evidence import select_evidence
+from app.services.vision.pipeline import InferenceExecutor, StepTimeout, VisionResult
+from tests.test_frame_ingestion_api import (  # noqa: F401
+    detector, frame_client, ingestion, monotonic, png, send, start,
+)
+
+
+def seed(client, ingestion, clock):
+    sid, _ = start(client)
+    sid = UUID(sid)
+    outcome = ingestion.ingest(session_id=sid, image_bytes=png(), content_type="image/png",
+                               captured_at=clock(), run_ocr=False)
+    return sid, outcome.evidence
+
+
+def line(text="EXIT"):
+    from app.schemas.evidence import BoundingBox
+    return OcrLine(text=text, confidence=0.99,
+                   bbox=BoundingBox(x_min=0, y_min=0, x_max=0.5, y_max=0.5))
+
+
+@pytest.mark.parametrize("text", ["EXIT", "خروج"])
+@pytest.mark.parametrize("delay", [0, 7, 19])
+def test_ocr_completion_never_redates_capture(frame_client, ingestion, fake_clock, text, delay):
+    sid, original = seed(frame_client, ingestion, fake_clock)
+    def read(image):
+        fake_clock.advance(delay)
+        return [line(text)], AnalysisRun(provider="fake", status="ok")
+    ingestion._runtime.pipeline().read_text = read
+    outcome = ingestion.read_latest_text(sid)
+    assert outcome.captured_at == original.captured_at
+    assert outcome.processed_at == fake_clock()
+    assert [l.text for l in outcome.lines] == ([text] if delay <= 15 else [])
+    if delay > 15:
+        assert outcome.reason_code == "ocr_expired"
+
+
+def test_stale_frame_is_not_reprocessed(frame_client, ingestion, fake_clock):
+    sid, _ = seed(frame_client, ingestion, fake_clock)
+    fake_clock.advance(16)
+    ingestion._runtime.pipeline().read_text = lambda image: pytest.fail("Old image must not be OCR'd again")
+    outcome = ingestion.read_latest_text(sid)
+    assert not outcome.lines and outcome.reason_code == "no_current_frame"
+
+
+def test_empty_ocr_is_explicit_and_not_repeated(frame_client, ingestion, fake_clock):
+    sid, _ = seed(frame_client, ingestion, fake_clock)
+    calls = []
+    def read(image):
+        calls.append(1)
+        return [], AnalysisRun(provider="fake", status="ok")
+    ingestion._runtime.pipeline().read_text = read
+    assert ingestion.read_latest_text(sid).reason_code == "no_readable_text"
+    assert ingestion.read_latest_text(sid).reason_code == "no_readable_text"
+    assert len(calls) == 1
+
+
+def test_slow_refresh_is_single_flight_and_new_ingestion_can_finish(
+    frame_client, ingestion, fake_clock, monotonic, memory_store,
+):
+    sid, original = seed(frame_client, ingestion, fake_clock)
+    entered, release = threading.Event(), threading.Event()
+    def read(image):
+        entered.set()
+        assert release.wait(2)
+        return [line()], AnalysisRun(provider="fake", status="ok")
+    ingestion._runtime.pipeline().read_text = read
+    with ThreadPoolExecutor(1) as pool:
+        pending = pool.submit(ingestion.read_latest_text, sid)
+        try:
+            assert entered.wait(1)
+            assert ingestion.read_latest_text(sid).reason_code == "ocr_busy"
+            fake_clock.advance(1)
+            monotonic.t += 1
+            newer = ingestion.ingest(session_id=sid, image_bytes=png((20, 50, 80)),
+                content_type="image/png", captured_at=fake_clock(), run_ocr=False)
+            assert newer.stored
+        finally:
+            release.set()
+        result = pending.result(timeout=2)
+    assert result.frame_id == original.frame_id
+    frames = [EvidenceFrame.from_frame_evidence(f) for f in memory_store.list_recent_frame_evidence(sid)]
+    chosen = select_evidence(frames, intent="read_text", now=fake_clock())
+    assert chosen.current[0].frame_id == original.frame_id
+    assert chosen.current[0].ocr_lines[0].text == "EXIT"
+
+
+def test_near_duplicate_refresh_does_not_promote_old_ocr(frame_client, ingestion, fake_clock, memory_store):
+    sid, original = seed(frame_client, ingestion, fake_clock)
+    original = original.model_copy(update={"ocr_lines": [line("OLD")]})
+    memory_store.refresh_frame(original)
+    fake_clock.advance(1)
+    current = original.model_copy(update={"captured_at": fake_clock(), "ocr_lines": []})
+    preview = (bytes([20] * (64 * 48 * 3)), 64, 48)
+    ingestion._refresh_near_duplicate(sid, original, VisionResult("complete", current, preview_rgb=preview))
+    refreshed = memory_store.list_recent_frame_evidence(sid)[0]
+    assert refreshed.captured_at == current.captured_at and refreshed.ocr_lines == []
+    assert ingestion._vlm_frame_cache.get(sid, original.frame_id).rgb == preview[0]
+
+
+def test_late_ocr_cannot_overwrite_a_newer_near_duplicate(
+    frame_client, ingestion, fake_clock, memory_store,
+):
+    sid, original = seed(frame_client, ingestion, fake_clock)
+    def read(image):
+        fake_clock.advance(1)
+        newer = original.model_copy(update={"captured_at": fake_clock(), "ocr_lines": []})
+        ingestion._refresh_near_duplicate(sid, original, VisionResult("complete", newer))
+        return [line("OLD")], AnalysisRun(provider="fake", status="ok")
+    ingestion._runtime.pipeline().read_text = read
+    result = ingestion.read_latest_text(sid)
+    assert result.reason_code == "frame_changed" and not result.lines
+    latest = memory_store.list_recent_frame_evidence(sid)[0]
+    assert latest.captured_at == fake_clock() and latest.ocr_lines == []
+
+
+def test_refresh_rechecks_consent_before_persisting(
+    frame_client, ingestion, fake_clock, memory_store, monkeypatch,
+):
+    from app.core.exceptions import ForbiddenError
+    sid, original = seed(frame_client, ingestion, fake_clock)
+    real_check = ingestion._require_camera_consent
+    checks = []
+    def check(session_id):
+        checks.append(1)
+        if len(checks) > 1:
+            raise ForbiddenError("Consent withdrawn", error="consent_withdrawn")
+        return real_check(session_id)
+    monkeypatch.setattr(ingestion, "_require_camera_consent", check)
+    with pytest.raises(ForbiddenError):
+        ingestion.read_latest_text(sid)
+    assert memory_store.list_recent_frame_evidence(sid)[0].ocr_lines == original.ocr_lines
+
+
+def test_new_empty_ocr_supersedes_older_text(fake_clock):
+    from tests.test_question_specific_answers import frame
+    newest = frame(1, ocr_lines=[])
+    older = frame(2, ocr_lines=[line("OLD")])
+    newest = newest.model_copy(update={"captured_at": fake_clock(), "ocr_status": "ok"})
+    older = older.model_copy(update={"captured_at": fake_clock() - timedelta(seconds=1), "ocr_status": "ok"})
+    chosen = select_evidence([newest, older], intent="read_text", now=fake_clock())
+    assert chosen.current == [newest] and not chosen.current[0].ocr_lines
+
+
+def test_timed_out_executor_does_not_accumulate_work():
+    executor = InferenceExecutor(max_workers=1)
+    entered, release = threading.Event(), threading.Event()
+    def slow():
+        entered.set()
+        release.wait(2)
+    try:
+        with pytest.raises(StepTimeout):
+            executor.run(slow, timeout=0.02)
+        assert entered.wait(1)
+        with pytest.raises(StepTimeout):
+            executor.run(lambda: pytest.fail("Saturated work must not run"), timeout=1)
+        release.set()
+        executor._pool.submit(lambda: None).result(timeout=2)
+        assert executor.run(lambda: "ready", timeout=1) == "ready"
+    finally:
+        release.set()
+        executor.shutdown()

@@ -119,7 +119,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
 
         vlm_frame_cache = EphemeralVlmFrameCache()
-    init_vlm_provider(create_vlm_provider(settings, image_cache=vlm_frame_cache))
+    vlm_provider = create_vlm_provider(settings, image_cache=vlm_frame_cache)
+    warmup = getattr(vlm_provider, "warmup", None)
+    if callable(warmup):
+        await asyncio.to_thread(warmup)
+    init_vlm_provider(vlm_provider)
     ingestion = None
     vision_runtime = None
     if settings.frame_ingestion_enabled:

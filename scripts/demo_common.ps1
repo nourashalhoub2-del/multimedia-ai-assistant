@@ -22,6 +22,10 @@ function Invoke-Native {
 }
 
 function Get-DemoPython {
+    # The isolated local demo contains OCR, Whisper and Transformers; the repo
+    # venv may contain only the API dependencies. Never install or upgrade here.
+    $demoPython = Join-Path $script:ModelsRoot 'backend-demo312\Scripts\python.exe'
+    if (Test-Path -LiteralPath $demoPython) { return $demoPython }
     $venv = Join-Path $script:RepoRoot 'backend\.venv\Scripts\python.exe'
     if (Test-Path -LiteralPath $venv) { return $venv }
     return 'python'

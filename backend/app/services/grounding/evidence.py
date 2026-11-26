@@ -103,9 +103,23 @@ def select_evidence(
     historical = [f for f in historical if f.frame_id in pinned] + [
         f for f in historical if f.frame_id not in pinned
     ]
+    if intent in ("scene", "find", "count", "spatial", "unknown") and current:
+        # A raw preview cannot mask a still-current completed detection stage.
+        # Keep failures (explicit uncertainty); never borrow labels from old images.
+        observed = [f for f in current if f.detection_status in (None, "ok")]
+        current = observed or current[:1]
+    if intent in ("read_text", "text_presence") and current:
+        # A newer cadence-skipped frame must not mask the OCR just completed.
+        # An observed empty/failed result DOES supersede older readable text.
+        observed = [f for f in current if f.ocr_status in (None, "ok")]
+        current = (observed or current)[:1]
 
     # History/change questions need older frames; scene/read questions prefer current.
-    if intent in ("history", "change", "find", "count", "similar"):
+    if intent == "history":
+        # A burst of current frames must not exhaust the budget before any
+        # earlier observations can answer a historical question.
+        candidates = historical + current
+    elif intent in ("change", "find", "count", "similar"):
         candidates = current + historical
     else:
         candidates = current or historical[:1]
@@ -115,15 +129,15 @@ def select_evidence(
     reserved = pinned_candidates[: max(1, policy.max_frames // 2)] if pinned_candidates else []
     reserved_ids = {f.frame_id for f in reserved}
     others = [f for f in candidates if f.frame_id not in reserved_ids][: policy.max_frames - len(reserved)]
-    keep_ids = reserved_ids | {f.frame_id for f in others}
-    kept = [f for f in candidates if f.frame_id in keep_ids]  # original (newest-first) order
+    keep_keys = {(f.frame_id, f.captured_at) for f in [*reserved, *others]}
+    kept = [f for f in candidates if (f.frame_id, f.captured_at) in keep_keys]
     over_budget = len(candidates) - len(kept)
 
     budget = [policy.max_ocr_chars]
     trimmed = [_trim_frame(f, policy, budget) for f in kept]
-    current_ids = {f.frame_id for f in current}
-    sel_current = [f for f in trimmed if f.frame_id in current_ids]
-    sel_hist = [f for f in trimmed if f.frame_id not in current_ids]
+    current_keys = {(f.frame_id, f.captured_at) for f in current}
+    sel_current = [f for f in trimmed if (f.frame_id, f.captured_at) in current_keys]
+    sel_hist = [f for f in trimmed if (f.frame_id, f.captured_at) not in current_keys]
     notes = []
     if not sel_current and sel_hist and intent not in ("history", "change", "find", "count", "similar"):
         notes.append("no_current_evidence")

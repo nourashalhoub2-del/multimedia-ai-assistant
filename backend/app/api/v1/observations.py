@@ -41,6 +41,8 @@ class Observation(BaseModel):
     enhancement: str | None = None
     detection: AnalysisRun | None = None
     ocr: AnalysisRun | None = None
+    processed_width: int | None = None
+    processed_height: int | None = None
 
     @classmethod
     def from_evidence(cls, ev: FrameEvidence) -> "Observation":
@@ -55,6 +57,8 @@ class Observation(BaseModel):
             enhancement=p.enhancement if p else None,
             detection=p.detection if p else None,
             ocr=p.ocr if p else None,
+            processed_width=p.processed_width if p else None,
+            processed_height=p.processed_height if p else None,
         )
 
 
@@ -70,6 +74,8 @@ class ReadTextResponse(BaseModel):
     captured_at: datetime | None = None
     ocr_lines: list[OcrLine] = Field(default_factory=list)
     refreshed: bool = False
+    processed_at: datetime | None = None
+    reason_code: str | None = None
 
 
 class AppearanceResponse(BaseModel):
@@ -110,6 +116,8 @@ def list_observations(
     session_id: UUID,
     principal: PrincipalDep,
     memory: Annotated[VisualMemory, Depends(get_visual_memory)],
+    ingestion: Annotated[object | None, Depends(get_frame_ingestion_optional)] = None,
+    current: bool = False,
     label: Annotated[list[str] | None, Query(max_length=64)] = None,
     text: Annotated[str | None, Query(max_length=100)] = None,
     since: datetime | None = None,
@@ -119,6 +127,12 @@ def list_observations(
     cursor: Annotated[str | None, Query(max_length=200)] = None,
 ) -> ObservationsResponse:
     authorize_session(principal, session_id, ("owner", "viewer"))
+    if current:
+        if label or text or since or until or cursor or order != "desc":
+            raise FrameRejectedError("Current observations cannot use history filters.", status_code=422, error="invalid_query")
+        frames = ingestion.current_observations(session_id) if ingestion is not None else []
+        return ObservationsResponse(session_id=session_id,
+            observations=[Observation.from_evidence(e) for e in frames[:limit]])
     try:
         query = ObservationQuery(
             labels=tuple(label or ()), text=text, since=since, until=until,
@@ -154,6 +168,8 @@ def read_latest_text(
         captured_at=outcome.captured_at,
         ocr_lines=list(outcome.lines),
         refreshed=outcome.refreshed,
+        processed_at=outcome.processed_at,
+        reason_code=outcome.reason_code,
     )
 
 

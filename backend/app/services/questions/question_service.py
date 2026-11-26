@@ -1,7 +1,8 @@
 """POST /questions orchestration (evidence → VLM → persist).
 
-Evidence is always loaded from the session store (memory or Postgres) after the
-vision ingestion pipeline has written ``FrameEvidence`` rows. The configured
+Historical evidence is loaded from the session store (memory or Postgres).
+Current questions also use validated, session-local previews and completed
+analysis stages before OCR/embedding/storage finish. The configured
 ``VlmProvider`` (default ``mock``) only phrases answers; it does not run YOLO/OCR.
 Use ``GET /api/v1/capabilities`` ``answer_provider`` to see which answer backend
 is active — it is never implied by vision detector/OCR ``ready`` states alone.
@@ -10,6 +11,8 @@ is active — it is never implied by vision detector/OCR ``ready`` states alone.
 from __future__ import annotations
 
 import logging
+import re
+import time
 from collections.abc import Callable
 from datetime import datetime
 from uuid import uuid4
@@ -20,7 +23,7 @@ from app.schemas.evidence import EvidenceRef, FrameEvidence, Uncertainty
 from app.schemas.questions import QuestionCreate, QuestionResponse
 from app.services.vision.embeddings.validation import InvalidEmbeddingVector
 from app.services.questions.answer_language_policy import ensure_answer_language_allowed
-from app.services.grounding.intent import classify, parse_time_window
+from app.services.grounding.intent import classify, classify_with_target, parse_time_window
 from app.services.vision.color_brightness import describe_appearance
 from app.services.questions.retrieval_router import plan_question_retrieval
 from app.services.memory.visual_memory import VisualMemory
@@ -29,10 +32,15 @@ from app.services.storage.memory_store import SessionStore
 from app.services.vlm.grounded_provider import GroundedTemplateProvider
 from app.services.vlm.protocol import VlmProvider
 from app.services.questions.vlm_degradation import generate_answer_with_degradation
+from app.services.questions.diagnostics import record, request_trace, diagnostic_logger
+from app.services.grounding.evidence import SelectionPolicy, select_evidence
 
 _EVIDENCE_LIMIT = 20
 _RETRIEVAL_LIMIT = 5  # extra full-session matches per question (bounded context)
 logger = logging.getLogger(__name__)
+# Explicitly allow only diagnostic request/frame UUIDs in this dedicated logger.
+# Session identifiers and arbitrary content never enter it; access-log redaction
+# remains installed and unchanged on all normal application loggers.
 
 
 class QuestionService:
@@ -46,6 +54,10 @@ class QuestionService:
         clock: Callable[[], datetime] = utc_now,
         prepare_current_text: Callable[[object], object] | None = None,
         analyze_current_frame: Callable[[object], object | None] | None = None,
+        wait_for_current_frame: Callable[[object], None] | None = None,
+        current_frames: Callable[[object], list[FrameEvidence]] | None = None,
+        filter_current_scene: Callable | None = None,
+        diagnostics: Callable | None = None,
     ) -> None:
         self._store = store
         self._vlm = vlm
@@ -54,6 +66,10 @@ class QuestionService:
         self._clock = clock
         self._prepare_current_text = prepare_current_text
         self._analyze_current_frame = analyze_current_frame
+        self._wait_for_current_frame = wait_for_current_frame
+        self._current_frames = current_frames
+        self._filter_current_scene = filter_current_scene
+        self._diagnostics = diagnostics
 
     def _retrieve(self, body: QuestionCreate, recent: list[FrameEvidence]) -> tuple[list[FrameEvidence], bool]:
         """Full-session memory search for object/time questions (bounded, session-scoped).
@@ -139,7 +155,34 @@ class QuestionService:
         return frames, scores, False
 
     def answer_question(self, body: QuestionCreate) -> QuestionResponse:
+        with request_trace(body.session_id) as values:
+            response = self._answer_question(body)
+            values["selected_frame_id"] = str(response.evidence_refs[0].frame_id) if response.evidence_refs else None
+            values["answer_reason"] = response.uncertainty.reason_code
+            if response.evidence_refs:
+                values["selected_capture_age_seconds"] = max(0.0, (self._clock()-response.evidence_refs[0].captured_at).total_seconds())
+                if self._current_frames is not None:
+                    ref = response.evidence_refs[0]
+                    match = next((f for f in self._current_frames(body.session_id)
+                                  if f.frame_id == ref.frame_id and f.captured_at == ref.captured_at), None)
+                    if match is not None:
+                        values["selected_image_available"] = True
+                        values["selected_detection_status"] = match.provenance.detection.status if match.provenance else None
+                        values["selected_ocr_status"] = match.provenance.ocr.status if match.provenance else None
+            if self._diagnostics is not None:
+                record(**self._diagnostics(body.session_id))
+            return response
+
+    def _answer_question(self, body: QuestionCreate) -> QuestionResponse:
+        selection_started = time.perf_counter()
         ensure_answer_language_allowed(self._settings, body.language)
+
+        if self._wait_for_current_frame is not None and classify(body.question_text) in (
+            "scene", "find", "count", "spatial", "unknown",
+        ):
+            started = time.perf_counter()
+            self._wait_for_current_frame(body.session_id)
+            record(evidence_wait_ms=(time.perf_counter() - started) * 1000)
 
         if classify(body.question_text) == "appearance" and self._analyze_current_frame is not None:
             analyzed = self._analyze_current_frame(body.session_id)
@@ -165,7 +208,7 @@ class QuestionService:
                 self._store.add_question_answer(response)
                 return response
 
-        if classify(body.question_text) == "read_text" and self._prepare_current_text is not None:
+        if classify(body.question_text) in ("read_text", "text_presence") and self._prepare_current_text is not None:
             try:
                 self._prepare_current_text(body.session_id)
             except Exception as exc:  # noqa: BLE001 - answer from existing evidence on refresh failure
@@ -174,11 +217,43 @@ class QuestionService:
         stored = self._store.list_recent_frame_evidence(
             body.session_id, limit=_EVIDENCE_LIMIT
         )
+        if self._current_frames is not None and classify(body.question_text) in (
+            "scene", "find", "count", "spatial", "unknown", "read_text", "text_presence",
+        ):
+            # Same-id progressive results supersede stored snapshots. Raw previews
+            # are never inserted into historical memory or semantic retrieval.
+            merged = {(f.frame_id, f.captured_at): f for f in stored}
+            for frame in self._current_frames(body.session_id):
+                if frame.session_id == body.session_id:
+                    prior = merged.get((frame.frame_id, frame.captured_at))
+                    # Near-duplicate refreshes can retain an id while replacing
+                    # its capture. A cache read must never undo that refresh.
+                    if prior is None or frame.captured_at >= prior.captured_at:
+                        merged[(frame.frame_id, frame.captured_at)] = frame
+            stored = sorted(merged.values(), key=lambda f: f.captured_at, reverse=True)[:_EVIDENCE_LIMIT]
+        if self._diagnostics is not None:
+            record(**self._diagnostics(body.session_id))
+        if self._filter_current_scene is not None and classify(body.question_text) in (
+            "scene", "find", "count", "spatial", "unknown", "read_text", "text_presence",
+        ):
+            stored = self._filter_current_scene(body.session_id, stored)
+        observed = [f for f in stored if -5 <= (self._clock() - f.captured_at).total_seconds()
+                    <= SelectionPolicy().current_window.total_seconds()
+                    and (f.provenance is None or f.provenance.detection.status == "ok")]
+        record(selection_reason="completed_detection_available" if observed else "no_completed_detection",
+               detection_ready=bool(observed),
+               ocr_ready=any(f.provenance is None or f.provenance.ocr.status == "ok" for f in stored))
         retrieved, memory_failed = self._retrieve(body, stored)
         semantic, relevance, semantic_failed = self._retrieve_semantic(body, stored)
         retrieved_ids = {e.frame_id for e in retrieved}
         semantic = [e for e in semantic if e.frame_id not in retrieved_ids]
         merged_retrieved = [*retrieved, *semantic]
+        if self._filter_current_scene is not None and classify(body.question_text) in (
+            "scene", "find", "count", "spatial", "unknown", "read_text", "text_presence",
+        ):
+            # Retrieval must not reintroduce an earlier scene as current evidence.
+            # Explicit historical/similarity questions keep their original path.
+            merged_retrieved = self._filter_current_scene(body.session_id, merged_retrieved)
         pinned: list = []
         seen_pin: set = set()
         for fid in list(relevance.keys()) + [e.frame_id for e in merged_retrieved]:
@@ -212,12 +287,35 @@ class QuestionService:
             retrieval_notes=",".join(retrieval_notes) if retrieval_notes else None,
         )
         grounded = GroundedTemplateProvider(clock=self._clock)
-        draft = generate_answer_with_degradation(
-            self._vlm,
-            context,
-            grounded=grounded,
-            fail_closed=self._settings.questions_vlm_fail_closed,
-        )
+        record(evidence_selection_ms=(time.perf_counter()-selection_started)*1000)
+        simple = re.fullmatch(r"(?:what (?:is|do you see|can you see) (?:in front of me|around me|here)|what objects (?:do|can) you see)[?.! ]*",
+                              body.question_text.strip().lower()) or re.match(r"^(?:is|are) there\b|^do you see\b", body.question_text.strip().lower())
+        intent, _ = classify_with_target(body.question_text,
+            {d.label for frame in context.evidence_frames for d in frame.detections})
+        selection = select_evidence(context.evidence_frames, intent=intent, now=self._clock())
+        primary = selection.current[0] if selection.current else None
+        sufficient = (primary is not None and primary.detection_status == "ok" and not primary.quality_issues
+                      and (not primary.detections or max(d.confidence for d in primary.detections) >= .6))
+        if simple and selection.intent in ("scene", "find") and sufficient and self._settings.vlm_provider != "mock":
+            draft = grounded.generate_answer(context)
+            record(smolvlm_status="not_requested_simple_detection", answer_path="grounded_detection")
+        else:
+            draft = generate_answer_with_degradation(
+                self._vlm,
+                context,
+                grounded=grounded,
+                fail_closed=self._settings.questions_vlm_fail_closed,
+            )
+        record(fallback_reason=draft.uncertainty.reason_code if draft.used_fallback else None)
+        if draft.evidence_refs:
+            primary = next((f for f in evidence_frames if f.frame_id == draft.evidence_refs[0].frame_id
+                            and f.captured_at == draft.evidence_refs[0].captured_at), None)
+            if primary is not None:
+                record(selected_capture_age_seconds=max(0.0, (self._clock() - primary.captured_at).total_seconds()),
+                       selected_detection_status=primary.detection_status,
+                       selected_ocr_status=primary.ocr_status)
+                if primary.detection_status == "skipped":
+                    record(selection_reason="preview_only_no_completed_detection")
         response = QuestionResponse(
             answer_id=uuid4(),
             session_id=body.session_id,

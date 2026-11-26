@@ -239,7 +239,8 @@ def test_generation_timeout_returns_explicit_uncertainty(monkeypatch: pytest.Mon
     )
     assert draft.uncertainty.reason_code == "inference_timeout"
     assert draft.uncertainty.level == "high"
-    assert "EXIT" not in draft.answer_text
+    assert "EXIT" in draft.answer_text
+    assert draft.used_fallback is True
     # Language and the configured timeout reach the runtime.
     assert seen["language"] == "ar"
     assert seen["timeout_seconds"] == 12.0
