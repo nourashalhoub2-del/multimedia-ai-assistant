@@ -61,17 +61,13 @@ def answer_language_certification(settings: Settings) -> dict[str, str]:
 def unsupported_language_message(settings: Settings, language: str) -> str:
     certified = certified_answer_languages(settings)
     if language == "ar" and "ar" not in certified:
-        provider = settings.vlm_provider.strip().lower()
         if "ar" in provider_draft_answer_languages(settings):
             return (
-                "Arabic answer generation is not certified for this deployment "
-                f"(VLM_PROVIDER={provider}; ARABIC_ANSWER_CERTIFIED=false). "
-                "Speech recognition may still accept Arabic audio; use language 'en' for answers "
-                "until tasks 21, 33, 34, and 47 pass."
+                "الإجابات العربية غير مفعّلة في هذا الإعداد بعد. "
+                "قد يتعرف النظام على الكلام العربي، لكن الإجابات متاحة بالإنجليزية حالياً."
             )
         return (
-            "Arabic answer path is not certified for the current deployment "
-            f"(VLM_PROVIDER={provider}). Use language 'en'."
+            "الإجابات العربية غير متاحة في الإعداد الحالي. الإجابات متاحة بالإنجليزية حالياً."
         )
     return (
         f"Language '{language}' is not supported by the current VLM "

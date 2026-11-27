@@ -103,6 +103,9 @@ SYNONYMS: dict[str, str] = {
     "زجاجات": "bottle", "اكواب": "cup", "طاولات": "dining table", "حافلات": "bus",
     "دراجات": "bicycle", "كلاب": "dog", "قطط": "cat", "مقاعد": "bench", "شاحنات": "truck",
     "هواتف": "cell phone", "حقائب": "handbag", "اشارات مرور": "traffic light",
+    "لابتوب": "laptop", "لاب توب": "laptop", "كمبيوتر": "laptop",
+    "حاسوب": "laptop", "حاسوبا": "laptop",
+    "كوبايات": "cup", "كوبات": "cup", "كوبا": "cup",
 }
 
 

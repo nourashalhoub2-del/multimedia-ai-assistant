@@ -178,12 +178,12 @@ class VoiceQuestionPanel extends StatelessWidget {
     );
   }
 
-  String? _notUnderstoodText(AppLocalizations l10n, String? detail) {
+  String? _failureText(AppLocalizations l10n, String? detail) {
     final failure = VoiceQuestionFailure.values
         .where((f) => f.name == detail)
         .firstOrNull;
     if (failure == null) return null;
-    return voiceNotUnderstoodMessage(failure, l10n.localeName);
+    return voiceQuestionErrorMessage(failure, l10n.localeName);
   }
 
   String _statusText(
@@ -200,7 +200,10 @@ class VoiceQuestionPanel extends StatelessWidget {
       VoiceQuestionPhase.permissionDenied => l10n.voiceStatusPermissionDenied,
       VoiceQuestionPhase.unavailable => l10n.voiceStatusUnavailable,
       VoiceQuestionPhase.error =>
-        _notUnderstoodText(l10n, detail) ?? l10n.voiceStatusError(detail ?? ''),
+        _failureText(l10n, detail) ??
+            (l10n.localeName.startsWith('ar')
+                ? l10n.voiceStatusUnavailable
+                : l10n.voiceStatusError(detail ?? '')),
     };
   }
 }

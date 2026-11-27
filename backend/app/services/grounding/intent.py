@@ -50,15 +50,15 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
             # Task 46: past-tense "did I pass / have I seen / was there" are history questions.
             r"|\b(did i (pass|see|walk (past|by))|have (i|you) (seen|passed)|what did i (pass|walk past)"
             r"|was there|were there)\b"
-            r"|هل مررت|مررت ب|هل رأيت"
-            r"|سابقا|سابقاً|من قبل|قبل قليل|متى رأيت|ماذا رأيت",
+            r"|هل مررت|مررت ب|هل رأيت|هل رايت"
+            r"|سابقا|سابقاً|من قبل|قبل قليل|قبل شوي|متى رأيت|ماذا رأيت|شفت",
         ),
     ),
     (
         "text_presence",
         re.compile(r"\b(is there|are there|any)\b.*\b(text|writing|words|sign)\b|هل يوجد (نص|كتابة)"),
     ),
-    ("read_text", re.compile(r"\b(read|sign|text|says?|written|label)\b|اقرأ|إقرأ|لافتة|لوحة|مكتوب|نص")),
+    ("read_text", re.compile(r"\b(read|sign|text|says?|written|label)\b|اقرأ|إقرأ|اقرا|لافتة|لوحة|مكتوب|نص")),
     (
         "appearance",
         re.compile(r"\b(colou?r|what shade|dark here|bright here|how dark|how bright)\b|لون|اللون|مظلم|معتم|ساطع|إضاءة"),
@@ -74,7 +74,7 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
             r"|\b(what('?s| is) (happening|going on|visible)|explain (this|the) (scene|image|picture)|what (is|can you see) in (this|the) (image|picture)|understand (this|the) scene)\b"
             r"|\b(what am i looking at|tell me about (this|the) (scene|image|picture)|what can you tell me about (this|the) (scene|image|picture))\b"
             r"|ما الذي تراه|ماذا يوجد|شو شايف|اشرح.*(الصورة|المشهد)"
-            r"|أمامي|حولي|ماذا ترى|ما هذا|صف",
+            r"|أمامي|امامي|قدامي|حولي|ماذا ترى|ما هذا|صف|شو في|شو(?: عم)? تشوف",
         ),
     ),
 ]
@@ -97,15 +97,16 @@ def classify(question: str) -> Intent:
 
 _FIND_CUE = re.compile(
     r"\b(is there|are there|do you see|can you see|where('s| is| are)?|find|any|see (a|an|the|any))\b"
-    r"|هل يوجد|هل توجد|هل ترى|هل تري|اين|أين|ابحث|يوجد"
+    r"|هل يوجد|هل توجد|هل ترى|هل تري|اين|أين|ابحث|يوجد|(?:^|\s)في\s"
 )
 
 
-_COUNT_CUE = re.compile(r"\bhow many\b|\bnumber of\b|كم عدد|^كم |\sكم ")
+_COUNT_CUE = re.compile(r"\bhow many\b|\bnumber of\b|كم عدد|^كم |\sكم |(?:^|\s)قديش\s")
 
 # A historical yes/no question must not be answered with a history inventory.
 _HISTORY_PRESENCE = re.compile(
     r"^(?:did (?:you|i) (?:see|pass)|have (?:you|i) (?:seen|passed)|was there|were there)\b"
+    r"|^(?:هل\s+)?(?:رأيت|رايت|شفت)\b"
 )
 
 

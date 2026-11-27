@@ -277,3 +277,19 @@ String? voiceNotUnderstoodMessage(VoiceQuestionFailure failure, String languageC
       return null;
   }
 }
+
+/// Localize transport failures without showing internal enum names to listeners.
+String? voiceQuestionErrorMessage(VoiceQuestionFailure failure, String languageCode) {
+  final understood = voiceNotUnderstoodMessage(failure, languageCode);
+  if (understood != null || !languageCode.toLowerCase().startsWith('ar')) {
+    return understood;
+  }
+  return switch (failure) {
+    VoiceQuestionFailure.unauthorized || VoiceQuestionFailure.notFound ||
+    VoiceQuestionFailure.sessionMismatch => 'انتهت الجلسة أو تعذر الوصول إليها. يرجى بدء جلسة جديدة.',
+    VoiceQuestionFailure.forbidden => 'يرجى التحقق من موافقة الميكروفون والكاميرا ثم المحاولة مجدداً.',
+    VoiceQuestionFailure.rateLimited => 'يرجى الانتظار قليلاً قبل طرح سؤال آخر.',
+    VoiceQuestionFailure.validationError => 'تعذر معالجة التسجيل. يرجى تسجيل السؤال مرة أخرى.',
+    _ => 'الأسئلة الصوتية غير متاحة حالياً. تحقق من الاتصال ثم حاول مجدداً.',
+  };
+}

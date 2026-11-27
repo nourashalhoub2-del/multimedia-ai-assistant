@@ -68,4 +68,4 @@ def test_arabic_question_on_mock_returns_422_not_certified(
     )
     assert response.status_code == 422
     assert response.json()["error"] == "unsupported_language"
-    assert "not certified" in response.json()["message"].lower()
+    assert "العربية غير متاحة" in response.json()["message"]

@@ -60,6 +60,9 @@ T: dict[str, dict[str, str]] = {
         "no_previous": "I don't have an earlier view to compare with.",
         "history": "Earlier I saw: {items}.",
         "history_none": "I don't have earlier observations in this session.",
+        "history_found": "Yes, I saw {item} earlier ({age} ago).",
+        "history_uncertain": "I'm not sure; I don't have enough reliable earlier evidence to answer that.",
+        "history_not_detected": "No, I didn't detect {item} in the earlier observations I checked. The detector can miss objects.",
         "safety": "I can't judge whether it is safe. Please rely on your cane, guide dog or someone nearby.",
         "unknown": "I'm not sure what you're asking. {summary}",
         "and": " and ",
@@ -105,6 +108,9 @@ T: dict[str, dict[str, str]] = {
         "no_previous": "لا يوجد لدي منظر سابق للمقارنة.",
         "history": "رأيت سابقاً: {items}.",
         "history_none": "لا توجد لدي مشاهدات سابقة في هذه الجلسة.",
+        "history_found": "نعم، رأيت {item} سابقاً (قبل {age}).",
+        "history_uncertain": "لست متأكداً؛ لا توجد لدي أدلة سابقة موثوقة كافية للإجابة.",
+        "history_not_detected": "لم أتعرف على {item} في المشاهدات السابقة التي راجعتها. قد يخطئ نظام التعرف ويفوته بعض الأشياء.",
         "safety": "لا أستطيع الحكم على ما إذا كان الوضع آمناً. يرجى الاعتماد على عصاك أو كلبك المرشد أو شخص قريب.",
         "unknown": "لست متأكداً مما تسأل عنه. {summary}",
         "and": " و",
@@ -264,7 +270,7 @@ class GroundedTemplateProvider:
             items = t["and"].join(dict.fromkeys(item(d.label) for d in neighbors))
             return draft(f"In the camera image, I can see {items} beside the {name(target)}.",
                          "medium", "image_relative_adjacency", [frame], True)
-        if intent == "history" and lang == "en" and is_history_presence_question(context.question_text):
+        if intent == "history" and is_history_presence_question(context.question_text):
             # Current frames never establish a past sighting. Absence in a bounded
             # selection is only a report of non-detection, not proof of absence.
             frames = selection.historical
@@ -273,7 +279,7 @@ class GroundedTemplateProvider:
                                                  for d in f.detections)]
             if target is not None and matching:
                 sighting = matching[0]
-                return draft(f"Yes, I saw {item(target)} earlier ({age(sighting)} ago).",
+                return draft(t["history_found"].format(item=item(target), age=age(sighting)),
                              "medium", "historical_object_seen", [sighting], True)
             # Selection trims very weak detections. They still mean uncertainty,
             # rather than evidence that the target was never detected.
@@ -281,10 +287,9 @@ class GroundedTemplateProvider:
             weak_match = any(d.label == target for f in context.evidence_frames
                              if f.frame_id in historical_ids for d in f.detections)
             if target is None or not reliable or weak_match or context.retrieval_notes:
-                return draft("I'm not sure; I don't have enough reliable earlier evidence to answer that.",
+                return draft(t["history_uncertain"],
                              "high", "historical_presence_uncertain", [])
-            return draft(f"No, I didn't detect {item(target)} in the earlier observations I checked. "
-                         "The detector can miss objects.", "medium", "historical_object_not_detected",
+            return draft(t["history_not_detected"].format(item=item(target)), "medium", "historical_object_not_detected",
                          reliable, True)
         if not selection.frames:
             return draft(t["no_evidence"], "high", "no_evidence", [])

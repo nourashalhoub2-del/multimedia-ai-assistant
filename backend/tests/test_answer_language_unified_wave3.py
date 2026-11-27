@@ -45,7 +45,7 @@ def test_arabic_text_rejected_until_certified(
         assert r.status_code == 422
         body = r.json()
         assert body["error"] == "unsupported_language"
-        assert "not certified" in body["message"].lower()
+        assert "العربية غير" in body["message"]
     finally:
         get_settings.cache_clear()
 

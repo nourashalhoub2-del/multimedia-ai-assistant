@@ -135,7 +135,9 @@ class VoiceQuestionOrchestrator:
             transcript = self._timed(lambda: self._stt.transcribe(audio, language), self._stt_timeout, "transcription")
         finally:
             add_time("transcription_ms", time.perf_counter()-started)
-        text = check_transcript(transcript, expected_language=language, config=self._config)
+        check_transcript(transcript, expected_language=language, config=self._config)
+        # Keep the STT result for display/history; intent normalization is separate.
+        text = transcript.text
         check()
 
         answer = self._answer(

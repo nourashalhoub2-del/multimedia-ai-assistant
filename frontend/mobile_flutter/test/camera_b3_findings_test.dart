@@ -328,6 +328,14 @@ void main() {
     expect(h.playback.spoken, ['en:EXIT MAIN HALL', 'ar:خروج']);
   });
 
+  testWidgets('Arabic UI reads recognized Arabic without translating mixed text', (tester) async {
+    final h = _Harness(streaming: true);
+    await _pump(tester, h, locale: const Locale('ar'));
+    await _startStreaming(tester);
+    await _tap(tester, const Key('camera-read-text'));
+    expect(h.playback.spoken, ['en:EXIT MAIN HALL', 'ar:خروج']);
+  });
+
   group('session controls match the mode', () {
     testWidgets('local-only server keeps streaming unavailable', (
       tester,

@@ -17,6 +17,7 @@ from app.services.vision.ocr_metrics import character_error_rate, ocr_lines_to_t
 from tests.integration.test_vision_models_real import _decode
 from tests.ocr_real_support import build_paddle_engine, ocr_env_ready, require_real_ocr
 from app.services.vision.providers import OcrConfig, normalize_ocr
+from tests.test_voice_questions import voice  # noqa: F401
 
 pytestmark = [pytest.mark.integration, pytest.mark.real_ocr,
     pytest.mark.skipif(not ocr_env_ready() or not os.environ.get('VIEWSENSE_REAL_OCR_AR_REC_DIR'),
@@ -94,6 +95,11 @@ def test_bilingual_generated_sign(benchmark, case, expected):
     print(f'{case}: CER={cer:.4f} median_ms={result["median_ms"]}')
     assert cer == 0, (expected, actual, cer)
     assert len(result['lines']) == len({tuple(line['bbox'].values()) for line in result['lines']})
+    for line in result['lines']:
+        box = line['bbox']
+        assert 0 <= box['x_min'] < box['x_max'] <= 1
+        assert 0 <= box['y_min'] < box['y_max'] <= 1
+        assert 0.5 <= line['confidence'] <= 1
     if case == 'english':
         assert actual == benchmark['cases'][case]['english_only']['text']
     if case == 'arabic':
@@ -148,6 +154,12 @@ def test_bilingual_real_upload_and_read_text_api(benchmark, monkeypatch):
                 assert response.status_code == 200, response.text
                 assert response.json()['ocr_status'] == 'ok', response.json()
                 assert [line['text'] for line in response.json()['ocr_lines']] == expected
+                current = client.get(f'/api/v1/sessions/{sid}/observations?current=true',
+                    headers={'Authorization': f'Bearer {token}'})
+                assert current.status_code == 200, current.text
+                observation, = current.json()['observations']
+                assert [line['text'] for line in observation['ocr_lines']] == expected
+                assert observation['ocr_lines'] == response.json()['ocr_lines']
                 path = f'/api/v1/sessions/{sid}/read-text'
                 assert client.post(path).status_code == 401
                 read = client.post(path, headers={'Authorization': f'Bearer {token}'})
@@ -158,3 +170,45 @@ def test_bilingual_real_upload_and_read_text_api(benchmark, monkeypatch):
                                headers={'Authorization': f'Bearer {token}'}).status_code == 403
     finally:
         get_settings.cache_clear()
+
+
+@pytest.mark.parametrize('answer_language', ['en', 'ar'])
+def test_real_arabic_evidence_in_typed_and_voice_reading(
+    benchmark, voice, monkeypatch, memory_store, answer_language,
+):
+    """Real OCR evidence; controlled STT isolates routing from dialect accuracy."""
+    from datetime import datetime, timezone
+    from uuid import UUID
+    from app.config import get_settings
+    from tests.fixtures.evidence import sample_pipeline_evidence
+    from tests.test_voice_questions import start, post
+
+    client, stt, _, runtime, _ = voice
+    monkeypatch.setenv('ARABIC_ANSWER_DRAFT_ENABLED', 'true')
+    get_settings.cache_clear()
+    runtime.tts = None  # demo uses device TTS
+    sid, auth = start(client)
+    image = _decode((benchmark['_output'] / 'arabic.png').read_bytes())
+    lines, run = benchmark['_pipeline'].read_text(image)
+    assert run.status == 'ok' and [line.text for line in lines] == ['الباب مغلق']
+    evidence = sample_pipeline_evidence(session_id=UUID(sid)).model_copy(update={
+        'captured_at': datetime.now(timezone.utc), 'ocr_lines': lines,
+    })
+    memory_store.add_frame(evidence)
+    question = 'اقرأ النص' if answer_language == 'ar' else 'Read the text'
+    typed = client.post('/api/v1/questions', headers=auth, json={
+        'session_id': sid, 'question_text': question, 'language': answer_language,
+    })
+    assert typed.status_code == 200, typed.text
+    stt.text = question
+    response = post(client, sid, auth, language=answer_language, answer_language=answer_language)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['transcript'] == question
+    assert 'الباب مغلق' in body['spoken_text']
+    assert body['speech_error'] == 'tts_unavailable'
+    for answer in (typed.json(), body['answer']):
+        assert answer['language'] == answer_language
+        assert 'الباب مغلق' in answer['answer_text']
+        assert ('The text reads' if answer_language == 'en' else 'النص المكتوب') in answer['answer_text']
+        assert [ref['frame_id'] for ref in answer['evidence_refs']] == [str(evidence.frame_id)]

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:viewsense_flutter/api/live_detections.dart';
 import 'package:viewsense_flutter/session/owner_session.dart';
+import 'package:viewsense_flutter/widgets/detection_overlay.dart';
 
 final _owner = OwnerSession(
   sessionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -29,6 +30,25 @@ class _ManualHandle implements PollingHandle {
 }
 
 void main() {
+  testWidgets('Arabic OCR survives JSON parsing and paints in both UI directions', (tester) async {
+    final line = LiveOcrLine.fromJson({
+      'text': 'الباب مغلق', 'confidence': 0.96, 'language': 'ar',
+      'bbox': {'x_min': 0.1, 'y_min': 0.2, 'x_max': 0.8, 'y_max': 0.4},
+    });
+    expect(line.text, 'الباب مغلق');
+    expect(line.language, 'ar');
+    expect(line.bbox.xMax, 0.8);
+    for (final direction in TextDirection.values) {
+      await tester.pumpWidget(Directionality(
+        textDirection: direction,
+        child: SizedBox(width: 320, height: 600, child: DetectionOverlay(
+          detections: const [], ocrLines: [line], languageCode: 'ar',
+        )),
+      ));
+      expect(find.byKey(const Key('camera-detection-boxes')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
   test('portrait frame dimensions drive cover crop coordinates', () {
     final observation = LiveObservation.fromJson({
       'observation_id': 'portrait', 'captured_at': '2026-11-26T12:00:00Z',
