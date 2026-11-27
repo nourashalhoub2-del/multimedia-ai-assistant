@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from app.services.grounding.intent import Intent, classify, classify_with_target, parse_time_window
+from app.services.grounding.evidence import SelectionPolicy
 from app.services.memory.query import ObservationQuery
 
 SEMANTIC_INTENTS: frozenset[Intent] = frozenset({"similar", "history", "change"})
@@ -48,13 +49,17 @@ def plan_question_retrieval(
     observation_query: ObservationQuery | None = None
     run_memory = False
     if target is not None and routed_intent in MEMORY_INTENTS:
-        observation_query = ObservationQuery(labels=(target,), since=since, limit=retrieval_limit)
-        run_memory = True
+        # Current sightings must not crowd older matches out of a bounded page.
+        until = now - SelectionPolicy().current_window if routed_intent == "history" else None
+        if until is None or since is None or since < until:
+            observation_query = ObservationQuery(labels=(target,), since=since, until=until, limit=retrieval_limit)
+            run_memory = True
     elif routed_intent == "history" and since is not None:
         observation_query = ObservationQuery(since=since, limit=retrieval_limit)
         run_memory = True
 
-    run_semantic = intent in SEMANTIC_INTENTS
+    # A named object's past presence needs label evidence, not similar images.
+    run_semantic = intent in SEMANTIC_INTENTS and not (routed_intent == "history" and target is not None)
 
     return RetrievalPlan(
         intent=intent,

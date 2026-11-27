@@ -185,7 +185,7 @@ class GroundedTemplateProvider:
         t = T[lang]
         now = self._clock()
         intent = selection.intent
-        if intent in ("find", "count") and target is None:
+        if intent == "find" and target is None:
             intent = "scene"
 
         def name(label: str) -> str:
@@ -247,6 +247,10 @@ class GroundedTemplateProvider:
 
         if intent == "safety":
             return draft(t["safety"], "high", "safety_not_assessed", [])
+        if intent == "count" and target is None:
+            message = ("I can't reliably identify which object to count." if lang == "en" else
+                       "لا أستطيع تحديد الشيء المطلوب عده بشكل موثوق.")
+            return draft(message, "high", "count_target_unknown", [])
         if selection.current and intent not in ("history", "similar", "change"):
             frame = selection.current[0]
             status = frame.ocr_status if intent in ("read_text", "text_presence") else frame.detection_status
@@ -270,7 +274,7 @@ class GroundedTemplateProvider:
             items = t["and"].join(dict.fromkeys(item(d.label) for d in neighbors))
             return draft(f"In the camera image, I can see {items} beside the {name(target)}.",
                          "medium", "image_relative_adjacency", [frame], True)
-        if intent == "history" and is_history_presence_question(context.question_text):
+        if intent == "history" and (target is not None or is_history_presence_question(context.question_text)):
             # Current frames never establish a past sighting. Absence in a bounded
             # selection is only a report of non-detection, not proof of absence.
             frames = selection.historical
@@ -486,12 +490,15 @@ class GroundedTemplateProvider:
         for d in hits:
             by_pos[position(d.bbox)] = by_pos.get(position(d.bbox), 0) + 1
         pos_text = POSITION_TEXT[lang]
+        head = (
+            f"{len(hits)} {target if len(hits) == 1 else plural(target)}" if lang == "en"
+            else f"{display_label(target, 'ar')} ({len(hits)})"
+        )
         if len(by_pos) == 1:
-            items = describe_group(target, len(hits), next(iter(by_pos)), lang)
+            items = f"{head} {pos_text[next(iter(by_pos))]}"
         else:
             parts = [f"{n} {pos_text[p]}" for p, n in sorted(by_pos.items(), key=lambda kv: ("left", "middle", "right").index(kv[0]))]
             joined = t["sep"].join(parts[:-1]) + t["and"] + parts[-1]
-            head = f"{len(hits)} {plural(target)}" if lang == "en" else f"{display_label(target, 'ar')} ({len(hits)})"
             items = f"{head}: {joined}"
         level: UncertaintyLevel = "low" if min(d.confidence for d in hits) >= self._clear else "medium"
         return draft(t["count"].format(items=items, age=age(frame)), level, None, [frame], labels=True)

@@ -22,6 +22,10 @@ Intent = Literal[
     "unknown",
 ]
 
+_COUNT_CUE = re.compile(
+    r"\b(how many|number of|count)\b|كم عدد|(?:^|\s)(?:كم|قديش|عد|عدد)\s"
+)
+
 _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
     (
         "safety",
@@ -50,7 +54,7 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
             # Task 46: past-tense "did I pass / have I seen / was there" are history questions.
             r"|\b(did i (pass|see|walk (past|by))|have (i|you) (seen|passed)|what did i (pass|walk past)"
             r"|was there|were there)\b"
-            r"|هل مررت|مررت ب|هل رأيت|هل رايت"
+            r"|هل مررت|مررت ب|هل رأيت|هل رايت|هل شاهدت|سبق.*(?:رأيت|رايت|شاهدت|شفت)"
             r"|سابقا|سابقاً|من قبل|قبل قليل|قبل شوي|متى رأيت|ماذا رأيت|شفت",
         ),
     ),
@@ -63,6 +67,7 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
         "appearance",
         re.compile(r"\b(colou?r|what shade|dark here|bright here|how dark|how bright)\b|لون|اللون|مظلم|معتم|ساطع|إضاءة"),
     ),
+    ("count", _COUNT_CUE),
     (
         "spatial",
         re.compile(r"\b(next to|near|beside)\b"),
@@ -100,8 +105,6 @@ _FIND_CUE = re.compile(
     r"|هل يوجد|هل توجد|هل ترى|هل تري|اين|أين|ابحث|يوجد|(?:^|\s)في\s"
 )
 
-
-_COUNT_CUE = re.compile(r"\bhow many\b|\bnumber of\b|كم عدد|^كم |\sكم |(?:^|\s)قديش\s")
 
 # A historical yes/no question must not be answered with a history inventory.
 _HISTORY_PRESENCE = re.compile(
@@ -166,6 +169,8 @@ def classify_with_target(question: str, vocabulary) -> tuple[Intent, str | None]
     q = normalize_question(question)
     label = find_requested_label(q, vocabulary)
     if base == "history":
+        return base, label
+    if base == "count":
         return base, label
     if base == "spatial":
         # Match the anchor after the relation, not a longer object name elsewhere.
