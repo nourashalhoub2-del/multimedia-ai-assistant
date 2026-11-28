@@ -21,6 +21,7 @@ from app.api.deps import (
     get_semantic_search_rate_limiter,
     get_visual_memory,
 )
+from app.config import get_settings
 from app.core.exceptions import FrameRejectedError, ServiceUnavailableError, TooManyRequestsError
 from app.schemas.errors import ErrorResponse
 from app.schemas.evidence import AnalysisRun, FrameEvidence, ObjectDetection, OcrLine
@@ -37,6 +38,7 @@ class Observation(BaseModel):
     captured_at: datetime
     detections: list[ObjectDetection] = Field(default_factory=list)
     ocr_lines: list[OcrLine] = Field(default_factory=list)
+    has_stored_image: bool = False
     quality_score: float | None = None
     quality_issues: list[str] = Field(default_factory=list)
     enhancement: str | None = None
@@ -119,6 +121,7 @@ def list_observations(
     memory: Annotated[VisualMemory, Depends(get_visual_memory)],
     ingestion: Annotated[object | None, Depends(get_frame_ingestion_optional)] = None,
     current: bool = False,
+    stored_images_only: bool = False,
     label: Annotated[list[str] | None, Query(max_length=64)] = None,
     text: Annotated[str | None, Query(max_length=100)] = None,
     since: datetime | None = None,
@@ -129,7 +132,7 @@ def list_observations(
 ) -> ObservationsResponse:
     authorize_session(principal, session_id, ("owner", "viewer"))
     if current:
-        if label or text or since or until or cursor or order != "desc":
+        if stored_images_only or label or text or since or until or cursor or order != "desc":
             raise FrameRejectedError("Current observations cannot use history filters.", status_code=422, error="invalid_query")
         frames = ingestion.current_observations(session_id) if ingestion is not None else []
         history_trace.frames("dashboard_current_observations", frames[:limit], session_id=session_id)
@@ -138,16 +141,20 @@ def list_observations(
     try:
         query = ObservationQuery(
             labels=tuple(label or ()), text=text, since=since, until=until,
-            order=order, limit=limit, cursor=cursor,
+            order=order, limit=limit, cursor=cursor, stored_images_only=stored_images_only,
         )
     except (InvalidCursor, InvalidQuery) as exc:
         raise FrameRejectedError(str(exc), status_code=422, error="invalid_query") from exc
+    if stored_images_only and not get_settings().private_image_storage_enabled:
+        return ObservationsResponse(session_id=session_id, observations=[])
     page = memory.query(session_id, query)
     history_trace.frames("dashboard_observations", page.observations, session_id=session_id,
         labels=list(query.labels), since=query.since, until=query.until, limit=query.limit)
     return ObservationsResponse(
         session_id=session_id,
-        observations=[Observation.from_evidence(e) for e in page.observations],
+        observations=[Observation.from_evidence(e).model_copy(update={
+            "has_stored_image": get_settings().private_image_storage_enabled and e.frame_id in page.stored_image_ids
+        }) for e in page.observations],
         next_cursor=page.next_cursor,
     )
 

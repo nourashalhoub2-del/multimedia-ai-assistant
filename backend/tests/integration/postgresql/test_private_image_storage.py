@@ -220,7 +220,9 @@ def test_owner_authorization_no_public_access_manual_delete_and_end(images_world
         app.state.private_images = w.images
         assert client.get(path).status_code == 401
         assert client.get(path, headers={"Authorization": "Bearer "+w.other_token}).status_code == 403
-        assert client.get(path, headers={"Authorization": "Bearer "+viewer.access_token}).status_code == 403
+        viewed = client.get(path, headers={"Authorization": "Bearer "+viewer.access_token})
+        assert viewed.status_code == 200 and viewed.content == client.get(path, headers=owner).content
+        assert viewed.headers["cache-control"] == "no-store, private"
         assert client.delete(path, headers={"Authorization": "Bearer "+viewer.access_token}).status_code == 403
         reply = client.get(path, headers=owner)
         assert reply.status_code == 200 and reply.headers["content-type"] == "image/jpeg"
@@ -231,6 +233,7 @@ def test_owner_authorization_no_public_access_manual_delete_and_end(images_world
             "camera": True, "image_storage": False})
         assert response.status_code == 200 and not response.json()["consent"]["image_storage"]
         assert client.get(path, headers=owner).status_code == 404
+        assert client.get(path, headers={"Authorization": "Bearer "+viewer.access_token}).status_code == 404
         w.consent(image_storage=True)
         ev = w.seed()
         path = f"/api/v1/sessions/{w.session.session_id}/observations/{ev.frame_id}/image"
@@ -244,6 +247,39 @@ def test_owner_authorization_no_public_access_manual_delete_and_end(images_world
         assert client.get(path, headers=owner).status_code == 401
         assert w.db.execute("SELECT count(*) FROM visual_observations WHERE session_id=%s AND anonymized_jpeg IS NOT NULL",
                             (w.session.session_id,))[0][0] == 0
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize("change", ["expire", "delete", "revoke", "disabled"])
+def test_viewer_image_reads_remain_session_scoped_and_respect_unavailability(images_world, monkeypatch, change):
+    w = images_world
+    ev = w.seed()
+    assert w.images.store(ev, w.preview)
+    monkeypatch.setenv("PRIVATE_IMAGE_STORAGE_ENABLED", "true")
+    get_settings.cache_clear()
+    app = create_app()
+    app.dependency_overrides[get_session_registry] = lambda: w.registry
+    app.state.private_images = w.images
+    viewer = w.registry.issue_viewer_credential(w.session.session_id)
+    foreign = w.registry.issue_viewer_credential(w.other.session_id)
+    path = f"/api/v1/sessions/{w.session.session_id}/observations/{ev.frame_id}/image"
+    headers = {"Authorization": "Bearer " + viewer.access_token}
+    client = TestClient(app)  # no lifespan/model initialization; use isolated service
+    try:
+        assert client.get(path, headers=headers).status_code == 200
+        assert client.get(path, headers={"Authorization": "Bearer " + foreign.access_token}).status_code == 403
+        assert client.delete(path, headers=headers).status_code == 403
+        if change == "expire":
+            w.clock.advance(180)
+        elif change == "delete":
+            w.images.delete(w.session.session_id, ev.frame_id)
+        elif change == "revoke":
+            w.consent(image_storage=False)
+        else:
+            monkeypatch.setenv("PRIVATE_IMAGE_STORAGE_ENABLED", "false")
+            get_settings.cache_clear()
+        assert client.get(path, headers=headers).status_code == 404
     finally:
         client.close()
 
@@ -293,3 +329,82 @@ def test_image_expiry_is_180_even_with_longer_legacy_metadata(images_world):
     assert w.images.purge_expired(w.clock()) == 1
     assert w.db.execute("SELECT anonymized_jpeg FROM visual_observations WHERE observation_id=%s",
                          (ev.frame_id,))[0][0] is None
+
+
+@pytest.mark.parametrize("case", ["dark_pixels", "empty_pixels", "image_too_dark", "image_blurry", "no_evidence"])
+def test_unusable_captures_have_metadata_but_no_postgresql_jpeg(images_world, case):
+    w = images_world
+    ev = w.seed()
+    preview = w.preview
+    if case.endswith("pixels"):
+        preview = (bytes([0 if case == "dark_pixels" else 128]) * (64*48*3), 64, 48)
+    elif case == "no_evidence":
+        ev.detections, ev.ocr_lines = [], []
+    else:
+        ev.provenance.quality_issues = [case]
+    assert w.memory.refresh(ev, retention=TTL, now=w.clock())
+    assert not w.images.store(ev, preview)
+    assert w.db.execute("SELECT anonymized_jpeg FROM visual_observations WHERE observation_id=%s", (ev.frame_id,))[0][0] is None
+    assert w.memory.fetch_observations(w.session.session_id, [ev.frame_id])[0] == ev
+
+
+def test_capture_bound_reads_and_stored_image_filter_pagination(images_world):
+    from app.services.memory.query import ObservationQuery
+    w = images_world
+    captures = [w.seed() for _ in range(5)]
+    for ev in captures[::2]:
+        assert w.images.store(ev, w.preview)
+    expected = sorted(captures[::2], key=lambda e: (e.captured_at, str(e.frame_id)))
+    first = w.memory.query(w.session.session_id, ObservationQuery(stored_images_only=True, order="asc", limit=2,
+        labels=(expected[0].detections[0].label,), text=expected[0].ocr_lines[0].text))
+    assert [e.frame_id for e in first.observations] == [e.frame_id for e in expected[:2]]
+    assert first.stored_image_ids == frozenset(e.frame_id for e in expected[:2])
+    second = w.memory.query(w.session.session_id, ObservationQuery(stored_images_only=True, order="asc", limit=2, cursor=first.next_cursor))
+    assert [e.frame_id for e in second.observations] == [expected[2].frame_id]
+    assert second.next_cursor is None
+    ev = expected[0]
+    assert w.images.read(w.session.session_id, ev.frame_id, ev.captured_at)
+    w.clock.advance(1)
+    refreshed = ev.model_copy(update={"captured_at": w.clock()})
+    assert w.memory.refresh(refreshed, retention=TTL, now=w.clock())
+    assert not w.memory.record(refreshed, consent=w.registry.consent_for(w.session.session_id), session_active=True, retention=TTL, now=w.clock())
+    assert w.images.store(refreshed, w.preview)
+    assert w.images.read(w.session.session_id, ev.frame_id, ev.captured_at) is None
+    assert w.images.read(w.session.session_id, ev.frame_id, refreshed.captured_at)
+    w.consent(image_storage=False)
+    assert not w.memory.query(w.session.session_id, ObservationQuery(stored_images_only=True)).observations
+    assert len(w.memory.query(w.session.session_id, ObservationQuery()).observations) == 5
+
+
+def test_timeline_api_availability_filters_and_capture_bound_jpeg(images_world, monkeypatch):
+    from app.api.deps import get_visual_memory
+    w = images_world
+    missing, stored = w.seed(), w.seed()
+    assert w.images.store(stored, w.preview)
+    monkeypatch.setenv("PRIVATE_IMAGE_STORAGE_ENABLED", "true")
+    get_settings.cache_clear()
+    app = create_app()
+    app.dependency_overrides[get_session_registry] = lambda: w.registry
+    app.dependency_overrides[get_visual_memory] = lambda: w.memory
+    app.state.private_images = w.images
+    viewer = w.registry.issue_viewer_credential(w.session.session_id)
+    headers = {"Authorization": "Bearer " + viewer.access_token}
+    path = f"/api/v1/sessions/{w.session.session_id}/observations"
+    client = TestClient(app)  # no lifespan or real model loading
+    try:
+        page = client.get(path, headers=headers).json()
+        availability = {row["observation_id"]: row["has_stored_image"] for row in page["observations"]}
+        assert availability == {str(missing.frame_id): False, str(stored.frame_id): True}
+        filtered = client.get(path, headers=headers, params={"stored_images_only": True}).json()
+        assert [row["observation_id"] for row in filtered["observations"]] == [str(stored.frame_id)]
+        image_path = path + f"/{stored.frame_id}/image"
+        assert client.get(image_path, headers=headers, params={"captured_at": stored.captured_at.isoformat()}).status_code == 200
+        assert client.get(image_path, headers=headers, params={"captured_at": (stored.captured_at-timedelta(seconds=1)).isoformat()}).status_code == 404
+        monkeypatch.setenv("PRIVATE_IMAGE_STORAGE_ENABLED", "false")
+        get_settings.cache_clear()
+        disabled = client.get(path, headers=headers).json()
+        assert len(disabled["observations"]) == 2
+        assert not any(row["has_stored_image"] for row in disabled["observations"])
+        assert client.get(path, headers=headers, params={"stored_images_only": True}).json()["observations"] == []
+    finally:
+        client.close()

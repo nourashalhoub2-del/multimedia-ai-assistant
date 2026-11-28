@@ -16,6 +16,7 @@ export interface Consent {
   camera: boolean;
   microphone: boolean;
   live_stream: boolean;
+  image_storage?: boolean;
   media_persistence: boolean;
   recorded_at: string;
 }
@@ -91,6 +92,7 @@ export interface AnalysisRun {
 
 /** GET /sessions/{id}/observations: derived evidence only (no images). */
 export interface Observation {
+  has_stored_image?: boolean;
   observation_id: string;
   captured_at: string;
   detections: Detection[];
@@ -144,6 +146,7 @@ export interface AlertsPage {
 }
 
 export interface ObservationFilter {
+  stored_images_only?: boolean;
   current?: boolean;
   labels?: string[];
   text?: string;
@@ -258,6 +261,7 @@ export function errorKindForStatus(status: number): ApiErrorKind {
 }
 
 export interface ViewerClient {
+  getStoredImage(observationId: string, signal?: AbortSignal, capturedAt?: string): Promise<Blob | null>;
   getSession(signal?: AbortSignal): Promise<Session>;
   listFrames(limit?: number, signal?: AbortSignal, cursor?: string | null): Promise<FramesPage>;
   listHistory(limit?: number, signal?: AbortSignal, cursor?: string | null): Promise<HistoryPage>;
@@ -379,6 +383,43 @@ export function createViewerClient(options: {
   };
 
   return {
+    async getStoredImage(observationId, signal, capturedAt) {
+      if (!isSessionId(observationId)) throw new ApiError("bad_request", null);
+      if (signal?.aborted) throw new ApiError("aborted", null);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const abort = () => controller.abort();
+      signal?.addEventListener("abort", abort, { once: true });
+      try {
+        const response = await doFetch(new URL(
+          `sessions/${sessionId}/observations/${observationId}/image${capturedAt ? `?captured_at=${encodeURIComponent(capturedAt)}` : ""}`, base!), {
+          method: "GET", headers: { Authorization: authorization, Accept: "image/jpeg" },
+          signal: controller.signal, credentials: "omit", cache: "no-store",
+          referrerPolicy: "no-referrer", redirect: "error",
+        });
+        if (response.status === 404) return null;
+        if (!response.ok) throw new ApiError(errorKindForStatus(response.status), response.status);
+        if (response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "image/jpeg") {
+          throw new ApiError("invalid_response", response.status);
+        }
+        const blob = await response.blob();
+        const magic = new Uint8Array(await blob.slice(0, 3).arrayBuffer());
+        if (!blob.size || blob.size > 200_000 || magic[0] !== 255 || magic[1] !== 216 || magic[2] !== 255) {
+          throw new ApiError("invalid_response", response.status);
+        }
+        if (signal?.aborted) throw new ApiError("aborted", null);
+        if (controller.signal.aborted) throw new ApiError("timeout", null);
+        return blob;
+      } catch (caught) {
+        if (caught instanceof ApiError) throw caught;
+        if (signal?.aborted) throw new ApiError("aborted", null);
+        if (controller.signal.aborted) throw new ApiError("timeout", null);
+        throw new ApiError("network", null);
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", abort);
+      }
+    },
     async getSession(signal) {
       const session = await get<Session>(`sessions/${sessionId}`, {}, signal);
       if (session?.session_id !== sessionId) throw new ApiError("invalid_response", 200);
@@ -404,6 +445,7 @@ export function createViewerClient(options: {
     async listObservations(filter, signal) {
       const params: Record<string, string | string[]> = { limit: clamp(filter.limit ?? 20), order: filter.order ?? "desc" };
       if (filter.current) params.current = "true";
+      if (filter.stored_images_only) params.stored_images_only = "true";
       const labels = (filter.labels ?? []).map((l) => l.trim().toLowerCase()).filter((l) => l && l.length <= 64).slice(0, 10);
       if (labels.length) params.label = labels;
       const text = filter.text?.trim();

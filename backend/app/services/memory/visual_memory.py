@@ -262,6 +262,8 @@ class InMemoryVisualMemory:
         return frames[: max(0, min(limit, 100))]
 
     def query(self, session_id, query) -> ObservationPage:
+        if query.stored_images_only:
+            return ObservationPage()
         with self._lock:
             items = [e for e, _ in self._sessions.get(session_id, {}).values()]
         return paginate([e for e in items if matches(e, query)], query)
@@ -355,9 +357,16 @@ RECENT_OCR = (
 # use "IS NULL OR" so the SQL text never changes with the input. Labels are
 # stored lowercase-normalised by the pipeline, so equality uses the
 # (session_id, label) index.
+_IMAGE_AVAILABLE = (
+    "o.anonymized_jpeg IS NOT NULL AND NOT o.image_storage_blocked "
+    "AND o.captured_at > %s AND EXISTS (SELECT 1 FROM assistant_sessions s "
+    "WHERE s.session_id=o.session_id AND s.ended_at IS NULL AND s.expires_at > %s) "
+    "AND COALESCE((SELECT c.camera AND c.image_storage FROM session_consent_records c "
+    "WHERE c.session_id=o.session_id ORDER BY c.recorded_at DESC LIMIT 1), false)"
+)
 _QUERY_TEMPLATE = (
     "SELECT o.observation_id, o.captured_at, o.pipeline_version, o.processed_width, o.processed_height, "
-    "o.detection_status, o.ocr_status, o.ocr_cadence_skipped, o.evidence_json, o.clip_embedding::text, o.embedding_provider, o.embedding_model_version FROM visual_observations o "
+    "o.detection_status, o.ocr_status, o.ocr_cadence_skipped, o.evidence_json, o.clip_embedding::text, o.embedding_provider, o.embedding_model_version, (" + _IMAGE_AVAILABLE + ") AS has_stored_image FROM visual_observations o "
     "WHERE o.session_id = %s AND o.captured_at >= %s AND o.captured_at < %s "
     "AND o.purge_after > %s AND o.captured_at > %s "
     "AND (%s::text[] IS NULL OR EXISTS (SELECT 1 FROM observation_detections d "
@@ -574,12 +583,17 @@ class PostgresVisualMemory:
         text = f"%{escape_like(query.text)}%" if query.text else None
         now = self._clock()
         rows = self._db.execute(
-            QUERY_DESC if desc else QUERY_ASC,
+            (QUERY_DESC if desc else QUERY_ASC).replace(
+                "AND (o.captured_at, o.observation_id)",
+                ("AND (" + _IMAGE_AVAILABLE + ") " if query.stored_images_only else "")
+                + "AND (o.captured_at, o.observation_id)"),
             (
+                now - timedelta(seconds=180), now,
                 session_id, query.since or _MIN_TIME, query.until or _MAX_TIME,
                 now, self._cutoff(now),
                 labels, session_id, labels,
                 query.text, session_id, text,
+                *((now - timedelta(seconds=180), now) if query.stored_images_only else ()),
                 after[0], after[1],
                 query.limit + 1,
             ),
@@ -592,7 +606,8 @@ class PostgresVisualMemory:
         if has_more and page:
             last = page[-1]
             next_cursor = encode_cursor(last.captured_at, last.frame_id, query.order)
-        return ObservationPage(page, next_cursor)
+        return ObservationPage(observations=page, next_cursor=next_cursor, stored_image_ids=frozenset(
+            UUID(str(r[0])) for r in rows[:query.limit] if len(r) > 12 and r[12]))
 
     def _rebuild(self, session_id, observations) -> list[FrameEvidence]:
         if not observations:

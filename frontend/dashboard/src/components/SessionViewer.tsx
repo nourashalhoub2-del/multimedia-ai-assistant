@@ -513,7 +513,9 @@ export default function SessionViewer() {
               }
             />
 
-            <EvidenceTimeline client={client} refreshToken={data.loadedAt.getTime()} onAuthError={onTimelineAuthError} />
+            <EvidenceTimeline client={client} refreshToken={data.loadedAt.getTime()} onAuthError={onTimelineAuthError}
+              imagesEnabled={sessionActive && data.session.consent.camera && data.session.consent.image_storage === true}
+              sessionExpiresAt={data.session.expires_at} />
 
             <SemanticFrameSearch client={client} onAuthError={onTimelineAuthError} />
 

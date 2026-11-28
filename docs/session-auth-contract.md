@@ -154,6 +154,13 @@ limits](phase7d-private-image-storage-2026-11-28.md). Camera consent alone never
 authorizes image storage. Existing consent flags and live-analysis behavior are
 unchanged.
 
+Phase 7D.3: `GET /sessions/{session_id}/observations/{observation_id}/image`
+allows an authenticated owner or owner-issued viewer of **that same session**.
+It returns only the existing anonymized JPEG, with `Cache-Control: no-store,
+private`; disabled, missing, expired or unconsented images return 404. The same
+path's `DELETE` remains owner-only. Dashboard viewing does not grant storage
+consent, extend retention or expose originals/public image URLs.
+
 Response `201`:
 
 ```json

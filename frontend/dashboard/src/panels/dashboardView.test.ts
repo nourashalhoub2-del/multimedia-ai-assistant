@@ -3,7 +3,7 @@ import type { Capabilities, Observation, Session } from "../api/client";
 import {
   analysisStepNote,
   connectionStatus,
-  groupTimelineRows,
+  groupTimelineRows, retainTimelineRowKeys, storedTimelineItems,
   liveOffReason,
   metricLines,
   pickNewerObservation,
@@ -151,4 +151,42 @@ describe("metric lines", () => {
     ]);
     expect(metricLines(null)).toEqual([]);
   });
+});
+
+it("replaces duplicate refreshes before grouping, keeping exact capture and metadata", () => {
+  const old = obs("same", "2026-11-28T12:00:00Z");
+  const fresh = obs("same", "2026-11-28T12:00:01Z", {has_stored_image:true});
+  const rows = groupTimelineRows([old, obs("other", old.captured_at), fresh, fresh]);
+  expect(rows).toHaveLength(1);
+  expect(rows[0].observations).toEqual([fresh, obs("other", old.captured_at)]);
+});
+
+it("keeps an overlapping observation group mounted when its anchor changes", () => {
+  const a=obs("a","2026-11-28T12:00:00Z");
+  const b=obs("b","2026-11-28T12:00:01Z");
+  const c=obs("c","2026-11-28T12:00:02Z");
+  const before=groupTimelineRows([b,a]);
+  const after=retainTimelineRowKeys(before,groupTimelineRows([c,b]));
+  expect(after[0].key).toBe(before[0].key);
+  expect(after[0].observations).toEqual([c,b]);
+});
+it("removes unavailable, expired and unconsented rows from stored-only refreshes", () => {
+  const now=Date.parse("2026-11-28T12:03:00Z");
+  const expiry="2026-11-28T13:00:00Z";
+  const valid=obs("valid","2026-11-28T12:00:01Z",{has_stored_image:true});
+  const expired=obs("expired","2026-11-28T12:00:00Z",{has_stored_image:true});
+  const absent=obs("absent",valid.captured_at,{has_stored_image:false});
+  expect(storedTimelineItems([valid,expired,absent],true,expiry,now)).toEqual([valid]);
+  expect(storedTimelineItems([valid],false,expiry,now)).toEqual([]);
+  expect(storedTimelineItems([valid],true,new Date(now).toISOString(),now)).toEqual([]);
+});
+
+it("does not resurrect a rejected capture from an in-flight stored-only page", () => {
+  const at="2026-11-28T12:00:00Z";
+  const stale=obs("same",at,{has_stored_image:true});
+  const fresh=obs("same","2026-11-28T12:00:01Z",{has_stored_image:true});
+  const other=obs("other",at,{has_stored_image:true});
+  const rejected=new Set(["same:"+at]);
+  const items=storedTimelineItems([stale,fresh,other],true,"2026-11-28T13:00:00Z",Date.parse(at)+2000,rejected);
+  expect(items).toEqual([fresh,other]);
 });

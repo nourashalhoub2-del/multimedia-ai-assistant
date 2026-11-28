@@ -82,11 +82,18 @@ export interface TimelineRow {
   observations: Observation[];
 }
 
+/** Incoming records replace duplicate IDs, including refreshed captures. */
+export function mergeObservations(previous: Observation[], incoming: Observation[]): Observation[] {
+  const records = new Map(previous.map(o => [o.observation_id, o]));
+  incoming.forEach(o => records.set(o.observation_id, o));
+  return [...records.values()];
+}
+
 /** Collapse consecutive observations whose visible summary is identical. */
 export function groupTimelineRows(observations: Observation[]): TimelineRow[] {
   const rows: TimelineRow[] = [];
   let lastSig: string | null = null;
-  for (const o of observations) {
+  for (const o of mergeObservations([], observations)) {
     const summary = summarizeObservation(o);
     const sig = signature(summary);
     const prev = rows[rows.length - 1];
@@ -98,6 +105,24 @@ export function groupTimelineRows(observations: Observation[]): TimelineRow[] {
     }
   }
   return rows;
+}
+
+/** Keep overlapping groups mounted when a new first observation arrives. */
+export function retainTimelineRowKeys(previous: TimelineRow[], next: TimelineRow[]): TimelineRow[] {
+  const used = new Set<string>();
+  return next.map(row => {
+    const ids = new Set(row.observations.map(o => o.observation_id));
+    const match = previous.find(old => !used.has(old.key) && old.observations.some(o => ids.has(o.observation_id)));
+    let key = match?.key ?? row.key;
+    if (used.has(key)) key += ":" + row.observations[0].captured_at;
+    used.add(key);
+    return { ...row, key };
+  });
+}
+
+export function storedTimelineItems(items: Observation[], enabled: boolean, expiresAt: string, now = Date.now(), rejected: ReadonlySet<string> = new Set()): Observation[] {
+  return items.filter(o => enabled && o.has_stored_image && Date.parse(expiresAt) > now
+    && Date.parse(o.captured_at) + 180_000 > now && !rejected.has(o.observation_id + ":" + o.captured_at));
 }
 
 /** e.g. "No objects (×4)"; a single row has no count. */

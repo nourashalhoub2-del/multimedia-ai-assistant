@@ -1,4 +1,5 @@
-"""Authorized binary image access; deliberately no URLs or dashboard changes."""
+"""Session-authorized anonymized JPEG reads; deletion remains owner-only."""
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
@@ -18,11 +19,11 @@ def get_private_images(request: Request):
 
 
 @router.get("/sessions/{session_id}/observations/{observation_id}/image")
-def read_image(session_id: UUID, observation_id: UUID, principal: PrincipalDep, request: Request):
-    authorize_session(principal, session_id, ("owner",))
+def read_image(session_id: UUID, observation_id: UUID, principal: PrincipalDep, request: Request, captured_at: datetime | None = None):
+    authorize_session(principal, session_id, ("owner", "viewer"))
     if not get_settings().private_image_storage_enabled:
         raise FrameRejectedError("Image unavailable", status_code=404, error="image_unavailable")
-    payload = get_private_images(request).read(session_id, observation_id)
+    payload = get_private_images(request).read(session_id, observation_id, captured_at)
     if payload is None:
         raise FrameRejectedError("Image unavailable", status_code=404, error="image_unavailable")
     return Response(payload, media_type="image/jpeg", headers={

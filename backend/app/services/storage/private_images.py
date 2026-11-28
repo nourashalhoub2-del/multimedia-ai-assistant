@@ -120,7 +120,7 @@ class PrivateImageStorage:
             logger.warning("private image storage skipped")  # no scene/error payload
             return False
 
-    def read(self, session_id, observation_id):
+    def read(self, session_id, observation_id, captured_at=None):
         with self._transaction() as db:
             if self._consent(db, session_id) is None:
                 return None
@@ -128,8 +128,9 @@ class PrivateImageStorage:
             rows = db.execute(
                 "SELECT anonymized_jpeg FROM visual_observations "
                 "WHERE session_id = %s AND observation_id = %s AND purge_after > %s "
-                "AND captured_at > %s AND NOT image_storage_blocked AND anonymized_jpeg IS NOT NULL",
-                (session_id, observation_id, now, now-timedelta(seconds=180)))
+                "AND captured_at > %s AND NOT image_storage_blocked AND anonymized_jpeg IS NOT NULL "
+                "AND (%s::timestamptz IS NULL OR captured_at = %s)",
+                (session_id, observation_id, now, now-timedelta(seconds=180), captured_at, captured_at))
             return bytes(rows[0][0]) if rows else None
 
     def delete(self, session_id, observation_id):
