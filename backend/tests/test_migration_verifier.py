@@ -66,6 +66,18 @@ def test_repository_migrations_pass_dry_run() -> None:
     assert all(len(m.sha256) == 64 for m in report.migrations)
 
 
+def test_only_phase7d_specific_private_column_can_use_bytea(tmp_path):
+    import shutil
+
+    for path in DEFAULT_MIGRATIONS_DIR.glob("*.sql"):
+        shutil.copyfile(path, tmp_path/path.name)
+    assert verify_migrations(tmp_path).ok
+    phase7d = tmp_path / "0009_private_observation_images.sql"
+    original = phase7d.read_text(encoding="utf-8")
+    phase7d.write_text(original.replace("anonymized_jpeg bytea", "other_payload bytea"), encoding="utf-8")
+    assert not verify_migrations(tmp_path).ok
+
+
 def test_minimal_valid_migration_passes(tmp_path: Path) -> None:
     report = verify_migrations(
         _write(tmp_path, {"0001_init.sql": HEADER + _ok_table() + _footer()})

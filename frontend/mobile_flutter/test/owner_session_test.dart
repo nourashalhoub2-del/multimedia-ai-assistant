@@ -24,7 +24,9 @@ class _FakeTransport implements JsonHttpTransport {
     Map<String, Object>? body,
     Map<String, String>? queryParameters,
   }) async {
-    requests.add(_Request(method, uri, Map.of(headers), Map.of(body ?? const {})));
+    requests.add(
+      _Request(method, uri, Map.of(headers), Map.of(body ?? const {})),
+    );
     return responses.removeAt(0);
   }
 }
@@ -49,6 +51,106 @@ JsonHttpResponse _createResponse() => const JsonHttpResponse(
 );
 
 void main() {
+  test('storage is default off and copies preserve every existing consent', () {
+    expect(_consent.imageStorage, isFalse);
+    expect(const SessionConsent.none().imageStorage, isFalse);
+    final grant = _consent.copyWith(imageStorage: true);
+    expect(grant.copyWith().imageStorage, isTrue);
+    expect(grant.toJson(), {..._consent.toJson(), 'image_storage': true});
+    expect(grant.copyWith(imageStorage: false).toJson(), _consent.toJson());
+  });
+
+  test(
+    'authenticated opt-in and revocation send full consent replacements',
+    () async {
+      final transport = _FakeTransport([
+        _createResponse(),
+        const JsonHttpResponse(statusCode: 200, body: {}),
+      ]);
+      final gateway = ConfiguredOwnerSessionGateway(
+        baseUrl: 'http://backend/api/v1/',
+        transport: transport,
+      );
+      final granted = _consent.copyWith(imageStorage: true);
+      final owner = await gateway.create(granted);
+      final revoked = await gateway.replaceConsent(
+        owner,
+        owner.consent.copyWith(imageStorage: false),
+      );
+      expect(
+        (transport.requests.first.body['consent'] as Map)['image_storage'],
+        isTrue,
+      );
+      expect(transport.requests.last.body, _consent.toJson());
+      expect(transport.requests.last.headers, {
+        'Authorization': 'Bearer vs_owner-secret',
+      });
+      expect(revoked.consent.imageStorage, isFalse);
+    },
+  );
+
+  for (final grant in [false, true]) {
+    test('legacy schema retries only default-off, opt-in=$grant', () async {
+      final transport = _FakeTransport([
+        const JsonHttpResponse(
+          statusCode: 422,
+          body: {
+            'error': 'validation_error',
+            'details': [
+              {
+                'type': 'extra_forbidden',
+                'loc': ['body', 'consent', 'image_storage'],
+              },
+            ],
+          },
+        ),
+        _createResponse(),
+      ]);
+      final gateway = ConfiguredOwnerSessionGateway(
+        baseUrl: 'http://backend/api/v1/',
+        transport: transport,
+      );
+      final result = gateway.create(_consent.copyWith(imageStorage: grant));
+      if (grant) {
+        await expectLater(result, throwsA(isA<SessionException>()));
+        expect(transport.requests, hasLength(1));
+      } else {
+        expect((await result).consent.imageStorage, isFalse);
+        expect(transport.requests, hasLength(2));
+        final legacy = Map<String, Object>.of(_consent.toJson())
+          ..remove('image_storage');
+        expect(transport.requests.last.body, {'consent': legacy});
+      }
+    });
+  }
+
+  test(
+    'unrelated validation failure never retries or changes consent',
+    () async {
+      final transport = _FakeTransport([
+        const JsonHttpResponse(
+          statusCode: 422,
+          body: {
+            'details': [
+              {
+                'type': 'extra_forbidden',
+                'loc': ['body', 'consent', 'camera'],
+              },
+            ],
+          },
+        ),
+      ]);
+      final gateway = ConfiguredOwnerSessionGateway(
+        baseUrl: 'http://backend/api/v1/',
+        transport: transport,
+      );
+      await expectLater(
+        gateway.create(_consent),
+        throwsA(isA<SessionException>()),
+      );
+      expect(transport.requests, hasLength(1));
+    },
+  );
   test('default gateway uses the compile-time backend URL', () async {
     // Run with and without --dart-define=VIEWSENSE_API_BASE_URL=... .
     // Do not inject baseUrl: exercise the same default as the Assist screen.
@@ -107,6 +209,7 @@ void main() {
         'microphone': false,
         'live_stream': false,
         'media_persistence': false,
+        'image_storage': false,
       },
     });
     expect(request.body.toString(), isNot(contains('server-generated-id')));

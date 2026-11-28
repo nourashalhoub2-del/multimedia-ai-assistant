@@ -38,8 +38,8 @@ _INSERT_SESSION = (
 )
 _INSERT_CONSENT = (
     "INSERT INTO session_consent_records "
-    "(consent_id, session_id, policy_version, camera, microphone, live_stream, media_persistence, recorded_at) "
-    "VALUES (%s, %s, %s, %s, %s, %s, false, %s)"
+    "(consent_id, session_id, policy_version, camera, microphone, live_stream, media_persistence, recorded_at, image_storage) "
+    "VALUES (%s, %s, %s, %s, %s, %s, false, %s, %s)"
 )
 _INSERT_CREDENTIAL = (
     "INSERT INTO session_credentials "
@@ -62,7 +62,7 @@ _SESSION_ROW = (
     "FROM assistant_sessions WHERE session_id = %s"
 )
 _LATEST_CONSENT = (
-    "SELECT policy_version, camera, microphone, live_stream, recorded_at "
+    "SELECT policy_version, camera, microphone, live_stream, recorded_at, image_storage "
     "FROM session_consent_records WHERE session_id = %s "
     "ORDER BY recorded_at DESC LIMIT 1"
 )
@@ -129,7 +129,9 @@ class PostgresSessionRegistry:
         self._max_active = max_active_sessions
         self._max_stored = max_stored_sessions
         self._clock = clock
-        self._lock = threading.Lock()
+        # The registry and its derived stores share SQL ownership, not just the
+        # registry's methods. Same-thread nested scopes remain valid savepoints.
+        self._lock = getattr(db, "ownership_lock", threading.Lock())
 
     def close(self) -> None:
         try:
@@ -170,13 +172,14 @@ class PostgresSessionRegistry:
         rows = self._db.execute(_LATEST_CONSENT, (str(session_id),))
         if not rows:
             raise UnauthorizedError("Session credential is not valid.")
-        policy_version, camera, microphone, live_stream, recorded_at = rows[0]
+        policy_version, camera, microphone, live_stream, recorded_at, image_storage = rows[0]
         return ConsentRecord(
             policy_version=policy_version,
             camera=camera,
             microphone=microphone,
             live_stream=live_stream,
             media_persistence=False,
+            image_storage=image_storage,
             recorded_at=recorded_at,
         )
 
@@ -268,6 +271,7 @@ class PostgresSessionRegistry:
                         record.microphone,
                         record.live_stream,
                         now,
+                        record.image_storage,
                     ),
                 )
                 credential = self._issue_credential(session_id, "owner", expires_at, expires_at)
@@ -331,13 +335,15 @@ class PostgresSessionRegistry:
         now = self._clock()
         with self._lock:
             with self._db.transaction():
-                rows = self._db.execute(_SESSION_ROW, (str(session_id),))
+                # Serialize grants/revocations with private-image reads/writes.
+                rows = self._db.execute(_SESSION_ROW + " FOR NO KEY UPDATE", (str(session_id),))
                 if not rows:
                     raise UnauthorizedError("Session credential is not valid.")
                 sid, created_at, expires_at, ended_at, _, room_generation = rows[0]
                 self._require_active(ended_at, expires_at, now)
                 prior = self._load_consent(session_id)
-                new_record = ConsentRecord(**consent.model_dump(), recorded_at=now)
+                consent_time = max(now, prior.recorded_at + timedelta(microseconds=1))
+                new_record = ConsentRecord(**consent.model_dump(), recorded_at=consent_time)
                 details: dict[str, int | str] = {}
                 if media_consent_withdrawn(prior, new_record):
                     room_generation = int(room_generation) + 1
@@ -353,9 +359,14 @@ class PostgresSessionRegistry:
                         new_record.camera,
                         new_record.microphone,
                         new_record.live_stream,
-                        now,
+                        consent_time,
+                        new_record.image_storage,
                     ),
                 )
+                if not new_record.image_storage or not new_record.camera:
+                    self._db.execute(
+                        "UPDATE visual_observations SET anonymized_jpeg = NULL WHERE session_id = %s "
+                        "AND anonymized_jpeg IS NOT NULL", (str(session_id),))
                 self._audit(session_id, "consent_updated", now, details or None)
             return self._to_response(
                 UUID(str(sid)), created_at, expires_at, ended_at, int(room_generation), new_record, now
@@ -394,6 +405,9 @@ class PostgresSessionRegistry:
                 if ended_at is None:
                     new_purge = purge_after(expires_at, now, self._metadata_retention)
                     self._db.execute(_END_SESSION, (now, new_purge, str(session_id)))
+                    self._db.execute(
+                        "UPDATE visual_observations SET anonymized_jpeg = NULL WHERE session_id = %s "
+                        "AND anonymized_jpeg IS NOT NULL", (str(session_id),))
                     self._db.execute(_REVOKE_CREDS, (now, str(session_id)))
                     revoked = self._db.execute(
                         "SELECT COUNT(*) FROM session_credentials WHERE session_id = %s",

@@ -31,6 +31,10 @@ class ConsentInput(BaseModel):
     camera: bool = False
     microphone: bool = False
     live_stream: bool = False
+    image_storage: bool = Field(
+        default=False,
+        description="Explicit revocable consent to store selected face-blurred still images for at most 180 seconds.",
+    )
     media_persistence: bool = Field(
         default=False,
         description=(

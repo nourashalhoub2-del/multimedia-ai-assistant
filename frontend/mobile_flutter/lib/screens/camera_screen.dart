@@ -156,6 +156,9 @@ class _CameraScreenState extends State<CameraScreen>
   bool _cameraConsent = false;
   bool _microphoneConsent = false;
   bool _streamingConsent = false;
+  bool _imageStorageConsent = false;
+  bool _imageStorageUpdateInFlight = false;
+  String? _imageStorageStatus;
   int _operation = 0;
   final GlobalKey _viewfinderKey = GlobalKey();
 
@@ -475,6 +478,7 @@ class _CameraScreenState extends State<CameraScreen>
         camera: _cameraConsent,
         microphone: _microphoneConsent,
         liveStream: _streamingConsent,
+        imageStorage: _imageStorageConsent,
       );
       owner = await _sessionGateway.create(consent);
       if (!_isCurrent(operation)) {
@@ -627,6 +631,65 @@ class _CameraScreenState extends State<CameraScreen>
     }
   }
 
+  Future<void> _updateImageStorage(bool value) async {
+    final owner = _ownerSession;
+    if (owner == null || _imageStorageUpdateInFlight) return;
+    setState(() {
+      _imageStorageUpdateInFlight = true;
+      _imageStorageStatus = null;
+    });
+    try {
+      final updated = await _sessionGateway.replaceConsent(
+        owner, owner.consent.copyWith(imageStorage: value),
+      );
+      if (!mounted || !identical(_ownerSession, owner)) return;
+      setState(() {
+        _setOwnerSession(updated);
+        _imageStorageConsent = value;
+        _imageStorageStatus = value ? null : 'revoked';
+      });
+    } on Object {
+      if (mounted && identical(_ownerSession, owner)) {
+        setState(() => _imageStorageStatus = 'failed');
+      }
+    } finally {
+      if (mounted) setState(() => _imageStorageUpdateInFlight = false);
+    }
+  }
+
+  Widget _imageStorageSwitch(AppLocalizations l10n, {bool active = false}) {
+    final value = active
+        ? _ownerSession?.consent.imageStorage == true
+        : _imageStorageConsent;
+    final available = _capabilities?.imageStorageEnabled == true;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          key: Key(active ? 'camera-image-storage-active' : 'camera-consent-image-storage'),
+          contentPadding: EdgeInsetsDirectional.zero,
+          title: Text(l10n.imageStorageConsent),
+          subtitle: Text(l10n.imageStorageExplanation),
+          value: value,
+          onChanged: _phase == _CameraPhase.starting ||
+                  _imageStorageUpdateInFlight || (!available && !value)
+              ? null
+              : active
+                  ? (next) => unawaited(_updateImageStorage(next))
+                  : (next) => setState(() => _imageStorageConsent = next),
+        ),
+        if (!available) Text(l10n.imageStorageUnavailable),
+        if (active && _imageStorageStatus != null)
+          Semantics(
+            liveRegion: true,
+            child: Text(_imageStorageStatus == 'revoked'
+                ? l10n.imageStorageRevoked
+                : l10n.imageStorageUpdateFailed),
+          ),
+      ],
+    );
+  }
+
   Future<void> _stopPreview() async {
     final (session, owner) = _detachSessions();
     if (mounted) {
@@ -641,12 +704,14 @@ class _CameraScreenState extends State<CameraScreen>
     final camera = _cameraConsent;
     final microphone = _microphoneConsent;
     final streaming = _streamingConsent;
+    final imageStorage = _imageStorageConsent;
     await _stopPreview();
     if (!mounted) return;
     setState(() {
       _cameraConsent = camera;
       _microphoneConsent = microphone;
       _streamingConsent = streaming;
+      _imageStorageConsent = imageStorage;
     });
     await _startPreview();
   }
@@ -672,6 +737,8 @@ class _CameraScreenState extends State<CameraScreen>
     final owner = _ownerSession;
     _session = null;
     _setOwnerSession(null);
+    _imageStorageConsent = false;
+    _imageStorageStatus = null;
     _cameraConsent = false;
     _microphoneConsent = false;
     _streamingConsent = false;
@@ -1064,6 +1131,7 @@ class _CameraScreenState extends State<CameraScreen>
         },
       ),
       if (_ownerSession case final owner?) ...[
+        _imageStorageSwitch(l10n, active: true),
         const SizedBox(height: 16),
         VoiceQuestionPanel(
           session: owner,
@@ -1246,6 +1314,7 @@ class _CameraScreenState extends State<CameraScreen>
                     : l10n.cameraConsentStreamingUnavailable,
               ),
             ),
+            _imageStorageSwitch(l10n),
             if (errorMessage != null) ...[
               const SizedBox(height: 8),
               _StatusMessage(

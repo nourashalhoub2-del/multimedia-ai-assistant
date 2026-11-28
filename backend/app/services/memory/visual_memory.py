@@ -378,7 +378,8 @@ REFRESH_OBSERVATION = (
     "purge_after = CASE WHEN captured_at = %s THEN LEAST(purge_after, %s) ELSE %s END, "
     "captured_at = %s, pipeline_version = %s, processed_width = %s, processed_height = %s, "
     "detection_status = %s, ocr_status = %s, ocr_cadence_skipped = %s, "
-    "clip_embedding = %s::vector, embedding_provider = %s, embedding_model_version = %s, evidence_json = %s::jsonb "
+    "clip_embedding = %s::vector, embedding_provider = %s, embedding_model_version = %s, evidence_json = %s::jsonb, "
+    "anonymized_jpeg = NULL "
     "WHERE session_id = %s AND observation_id = %s AND captured_at <= %s "
     "AND purge_after > %s AND captured_at > %s RETURNING observation_id"
 )

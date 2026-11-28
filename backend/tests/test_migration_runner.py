@@ -103,9 +103,9 @@ def test_checksum_drift_is_refused_before_executing_anything() -> None:
 
 def test_applied_migration_missing_on_disk_is_refused() -> None:
     conn = FakeConnection(
-        applied={"0001": None, "0002": None, "0003": None, "0009": None}, checksums=True
+        applied={"0001": None, "0002": None, "0003": None, "9999": None}, checksums=True
     )
-    with pytest.raises(MigrationError, match="0009 is missing on disk"):
+    with pytest.raises(MigrationError, match="9999 is missing on disk"):
         apply_migrations(conn)
     assert conn.executed == []
 

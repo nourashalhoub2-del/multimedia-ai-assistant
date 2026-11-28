@@ -146,7 +146,13 @@ Request (`extra` fields rejected; every flag defaults to `false`):
 }
 ```
 
-`media_persistence: true` → `422 validation_error`. Persistence is not available until the retention policy is approved.
+`media_persistence: true` → `422 validation_error`. Broad media persistence remains
+unavailable. Phase 7D adds a separate optional `image_storage: false` flag for
+explicit, revocable consent to selected anonymized stills only. Omission means
+false, including when replacing consent. See [the Phase 7D contract and privacy
+limits](phase7d-private-image-storage-2026-11-28.md). Camera consent alone never
+authorizes image storage. Existing consent flags and live-analysis behavior are
+unchanged.
 
 Response `201`:
 

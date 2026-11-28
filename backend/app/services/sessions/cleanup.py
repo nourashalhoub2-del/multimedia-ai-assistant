@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from app.services.sessions.registry import SessionRegistry
+from app.db.worker import drained_thread_call
 
 # Called with the room names of sessions that expired in a run. Kept as a plain
 # callback so this module never imports LiveKit, storage or vision code.
@@ -118,10 +119,10 @@ class SessionCleanupWorker:
         while True:
             await asyncio.sleep(self._interval)
             try:
-                await asyncio.to_thread(self.run_once)
+                await drained_thread_call(self.run_once)
             except Exception:  # noqa: BLE001 - keep the worker alive; log without content
                 self.failures += 1
-                logger.exception("session cleanup run failed")
+                logger.error("session cleanup run failed")
 
     @property
     def running(self) -> bool:

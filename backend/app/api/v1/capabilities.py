@@ -37,6 +37,8 @@ class CapabilitiesResponse(BaseModel):
     voice_questions_enabled: bool = False
     media_streaming_enabled: bool
     proactive_alerts_enabled: bool = False
+    private_image_storage_enabled: bool = False
+    storage_metrics: dict | None = None
     answer_provider: str
     answer_languages: list[str]
     answer_language_certification: dict[str, str]
@@ -113,6 +115,11 @@ def get_capabilities(
         frame_ingestion_enabled=settings.frame_ingestion_enabled,
         media_streaming_enabled=settings.media_streaming_enabled,
         proactive_alerts_enabled=settings.proactive_alerts_enabled,
+        private_image_storage_enabled=(
+            settings.private_image_storage_enabled
+            and getattr(request.app.state, "private_images", None) is not None
+        ),
+        storage_metrics=_storage_metrics(request),
         answer_provider=effective_vlm_provider_key(settings),
         answer_languages=sorted(supported_answer_languages(settings)),
         answer_language_certification=answer_language_certification(settings),
@@ -132,6 +139,16 @@ def get_capabilities(
         vision_metrics=ingestion.metrics() if ingestion is not None and hasattr(ingestion, "metrics") else None,
         livekit=_livekit_status(settings, request),
     )
+
+
+def _storage_metrics(request: Request) -> dict:
+    result = {}
+    for label, attribute in (("cleanup", "visual_memory_cleanup"), ("images", "private_images")):
+        service = getattr(request.app.state, attribute, None)
+        metrics = getattr(service, "metrics", None)
+        if callable(metrics):
+            result[label] = metrics()
+    return result
 
 
 def _livekit_status(settings: Settings, request: Request) -> dict:

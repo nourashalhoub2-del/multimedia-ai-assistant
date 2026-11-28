@@ -329,13 +329,13 @@ abstract class AppLocalizations {
   /// No description provided for @cameraNoCapture.
   ///
   /// In en, this message translates to:
-  /// **'No photos or videos are captured or saved.'**
+  /// **'Image storage is optional and off by default. With your consent, selected face-blurred images may be stored locally on the backend computer for up to 180 seconds. Automatic blurring may miss faces; face recognition is not performed.'**
   String get cameraNoCapture;
 
   /// No description provided for @cameraNoTransfer.
   ///
   /// In en, this message translates to:
-  /// **'Nothing is uploaded, streamed, or sent to the backend.'**
+  /// **'Camera video is sent to the private session room only with live-stream consent.'**
   String get cameraNoTransfer;
 
   /// No description provided for @cameraNoAudio.
@@ -1229,7 +1229,7 @@ abstract class AppLocalizations {
   /// No description provided for @cameraStreamingTransfer.
   ///
   /// In en, this message translates to:
-  /// **'Live video is sent to the protected session room. ViewSense does not record or save it.'**
+  /// **'Live video is sent to the protected session room. Selected still images are stored only with separate image-storage consent.'**
   String get cameraStreamingTransfer;
 
   /// No description provided for @cameraStreamingAudio.
@@ -1495,6 +1495,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Answer: {text}'**
   String historyAnswerLabel(String text);
+
+  /// No description provided for @imageStorageConsent.
+  ///
+  /// In en, this message translates to:
+  /// **'Store selected images (optional)'**
+  String get imageStorageConsent;
+
+  /// No description provided for @imageStorageExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected images are stored locally on the backend computer for up to 180 seconds. Detected faces are blurred. Face recognition is not performed. Automatic blurring may miss faces. Turn this off during the session to delete stored images.'**
+  String get imageStorageExplanation;
+
+  /// No description provided for @imageStorageUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Image storage is unavailable or disabled on this backend. Camera use can continue.'**
+  String get imageStorageUnavailable;
+
+  /// No description provided for @imageStorageUpdateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update image-storage consent. Your previous choice remains active. Try again.'**
+  String get imageStorageUpdateFailed;
+
+  /// No description provided for @imageStorageRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Image-storage consent withdrawn. Stored images have been deleted.'**
+  String get imageStorageRevoked;
 }
 
 class _AppLocalizationsDelegate

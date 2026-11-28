@@ -116,6 +116,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         visual_memory = create_in_memory_visual_memory(settings)
     app.state.pg_visual_memory_conn = pg_visual_conn
     init_visual_memory(visual_memory)
+    from app.services.sessions.postgres_registry import PostgresSessionRegistry
+    from app.services.memory.visual_memory import PostgresVisualMemory
+    from app.services.storage.private_images import PrivateImageStorage
+    from app.db.psycopg_adapter import connect_sql
+
+    images = None
+    if isinstance(registry, PostgresSessionRegistry) and isinstance(visual_memory, PostgresVisualMemory):
+        images = PrivateImageStorage(lambda: connect_sql(settings.database_url.strip()))
+    elif settings.private_image_storage_enabled:
+        raise RuntimeError("Private image storage requires PostgreSQL sessions and visual memory")
+    app.state.private_images = images
     vlm_frame_cache = None
     if settings.frame_ingestion_enabled or settings.vlm_provider.strip().lower() == "local_smol":
         from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
@@ -177,6 +188,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             embedding_dedup_lookback=settings.frame_embedding_dedup_lookback,
             vlm_frame_cache=vlm_frame_cache,
             alerts=alert_service,
+            image_storage=images if settings.private_image_storage_enabled else None,
         )
         logger.warning(
             "FRAME_INGESTION_ENABLED=true: owner-only frame analysis route is mounted "
@@ -244,7 +256,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         # Own connection: cleanup must not share an inference transaction.
         cleanup_memory, visual_cleanup_conn = create_postgres_visual_memory(settings)
-        visual_cleanup = VisualMemoryCleanupWorker(cleanup_memory)
+        visual_cleanup = VisualMemoryCleanupWorker(cleanup_memory, images=images)
         visual_cleanup.start()
     app.state.visual_memory_cleanup = visual_cleanup
     try:
@@ -253,6 +265,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if visual_cleanup is not None:
             await visual_cleanup.stop()
             visual_cleanup_conn.close()
+        if images is not None:
+            await asyncio.to_thread(images.close)
         ingest_worker = getattr(app.state, "frame_ingest_worker", None)
         if ingest_worker is not None:
             await ingest_worker.stop()

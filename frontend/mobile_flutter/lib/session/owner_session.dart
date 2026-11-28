@@ -9,16 +9,26 @@ class SessionConsent {
     required this.camera,
     required this.microphone,
     required this.liveStream,
+    this.imageStorage = false,
   });
 
   const SessionConsent.none()
     : camera = false,
       microphone = false,
-      liveStream = false;
+      liveStream = false,
+      imageStorage = false;
 
   final bool camera;
   final bool microphone;
   final bool liveStream;
+  final bool imageStorage;
+
+  SessionConsent copyWith({bool? imageStorage}) => SessionConsent(
+    camera: camera,
+    microphone: microphone,
+    liveStream: liveStream,
+    imageStorage: imageStorage ?? this.imageStorage,
+  );
 
   Map<String, Object> toJson() => {
     'policy_version': kSessionConsentPolicyVersion,
@@ -26,6 +36,7 @@ class SessionConsent {
     'microphone': microphone,
     'live_stream': liveStream,
     'media_persistence': false,
+    'image_storage': imageStorage,
   };
 }
 
@@ -139,12 +150,42 @@ class ConfiguredOwnerSessionGateway implements OwnerSessionGateway {
       throw const SessionException(SessionFailure.notConfigured);
     }
     try {
-      return await _transport.send(
+      final response = await _transport.send(
         method: method,
         uri: baseUri.resolve(path),
         headers: headers,
         body: body,
       );
+      // Older schemas forbid the new flag. Retry only that exact rejection,
+      // with storage already off; never silently discard an explicit grant.
+      final consentBody = body['consent'] is Map
+          ? Map<String, Object>.from(body['consent']! as Map)
+          : body;
+      final detail = response.body['details'] ?? response.body['detail'];
+      if (response.statusCode == 422 &&
+          consentBody['image_storage'] == false &&
+          detail is List &&
+          detail.isNotEmpty &&
+          detail.every(
+            (item) =>
+                item is Map &&
+                item['type'] == 'extra_forbidden' &&
+                item['loc'] is List &&
+                (item['loc'] as List).join('.') ==
+                    (body.containsKey('consent')
+                        ? 'body.consent.image_storage'
+                        : 'body.image_storage'),
+          )) {
+        final legacy = Map<String, Object>.of(consentBody)
+          ..remove('image_storage');
+        return await _transport.send(
+          method: method,
+          uri: baseUri.resolve(path),
+          headers: headers,
+          body: body.containsKey('consent') ? {'consent': legacy} : legacy,
+        );
+      }
+      return response;
     } on SessionException {
       rethrow;
     } on Object {
@@ -239,7 +280,9 @@ class DartIoJsonHttpTransport implements JsonHttpTransport {
   }) async {
     final target = queryParameters == null || queryParameters.isEmpty
         ? uri
-        : uri.replace(queryParameters: {...uri.queryParameters, ...queryParameters});
+        : uri.replace(
+            queryParameters: {...uri.queryParameters, ...queryParameters},
+          );
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final request = await client.openUrl(method, target);
@@ -247,7 +290,8 @@ class DartIoJsonHttpTransport implements JsonHttpTransport {
       if (body != null && body.isNotEmpty) {
         request.headers.contentType = ContentType.json;
         request.write(jsonEncode(body));
-      } else if (method.toUpperCase() != 'GET' && method.toUpperCase() != 'HEAD') {
+      } else if (method.toUpperCase() != 'GET' &&
+          method.toUpperCase() != 'HEAD') {
         request.headers.contentType = ContentType.json;
       }
       final response = await request.close().timeout(

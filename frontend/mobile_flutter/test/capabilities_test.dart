@@ -80,6 +80,18 @@ Future<void> pumpSettings(
 }
 
 void main() {
+  test('image-storage capability requires an explicit boolean true', () {
+    expect(BackendCapabilities.fromJson(report()).imageStorageEnabled, isFalse);
+    for (final value in [false, null, 'true', 1, true]) {
+      expect(
+        BackendCapabilities.fromJson({
+          ...report(),
+          'private_image_storage_enabled': value,
+        }).imageStorageEnabled,
+        value == true,
+      );
+    }
+  });
   group('BackendCapabilities parsing', () {
     test('maps states and keeps unknown values unavailable', () {
       final caps = BackendCapabilities.fromJson(

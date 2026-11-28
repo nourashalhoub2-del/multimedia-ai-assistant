@@ -14,7 +14,8 @@ image bytes until all of them pass):
   6. consent is re-checked AFTER processing; evidence is only stored if it is
      still granted (a withdrawal during inference discards the result).
 
-Never stored or logged: image bytes, pixels, hashes, OCR text, tokens.
+Never persist raw images. Optional downstream storage accepts only anonymized
+selected stills with explicit image consent. Never log pixels, hashes, OCR or tokens.
 Logged: reason codes, counts, latencies.
 """
 
@@ -116,6 +117,7 @@ class FrameIngestionService:
         embedding_dedup_lookback: int = 8,
         vlm_frame_cache: EphemeralVlmFrameCache | None = None,
         alerts: object | None = None,
+        image_storage=None,
     ) -> None:
         self._registry = registry
         self._store = store
@@ -124,6 +126,7 @@ class FrameIngestionService:
         self._vlm_frame_cache = vlm_frame_cache
         # Bonus B-01 (PROPOSED): ProactiveAlertService, only when PROACTIVE_ALERTS_ENABLED=true.
         self._alerts = alerts
+        self._image_storage = image_storage
         self._min_interval = min_interval_ms / 1000.0
         self._limiter = SlidingWindowRateLimiter(
             max_requests=rate_limit_per_minute, window_seconds=60, clock=clock, max_tracked_keys=max_tracked_sessions
@@ -362,6 +365,10 @@ class FrameIngestionService:
                     self._alerts.observe(result.evidence, preview_rgb=result.preview_rgb)
                 except Exception as exc:  # noqa: BLE001 - alerts are best-effort, never block ingest
                     logger.warning("frame ingest: alert evaluation failed (%s)", type(exc).__name__)
+            if stored and result.evidence is not None and self._image_storage is not None:
+                # Independent bounded work, after live publication and warnings.
+                # Near/byte duplicates never enter this optional persistence lane.
+                self._image_storage.submit(result.evidence, result.preview_rgb)
         except ImageValidationError:
             # A rejected (invalid/stale) frame does not use up the sampling slot,
             # so the client's next valid frame is not delayed. It still counted

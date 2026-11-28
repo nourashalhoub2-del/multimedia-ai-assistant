@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     app_env: str = Field(default="development", alias="APP_ENV")
     app_debug: bool = Field(default=True, alias="APP_DEBUG")
     app_version: str = Field(default="0.1.0", alias="APP_VERSION")
+    private_image_storage_enabled: bool = Field(default=False, alias="PRIVATE_IMAGE_STORAGE_ENABLED")
 
     cors_origins: str = Field(
         default="http://localhost:5173,http://localhost:8081",

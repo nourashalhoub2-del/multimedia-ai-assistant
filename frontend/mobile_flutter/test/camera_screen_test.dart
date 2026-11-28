@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -203,9 +204,11 @@ Future<void> _pumpCameraScreen(
   required _FakeOwnerSessionGateway sessions,
   CapabilitiesClient? capabilitiesClient,
   LiveKitPublisherController? liveKitPublisher,
+  Locale locale = const Locale('en'),
 }) async {
   await tester.pumpWidget(
     MaterialApp(
+      locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
@@ -223,6 +226,130 @@ Future<void> _pumpCameraScreen(
 }
 
 void main() {
+  group('image-storage consent', () {
+    for (final mode in ['missing', 'disabled', 'enabled', 'failed']) {
+      testWidgets('default off with $mode capability', (tester) async {
+        final sessions = _FakeOwnerSessionGateway();
+        final report = _capabilitiesReport();
+        if (mode != 'missing')
+          report['private_image_storage_enabled'] = mode == 'enabled';
+        await _pumpCameraScreen(
+          tester,
+          gateway: _FakeCameraGateway(_FakeCameraSession()),
+          sessions: sessions,
+          capabilitiesClient: CapabilitiesClient(
+            baseUrl: 'http://backend/api/v1/',
+            transport: mode == 'failed'
+                ? _UnavailableCapabilitiesGet()
+                : _FakeCapabilitiesGet(report),
+          ),
+        );
+        final tile = tester.widget<SwitchListTile>(
+          find.byKey(const Key('camera-consent-image-storage')),
+        );
+        expect(tile.value, isFalse);
+        expect(tile.onChanged != null, mode == 'enabled');
+        await _consentAndStart(tester);
+        expect(sessions.createdConsents.single.imageStorage, isFalse);
+        await scrollAndTap(tester, find.byKey(const Key('camera-stop')));
+      });
+    }
+    for (final locale in [const Locale('en'), const Locale('ar')]) {
+      testWidgets(
+        'localized accessible opt-in and active revocation ${locale.languageCode}',
+        (tester) async {
+          final semantics = tester.ensureSemantics();
+          final sessions = _FakeOwnerSessionGateway();
+          await _pumpCameraScreen(
+            tester,
+            gateway: _FakeCameraGateway(_FakeCameraSession()),
+            sessions: sessions,
+            locale: locale,
+            capabilitiesClient: _capabilitiesClient(
+              transport: _FakeCapabilitiesGet({
+                ..._capabilitiesReport(),
+                'private_image_storage_enabled': true,
+              }),
+            ),
+          );
+          final l10n = AppLocalizations.of(
+            tester.element(find.byType(CameraScreen)),
+          );
+          expect(find.text(l10n.imageStorageExplanation), findsOneWidget);
+          expect(l10n.imageStorageExplanation, contains('180'));
+          expect(
+            Directionality.of(tester.element(find.byType(CameraScreen))),
+            locale.languageCode == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+          );
+          final toggle = find.byKey(const Key('camera-consent-image-storage'));
+          await tester.ensureVisible(toggle);
+          await tester.pumpAndSettle();
+          final node = tester.getSemantics(toggle);
+          expect(node.label, contains(l10n.imageStorageConsent));
+          expect(node.label, contains(l10n.imageStorageExplanation));
+          tester.binding.pipelineOwner.semanticsOwner!.performAction(
+            node.id,
+            SemanticsAction.tap,
+          );
+          await tester.pumpAndSettle();
+          semantics.dispose();
+          expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+          await _consentAndStart(tester);
+          expect(sessions.createdConsents.single.imageStorage, isTrue);
+          final active = find.byKey(const Key('camera-image-storage-active'));
+          await scrollAndTap(tester, active);
+          final revoked = sessions.replacementConsents.single;
+          expect(revoked.imageStorage, isFalse);
+          expect(revoked.camera, isTrue);
+          expect(
+            revoked.microphone,
+            sessions.createdConsents.single.microphone,
+          );
+          expect(
+            revoked.liveStream,
+            sessions.createdConsents.single.liveStream,
+          );
+          expect(tester.widget<SwitchListTile>(active).value, isFalse);
+          expect(find.text(l10n.imageStorageRevoked), findsOneWidget);
+          expect(sessions.endCalls, 0);
+          await scrollAndTap(tester, find.byKey(const Key('camera-stop')));
+        },
+      );
+    }
+    testWidgets('failed revocation preserves grant and permits retry', (
+      tester,
+    ) async {
+      final sessions = _FakeOwnerSessionGateway(
+        replaceFailure: const SessionException(SessionFailure.unavailable),
+      );
+      await _pumpCameraScreen(
+        tester,
+        gateway: _FakeCameraGateway(_FakeCameraSession()),
+        sessions: sessions,
+        capabilitiesClient: _capabilitiesClient(
+          transport: _FakeCapabilitiesGet({
+            ..._capabilitiesReport(),
+            'private_image_storage_enabled': true,
+          }),
+        ),
+      );
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('camera-consent-image-storage')),
+      );
+      await _consentAndStart(tester);
+      final active = find.byKey(const Key('camera-image-storage-active'));
+      await scrollAndTap(tester, active);
+      expect(tester.widget<SwitchListTile>(active).value, isTrue);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(CameraScreen)),
+      );
+      expect(find.text(l10n.imageStorageUpdateFailed), findsOneWidget);
+      await scrollAndTap(tester, active);
+      expect(sessions.replacementConsents, hasLength(2));
+      await scrollAndTap(tester, find.byKey(const Key('camera-stop')));
+    });
+  });
   group('server streaming gate', () {
     testWidgets('capabilities failure keeps streaming checkbox disabled', (
       tester,
@@ -452,6 +579,7 @@ void main() {
         tester,
         find.byKey(const Key('camera-consent-camera')),
       );
+      await tester.ensureVisible(find.byKey(const Key('camera-start')));
       await tester.tap(find.byKey(const Key('camera-start')));
       await tester.pump();
       expect(session.initializeCalls, 1);
@@ -485,6 +613,7 @@ void main() {
     final sessions = _FakeOwnerSessionGateway();
     await _openCamera(tester, gateway, sessions);
     await scrollAndTap(tester, find.byKey(const Key('camera-consent-camera')));
+    await tester.ensureVisible(find.byKey(const Key('camera-start')));
     await tester.tap(find.byKey(const Key('camera-start')));
     await tester.pump();
 
@@ -925,6 +1054,7 @@ void main() {
         find.byKey(const Key('camera-consent-camera')),
       );
       final start = find.byKey(const Key('camera-start'));
+      await tester.ensureVisible(start);
       await tester.tap(start);
       await tester.pump();
       await tester.tap(start, warnIfMissed: false);
@@ -947,6 +1077,7 @@ void main() {
         tester,
         find.byKey(const Key('camera-consent-camera')),
       );
+      await tester.ensureVisible(find.byKey(const Key('camera-start')));
       await tester.tap(find.byKey(const Key('camera-start')));
       await tester.pump();
 
@@ -972,6 +1103,7 @@ void main() {
         tester,
         find.byKey(const Key('camera-consent-camera')),
       );
+      await tester.ensureVisible(find.byKey(const Key('camera-start')));
       await tester.tap(find.byKey(const Key('camera-start')));
       await tester.pump();
 

@@ -132,11 +132,12 @@ class AppLocalizationsAr extends AppLocalizations {
       'يتم تسجيل اختيارك، لكن البث معطل ولا يتم إرسال أي وسائط.';
 
   @override
-  String get cameraNoCapture => 'لا يتم التقاط الصور أو الفيديو أو حفظها.';
+  String get cameraNoCapture =>
+      'حفظ الصور اختياري ومعطل افتراضياً. بموافقتك، قد تُحفظ صور مختارة مع طمس الوجوه محلياً على حاسوب الخادم لمدة تصل إلى 180 ثانية. قد يفوت الطمس التلقائي بعض الوجوه؛ لا يُجرى التعرف على هويتها.';
 
   @override
   String get cameraNoTransfer =>
-      'لا يتم رفع أي شيء أو بثه أو إرساله إلى الخادم.';
+      'يُرسل فيديو الكاميرا إلى غرفة الجلسة الخاصة فقط بموافقتك على البث المباشر.';
 
   @override
   String get cameraNoAudio => 'لا يتم استخدام الميكروفون.';
@@ -657,7 +658,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cameraStreamingTransfer =>
-      'يُرسل الفيديو المباشر إلى غرفة الجلسة المحمية. لا يسجّله ViewSense ولا يحفظه.';
+      'يُرسل الفيديو المباشر إلى غرفة الجلسة المحمية. لا تُحفظ صور ثابتة مختارة إلا بموافقة منفصلة على حفظ الصور.';
 
   @override
   String get cameraStreamingAudio => 'صوت الميكروفون مُضمَّن في البث المباشر.';
@@ -821,4 +822,23 @@ class AppLocalizationsAr extends AppLocalizations {
   String historyAnswerLabel(String text) {
     return 'الإجابة: $text';
   }
+
+  @override
+  String get imageStorageConsent => 'حفظ صور مختارة (اختياري)';
+
+  @override
+  String get imageStorageExplanation =>
+      'تُحفظ صور مختارة محلياً على حاسوب الخادم لمدة تصل إلى 180 ثانية. تُطمس الوجوه المكتشفة. لا يُجرى التعرف على هوية الوجوه. قد يفوت الطمس التلقائي بعض الوجوه. أوقف هذا الخيار أثناء الجلسة لحذف الصور المحفوظة.';
+
+  @override
+  String get imageStorageUnavailable =>
+      'حفظ الصور غير متاح أو معطل على هذا الخادم. يمكنك متابعة استخدام الكاميرا.';
+
+  @override
+  String get imageStorageUpdateFailed =>
+      'تعذر تحديث الموافقة على حفظ الصور. يبقى خيارك السابق سارياً. حاول مجدداً.';
+
+  @override
+  String get imageStorageRevoked =>
+      'سُحبت الموافقة على حفظ الصور وحُذفت الصور المحفوظة.';
 }
