@@ -629,7 +629,7 @@ class FrameIngestionService:
             if h.distance > self._embedding_dup_max_distance:
                 break
             prior = self._resolve_stored_frame(session_id, h.frame_id)
-            if prior is not None:
+            if prior is not None and self._can_refresh_duplicate(prior, ev):
                 return prior
         for previous in self._store.list_recent_frame_evidence(session_id, limit=limit):
             if previous.session_id != session_id or previous.clip_embedding is None:
@@ -637,11 +637,29 @@ class FrameIngestionService:
             if previous.frame_id == ev.frame_id:
                 continue
             try:
-                if cosine_distance(query, previous.clip_embedding) <= self._embedding_dup_max_distance:
+                if (cosine_distance(query, previous.clip_embedding) <= self._embedding_dup_max_distance
+                        and self._can_refresh_duplicate(previous, ev)):
                     return previous
             except ValueError:
                 continue
         return None
+
+    @staticmethod
+    def _can_refresh_duplicate(previous: FrameEvidence, current: FrameEvidence) -> bool:
+        """Similarity alone cannot erase a reliable historical object sighting.
+
+        A degraded capture or a lost reliable label gets its own observation.
+        Never copy old labels onto the new capture or renew the old capture's TTL.
+        """
+        prior = previous.provenance
+        if prior is None or prior.detection.status != "ok" or prior.quality_issues:
+            return True
+        labels = {d.label for d in previous.detections if d.confidence >= 0.70}
+        if not labels:
+            return True
+        fresh = current.provenance
+        return (fresh is not None and fresh.detection.status == "ok" and not fresh.quality_issues
+                and labels <= {d.label for d in current.detections if d.confidence >= 0.70})
 
     def _resolve_stored_frame(self, session_id: UUID, frame_id: UUID) -> FrameEvidence | None:
         cached = next((f for f in self.current_frames(session_id) if f.frame_id == frame_id), None)

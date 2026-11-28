@@ -35,6 +35,7 @@ def test_persist_frame_metadata_writes_postgres_session_store(pg_conn, pg_sql) -
         ocr=AnalysisRun(provider="fake", model_version="v1", status="ok"),
     )
     now = datetime(2026, 11, 11, 12, 0, tzinfo=timezone.utc)
+    ev.captured_at = now
     consent = ConsentRecord(policy_version="t", camera=True, recorded_at=now)
     persist_frame_metadata(
         store=store,

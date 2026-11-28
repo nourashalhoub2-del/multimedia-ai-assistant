@@ -20,7 +20,7 @@ from app.schemas.evidence import (
 from app.schemas.sessions import ConsentRecord
 pytestmark = pytest.mark.postgresql
 
-NOW = datetime(2026, 11, 11, 15, 0, tzinfo=timezone.utc)
+NOW = datetime.now(timezone.utc)
 BOX = BoundingBox(x_min=0.1, y_min=0.1, x_max=0.4, y_max=0.4)
 
 

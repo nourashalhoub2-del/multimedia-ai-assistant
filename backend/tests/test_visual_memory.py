@@ -228,13 +228,13 @@ def test_postgres_search_is_session_scoped_and_escapes_wildcards() -> None:
     hits = memory.search(sid, "50%_off", limit=500)
     sql, params = conn.statements[-1]
     assert params.count(sid) == 4 and params[-1] == 100  # limit capped
-    assert params[5] == "%50\\%\\_off%"
+    assert params[7] == "%50\\%\\_off%"
     assert hits[0].value == "50% OFF"
 
 
 def test_postgres_similarity_search_binds_utc_bounds_before_ranking_and_limit() -> None:
     conn, sid = FakeConnection(), uuid4()
-    memory = PostgresVisualMemory(conn)
+    memory = PostgresVisualMemory(conn, clock=lambda: NOW)
     until = NOW + timedelta(minutes=2)
     offset = timezone(timedelta(hours=2))
 
@@ -245,7 +245,7 @@ def test_postgres_similarity_search_binds_utc_bounds_before_ranking_and_limit() 
     assert "(%s::timestamptz IS NULL OR captured_at >= %s)" in where
     assert "(%s::timestamptz IS NULL OR captured_at < %s)" in where
     assert ordering.strip() == "clip_embedding <=> %s::vector, observation_id LIMIT %s"
-    assert params == ("[1.0,0.0]", sid, NOW, NOW, until, until, "[1.0,0.0]", 100)
+    assert params == ("[1.0,0.0]", sid, NOW, datetime(1970, 1, 1, tzinfo=timezone.utc), NOW, NOW, until, until, "[1.0,0.0]", 100)
     assert params[2].tzinfo is timezone.utc
 
 
@@ -282,7 +282,8 @@ def test_sql_columns_exist_in_migrations() -> None:
     migration_0007 = (
         Path(__file__).resolve().parents[2] / "database" / "migrations" / "0007_ocr_cadence_status.sql"
     ).read_text(encoding="utf-8").lower()
-    combined = migration_0004 + "\n" + migration_0005 + "\n" + migration_0007
+    migration_0008 = (MIGRATION.parent / "0008_visual_memory_integrity.sql").read_text(encoding="utf-8").lower()
+    combined = migration_0004 + "\n" + migration_0005 + "\n" + migration_0007 + "\n" + migration_0008
     for sql in (INSERT_OBSERVATION, INSERT_DETECTION, INSERT_OCR):
         table, columns = re.match(r"insert into (\w+) \(([^)]+)\)", sql.lower()).groups()
         if table == "visual_observations":

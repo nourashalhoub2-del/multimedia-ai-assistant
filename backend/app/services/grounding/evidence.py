@@ -10,6 +10,7 @@ from uuid import UUID
 
 from app.schemas.vlm import EvidenceFrame
 from app.services.grounding.intent import Intent
+from app.services.questions import history_trace
 
 
 @dataclass(frozen=True)
@@ -138,6 +139,33 @@ def select_evidence(
     current_keys = {(f.frame_id, f.captured_at) for f in current}
     sel_current = [f for f in trimmed if (f.frame_id, f.captured_at) in current_keys]
     sel_hist = [f for f in trimmed if (f.frame_id, f.captured_at) not in current_keys]
+    if intent == "history" and history_trace.enabled():
+        decisions = []
+        for f in ordered:
+            age = now-f.captured_at
+            key = (f.frame_id, f.captured_at)
+            if age < -timedelta(seconds=5):
+                reason = "future_clock_skew"
+            elif age > policy.current_window and window is not None and age > window:
+                reason = "outside_requested_window"
+            elif age > policy.history_window and f.frame_id not in pinned:
+                reason = "outside_history_window"
+            elif key not in keep_keys:
+                reason = "context_frame_budget"
+            elif key in current_keys:
+                reason = "current_not_historical"
+            else:
+                reason = "selected_historical"
+            decisions.append({"frame_id": str(f.frame_id), "captured_at": f.captured_at,
+                "age_seconds": age.total_seconds(), "reason": reason,
+                "pinned": f.frame_id in pinned,
+                "trimmed_detections": [{"label": d.label, "confidence": d.confidence,
+                    "reason": "below_selection_confidence"} for d in f.detections
+                    if d.confidence < policy.min_detection_confidence]})
+        history_trace.emit("selection", now=now, current_seconds=policy.current_window.total_seconds(),
+            history_seconds=policy.history_window.total_seconds(), max_frames=policy.max_frames,
+            min_detection_confidence=policy.min_detection_confidence, decisions=decisions)
+        history_trace.frames("selected_historical", sel_hist)
     notes = []
     if not sel_current and sel_hist and intent not in ("history", "change", "find", "count", "similar"):
         notes.append("no_current_evidence")

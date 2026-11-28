@@ -137,17 +137,18 @@ class PostgresSessionRegistry:
         except Exception:  # noqa: BLE001
             logger.debug("postgres session registry connection close failed", exc_info=True)
 
-    def build_visual_memory(self):
+    def build_visual_memory(self, *, retention: timedelta | None = None):
         """Reuse this registry's SQL connection for session-scoped visual memory."""
         from app.services.memory.visual_memory import PostgresVisualMemory
 
-        return PostgresVisualMemory(self._db)
+        return PostgresVisualMemory(self._db, clock=self._clock, retention=retention)
 
-    def build_session_store(self, *, max_frames_per_session: int):
+    def build_session_store(self, *, max_frames_per_session: int, retention: timedelta | None = None):
         """Reuse this registry's SQL connection for durable frame/Q&A history."""
         from app.services.storage.postgres_session_store import PostgresSessionStore
 
-        return PostgresSessionStore(self._db, max_frames_per_session=max_frames_per_session)
+        return PostgresSessionStore(self._db, max_frames_per_session=max_frames_per_session,
+                                    clock=self._clock, retention=retention)
 
     def now(self) -> datetime:
         return self._clock()

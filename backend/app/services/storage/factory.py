@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 
 from app.config import Settings
 from app.services.sessions.registry import SessionRegistry
@@ -46,4 +47,5 @@ def create_session_store(settings: Settings, *, registry: SessionRegistry) -> Se
         "SESSION_STORE_BACKEND=postgres: frame/Q&A history uses DATABASE_URL "
         "(development/test only until approved)."
     )
-    return registry.build_session_store(max_frames_per_session=settings.frame_max_stored_per_session)
+    return registry.build_session_store(max_frames_per_session=settings.frame_max_stored_per_session,
+        retention=timedelta(seconds=settings.visual_memory_retention_seconds))

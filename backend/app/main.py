@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from datetime import timedelta
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
 
@@ -106,7 +107,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from app.services.sessions.postgres_registry import PostgresSessionRegistry
 
         if isinstance(registry, PostgresSessionRegistry):
-            visual_memory = registry.build_visual_memory()
+            visual_memory = registry.build_visual_memory(
+                retention=timedelta(seconds=settings.visual_memory_retention_seconds))
             pg_visual_conn = None  # closed with registry.close()
         else:
             visual_memory, pg_visual_conn = create_postgres_visual_memory(settings)
@@ -158,7 +160,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.warning("PROACTIVE_ALERTS_ENABLED=true: proposed B-01 alert routes are mounted.")
     init_alert_service(alert_service)
     if settings.frame_ingestion_enabled:
-        from datetime import timedelta
 
         from app.services.vision.ingestion import FrameIngestionService
 
@@ -236,9 +237,22 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
         cleanup.start()
     app.state.session_cleanup = cleanup
+    visual_cleanup = None
+    visual_cleanup_conn = None
+    if settings.visual_memory_backend.strip().lower() == "postgres":
+        from app.services.memory.cleanup import VisualMemoryCleanupWorker
+
+        # Own connection: cleanup must not share an inference transaction.
+        cleanup_memory, visual_cleanup_conn = create_postgres_visual_memory(settings)
+        visual_cleanup = VisualMemoryCleanupWorker(cleanup_memory)
+        visual_cleanup.start()
+    app.state.visual_memory_cleanup = visual_cleanup
     try:
         yield
     finally:
+        if visual_cleanup is not None:
+            await visual_cleanup.stop()
+            visual_cleanup_conn.close()
         ingest_worker = getattr(app.state, "frame_ingest_worker", None)
         if ingest_worker is not None:
             await ingest_worker.stop()

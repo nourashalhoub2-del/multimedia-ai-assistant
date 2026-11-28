@@ -27,6 +27,7 @@ from app.schemas.evidence import AnalysisRun, FrameEvidence, ObjectDetection, Oc
 from app.services.memory.query import InvalidCursor, InvalidQuery, ObservationQuery
 from app.services.memory.visual_memory import VisualMemory
 from app.services.sessions.rate_limit import SlidingWindowRateLimiter
+from app.services.questions import history_trace
 
 router = APIRouter(tags=["observations"])
 
@@ -131,6 +132,7 @@ def list_observations(
         if label or text or since or until or cursor or order != "desc":
             raise FrameRejectedError("Current observations cannot use history filters.", status_code=422, error="invalid_query")
         frames = ingestion.current_observations(session_id) if ingestion is not None else []
+        history_trace.frames("dashboard_current_observations", frames[:limit], session_id=session_id)
         return ObservationsResponse(session_id=session_id,
             observations=[Observation.from_evidence(e) for e in frames[:limit]])
     try:
@@ -141,6 +143,8 @@ def list_observations(
     except (InvalidCursor, InvalidQuery) as exc:
         raise FrameRejectedError(str(exc), status_code=422, error="invalid_query") from exc
     page = memory.query(session_id, query)
+    history_trace.frames("dashboard_observations", page.observations, session_id=session_id,
+        labels=list(query.labels), since=query.since, until=query.until, limit=query.limit)
     return ObservationsResponse(
         session_id=session_id,
         observations=[Observation.from_evidence(e) for e in page.observations],

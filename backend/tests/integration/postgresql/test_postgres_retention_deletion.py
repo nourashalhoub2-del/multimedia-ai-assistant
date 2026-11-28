@@ -97,7 +97,7 @@ def test_purge_derived_evidence_clears_store_and_visual_memory(pg_conn, pg_sql) 
     memory = PostgresVisualMemory(pg_sql)
     now = datetime(2026, 11, 11, 12, 0, tzinfo=timezone.utc)
     consent = ConsentRecord(policy_version="t", camera=True, recorded_at=now)
-    ev = sample_evidence(session_id=sid, captured_at=T0)
+    ev = sample_evidence(session_id=sid, captured_at=now)
     ev.provenance = EvidenceProvenance(
         pipeline_version="vision-pipeline/0.3",
         processed_width=64,

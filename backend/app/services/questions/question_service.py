@@ -34,6 +34,7 @@ from app.services.vlm.protocol import VlmProvider
 from app.services.questions.vlm_degradation import generate_answer_with_degradation
 from app.services.questions.diagnostics import record, request_trace, diagnostic_logger
 from app.services.grounding.evidence import SelectionPolicy, select_evidence
+from app.services.questions import history_trace
 
 _EVIDENCE_LIMIT = 20
 _RETRIEVAL_LIMIT = 5  # extra full-session matches per question (bounded context)
@@ -75,9 +76,11 @@ class QuestionService:
         """Full-session memory search for object/time questions (bounded, session-scoped).
 
         Only runs for history/find/count questions that name an object, or history
-        questions with a time window. Returns frames NOT already in ``recent``.
+        questions with a time window. Historical matches retain question-matched
+        priority even when recent; other intents return only additional frames.
         """
         if self._memory is None:
+            history_trace.emit("retrieval_unavailable", reason="visual_memory_not_configured")
             return [], False
         vocabulary = frozenset(d.label for e in recent for d in e.detections)
         plan = plan_question_retrieval(
@@ -86,13 +89,20 @@ class QuestionService:
             now=self._clock(),
             retrieval_limit=_RETRIEVAL_LIMIT,
         )
+        history_trace.emit("retrieval_plan", session_id=body.session_id, intent=plan.intent,
+            routed_intent=plan.routed_intent, label=plan.target_label,
+            run_memory=plan.run_visual_memory_query, run_semantic=plan.run_semantic_similarity,
+            vocabulary=sorted(vocabulary), memory_backend=type(self._memory).__name__)
         if not plan.run_visual_memory_query or plan.observation_query is None:
             return [], False
         try:
             page = self._memory.query(body.session_id, plan.observation_query)
         except Exception as exc:  # noqa: BLE001 - retrieval is best-effort; answer from recent evidence
+            history_trace.emit("retrieval_error", error_type=type(exc).__name__)
             logger.warning("question: memory retrieval failed (%s)", type(exc).__name__)
             return [], True
+        if plan.routed_intent == "history":
+            return list(page.observations), False
         seen = {e.frame_id for e in recent}
         return [e for e in page.observations if e.frame_id not in seen], False
 
@@ -217,6 +227,11 @@ class QuestionService:
         stored = self._store.list_recent_frame_evidence(
             body.session_id, limit=_EVIDENCE_LIMIT
         )
+        history_trace.frames("recent_store", stored, session_id=body.session_id, limit=_EVIDENCE_LIMIT,
+            store_backend=type(self._store).__name__, intent=classify(body.question_text),
+            current_cache_used=classify(body.question_text) in (
+                "scene", "find", "count", "spatial", "unknown", "read_text", "text_presence")
+                and self._current_frames is not None)
         if self._current_frames is not None and classify(body.question_text) in (
             "scene", "find", "count", "spatial", "unknown", "read_text", "text_presence",
         ):
@@ -248,6 +263,8 @@ class QuestionService:
         retrieved_ids = {e.frame_id for e in retrieved}
         semantic = [e for e in semantic if e.frame_id not in retrieved_ids]
         merged_retrieved = [*retrieved, *semantic]
+        history_trace.frames("retrieved_candidates", merged_retrieved, session_id=body.session_id,
+            memory_failed=memory_failed, semantic_failed=semantic_failed)
         if self._filter_current_scene is not None and classify(body.question_text) in (
             "scene", "find", "count", "spatial", "unknown", "read_text", "text_presence",
         ):
@@ -260,19 +277,16 @@ class QuestionService:
             if fid not in seen_pin:
                 seen_pin.add(fid)
                 pinned.append(fid)
-        evidence_frames = []
-        for evidence in stored:
-            evidence_frames.append(
-                EvidenceFrame.from_frame_evidence(
-                    evidence, relevance_score=relevance.get(evidence.frame_id)
-                )
-            )
-        for evidence in merged_retrieved:
-            evidence_frames.append(
-                EvidenceFrame.from_frame_evidence(
-                    evidence, relevance_score=relevance.get(evidence.frame_id)
-                )
-            )
+        # De-duplicate the context, not the retrieval matches used above to pin
+        # relevant evidence. Otherwise a match inside the latest-20 page loses
+        # priority and can be displaced by eight newer unrelated observations.
+        evidence_by_capture = {
+            (e.frame_id, e.captured_at): e for e in [*stored, *merged_retrieved]
+        }
+        evidence_frames = [
+            EvidenceFrame.from_frame_evidence(e, relevance_score=relevance.get(e.frame_id))
+            for e in evidence_by_capture.values()
+        ]
         retrieval_notes: list[str] = []
         if memory_failed:
             retrieval_notes.append("visual_memory_query_failed")
@@ -286,6 +300,8 @@ class QuestionService:
             retrieved_frame_ids=pinned,
             retrieval_notes=",".join(retrieval_notes) if retrieval_notes else None,
         )
+        history_trace.frames("assembled_context", evidence_frames, pinned=pinned,
+            retrieval_notes=context.retrieval_notes)
         grounded = GroundedTemplateProvider(clock=self._clock)
         record(evidence_selection_ms=(time.perf_counter()-selection_started)*1000)
         simple = re.fullmatch(r"(?:what (?:is|do you see|can you see) (?:in front of me|around me|here)|what objects (?:do|can) you see)[?.! ]*",
@@ -307,6 +323,9 @@ class QuestionService:
                 fail_closed=self._settings.questions_vlm_fail_closed,
             )
         record(fallback_reason=draft.uncertainty.reason_code if draft.used_fallback else None)
+        history_trace.emit("answer", reason=draft.uncertainty.reason_code,
+            provider=draft.provider_name, used_fallback=draft.used_fallback,
+            refs=[{"frame_id": r.frame_id, "captured_at": r.captured_at} for r in draft.evidence_refs])
         if draft.evidence_refs:
             primary = next((f for f in evidence_frames if f.frame_id == draft.evidence_refs[0].frame_id
                             and f.captured_at == draft.evidence_refs[0].captured_at), None)

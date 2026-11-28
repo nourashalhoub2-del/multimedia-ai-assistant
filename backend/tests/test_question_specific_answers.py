@@ -70,7 +70,7 @@ def test_historical_negative_is_bounded_and_never_uses_current_bottle(ask, quest
 
 
 @pytest.mark.parametrize("past", [
-    [], [frame(60, det("bottle", confidence=0.5))],
+    [],
     [frame(60, det("bottle", confidence=0.2))],
     [frame(60, det("bottle"), quality_issues=["image_blurry"])],
 ])
@@ -84,6 +84,16 @@ def test_retrieval_failure_does_not_prove_historical_absence(ask):
     answer = ask(HISTORY[0], [frame(60, det("chair"))],
                  retrieval_notes="visual_memory_query_failed")
     assert "not sure" in answer.answer_text and answer.uncertainty.level == "high"
+
+
+def test_retained_low_confidence_history_is_explicitly_possible(ask):
+    past = frame(60, det("bottle", confidence=0.5))
+    answer = ask(HISTORY[0], [frame(1, det("laptop")), past])
+    assert answer.answer_text.startswith("I may have seen a bottle")
+    assert "can't confirm" in answer.answer_text
+    assert answer.uncertainty.level == "high"
+    assert answer.uncertainty.reason_code in ("historical_object_possible", "evidence_gate:multi_frame_question")
+    assert [r.frame_id for r in answer.evidence_refs] == [past.frame_id]
 
 
 def test_unrecognized_history_target_does_not_list_everything(ask):

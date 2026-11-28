@@ -11,6 +11,7 @@ Also used as the fallback when a real local model fails or times out.
 """
 
 from __future__ import annotations
+from app.services.questions import history_trace
 
 from collections.abc import Callable
 from datetime import datetime
@@ -61,6 +62,7 @@ T: dict[str, dict[str, str]] = {
         "history": "Earlier I saw: {items}.",
         "history_none": "I don't have earlier observations in this session.",
         "history_found": "Yes, I saw {item} earlier ({age} ago).",
+        "history_possible": "I may have seen {item} earlier ({age} ago), but the detection confidence was low, so I can't confirm it.",
         "history_uncertain": "I'm not sure; I don't have enough reliable earlier evidence to answer that.",
         "history_not_detected": "No, I didn't detect {item} in the earlier observations I checked. The detector can miss objects.",
         "safety": "I can't judge whether it is safe. Please rely on your cane, guide dog or someone nearby.",
@@ -109,6 +111,7 @@ T: dict[str, dict[str, str]] = {
         "history": "رأيت سابقاً: {items}.",
         "history_none": "لا توجد لدي مشاهدات سابقة في هذه الجلسة.",
         "history_found": "نعم، رأيت {item} سابقاً (قبل {age}).",
+        "history_possible": "ربما رأيت {item} سابقاً (قبل {age})، لكن ثقة نظام التعرف كانت منخفضة، لذلك لا أستطيع تأكيد ذلك.",
         "history_uncertain": "لست متأكداً؛ لا توجد لدي أدلة سابقة موثوقة كافية للإجابة.",
         "history_not_detected": "لم أتعرف على {item} في المشاهدات السابقة التي راجعتها. قد يخطئ نظام التعرف ويفوته بعض الأشياء.",
         "safety": "لا أستطيع الحكم على ما إذا كان الوضع آمناً. يرجى الاعتماد على عصاك أو كلبك المرشد أو شخص قريب.",
@@ -169,6 +172,10 @@ class GroundedTemplateProvider:
             pinned=frozenset(context.retrieved_frame_ids),
             window=window,
         )
+        history_trace.emit("grounded_selection", intent=intent, label=target,
+            current_ids=[str(f.frame_id) for f in selection.current],
+            historical_ids=[str(f.frame_id) for f in selection.historical],
+            dropped_stale=selection.dropped_stale, dropped_over_budget=selection.dropped_over_budget)
         return self.answer_from_selection(context, selection, target=target, window=window)
 
     # Public so a real-model provider can fall back to it with the same selection.
@@ -239,7 +246,8 @@ class GroundedTemplateProvider:
             return VlmAnswerDraft(
                 answer_text=text,
                 language=lang,
-                uncertainty=Uncertainty(level=level, reason_code=reason, message=t[f"u_{level}"]),
+                uncertainty=Uncertainty(level=level, reason_code=reason,
+                    message=text if reason == "historical_object_possible" else t[f"u_{level}"]),
                 evidence_refs=refs,
                 provider_name=self.provider_name,
                 used_fallback=used_fallback,
@@ -281,16 +289,44 @@ class GroundedTemplateProvider:
             reliable = [f for f in frames if f.detection_status in (None, "ok") and not f.quality_issues]
             matching = [f for f in reliable if any(d.label == target and d.confidence >= 0.70
                                                  for d in f.detections)]
+            possible = [f for f in reliable if any(d.label == target and 0.35 <= d.confidence < 0.70
+                                                 for d in f.detections)]
+            if history_trace.enabled():
+                history_trace.emit("historical_grounding", intent=intent, label=target,
+                    retrieval_notes=context.retrieval_notes, decisions=[{
+                        "frame_id": str(f.frame_id), "captured_at": f.captured_at,
+                        "rejections": (
+                            (["detection_not_observed"] if f.detection_status not in (None, "ok") else [])
+                            + (["historical_capture_quality"] if f.quality_issues else [])
+                            + (["requested_label_missing"] if not any(d.label == target for d in f.detections)
+                               else ["below_historical_confidence"] if not any(
+                                   d.label == target and d.confidence >= 0.70 for d in f.detections) else [])),
+                        "accepted": f in matching,
+                        "possible": f in possible,
+                        "tier": "confirmed" if f in matching else "possible" if f in possible else "unusable"
+                    } for f in frames])
             if target is not None and matching:
                 sighting = matching[0]
                 return draft(t["history_found"].format(item=item(target), age=age(sighting)),
                              "medium", "historical_object_seen", [sighting], True)
+            if target is not None and possible:
+                # Repeated frames, including distinct captures of a stationary
+                # scene, are correlated. Do not aggregate scores or promote them
+                # to confirmation. Cite one actual capture, using its own score.
+                sighting = max(possible, key=lambda f: (
+                    max(d.confidence for d in f.detections if d.label == target),
+                    f.captured_at, str(f.frame_id)))
+                return draft(t["history_possible"].format(item=item(target), age=age(sighting)),
+                             "high", "historical_object_possible", [sighting], True)
             # Selection trims very weak detections. They still mean uncertainty,
             # rather than evidence that the target was never detected.
             historical_ids = {f.frame_id for f in frames}
             weak_match = any(d.label == target for f in context.evidence_frames
                              if f.frame_id in historical_ids for d in f.detections)
             if target is None or not reliable or weak_match or context.retrieval_notes:
+                history_trace.emit("historical_uncertainty", target_missing=target is None,
+                    no_reliable_history=not reliable, weak_match=weak_match,
+                    retrieval_notes=context.retrieval_notes)
                 return draft(t["history_uncertain"],
                              "high", "historical_presence_uncertain", [])
             return draft(t["history_not_detected"].format(item=item(target)), "medium", "historical_object_not_detected",

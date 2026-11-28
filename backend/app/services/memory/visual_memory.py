@@ -6,8 +6,8 @@ Two implementations of one contract:
     port. Parameterised queries only; every read/delete is filtered by
     session_id; each write is one transaction; writes are idempotent
     (observation_id = frame_id, ON CONFLICT DO NOTHING).
-    NOT VERIFIED on PostgreSQL: no driver is installed and no database is
-    running. ``recent`` rebuilds evidence from rows (fake-connection tested) (tests/test_visual_memory.py has a DATABASE_URL-gated test).
+    PostgreSQL refresh replaces the complete derived evidence atomically.
+    Expiry is anchored to capture time and enforced before ranking/pagination.
 
 Rules enforced by both:
   * only evidence produced by the real pipeline (with provenance) is recorded;
@@ -19,6 +19,8 @@ Rules enforced by both:
 from __future__ import annotations
 
 import threading
+import json
+from collections.abc import Callable
 from collections import OrderedDict
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -292,8 +294,8 @@ class SqlConnection(Protocol):
 INSERT_OBSERVATION = (
     "INSERT INTO visual_observations (observation_id, session_id, captured_at, recorded_at, purge_after, "
     "pipeline_version, processed_width, processed_height, detection_status, ocr_status, ocr_cadence_skipped, "
-    "clip_embedding, embedding_provider, embedding_model_version) "
-    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s, %s) "
+    "clip_embedding, embedding_provider, embedding_model_version, evidence_json) "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s, %s, %s::jsonb) "
     "ON CONFLICT (observation_id) DO NOTHING RETURNING observation_id"
 )
 INSERT_DETECTION = (
@@ -309,6 +311,7 @@ SEARCH_SIMILAR = (
     "embedding_provider, embedding_model_version "
     "FROM visual_observations "
     "WHERE session_id = %s AND clip_embedding IS NOT NULL "
+    "AND purge_after > %s AND captured_at > %s "
     "AND (%s::timestamptz IS NULL OR captured_at >= %s) "
     "AND (%s::timestamptz IS NULL OR captured_at < %s) "
     "ORDER BY clip_embedding <=> %s::vector, observation_id "
@@ -318,21 +321,24 @@ SEARCH = (
     "SELECT o.observation_id, o.captured_at, 'object', d.label, d.confidence, d.provider, d.model_version "
     "FROM observation_detections d JOIN visual_observations o ON o.observation_id = d.observation_id "
     "WHERE d.session_id = %s AND o.session_id = %s AND lower(d.label) = lower(%s) "
+    "AND o.purge_after > %s AND o.captured_at > %s "
     "UNION ALL "
     "SELECT o.observation_id, o.captured_at, 'text', t.line_text, t.confidence, t.provider, t.model_version "
     "FROM observation_ocr_lines t JOIN visual_observations o ON o.observation_id = t.observation_id "
     "WHERE t.session_id = %s AND o.session_id = %s AND t.line_text ILIKE %s ESCAPE '\\' "
+    "AND o.purge_after > %s AND o.captured_at > %s "
     "ORDER BY 2 DESC LIMIT %s"
 )
 FETCH_OBSERVATIONS_BY_ID = (
     "SELECT observation_id, captured_at, pipeline_version, processed_width, processed_height, "
-    "detection_status, ocr_status, ocr_cadence_skipped FROM visual_observations "
-    "WHERE session_id = %s AND observation_id = ANY(%s) ORDER BY captured_at DESC"
+    "detection_status, ocr_status, ocr_cadence_skipped, evidence_json, clip_embedding::text, embedding_provider, embedding_model_version FROM visual_observations "
+    "WHERE session_id = %s AND observation_id = ANY(%s) AND purge_after > %s AND captured_at > %s ORDER BY captured_at DESC"
 )
 RECENT_OBSERVATIONS = (
     "SELECT observation_id, captured_at, pipeline_version, processed_width, processed_height, "
-    "detection_status, ocr_status, ocr_cadence_skipped FROM visual_observations "
+    "detection_status, ocr_status, ocr_cadence_skipped, evidence_json, clip_embedding::text, embedding_provider, embedding_model_version FROM visual_observations "
     "WHERE session_id = %s AND captured_at >= %s AND captured_at < %s "
+    "AND purge_after > %s AND captured_at > %s "
     "ORDER BY captured_at DESC, observation_id DESC LIMIT %s"
 )
 RECENT_DETECTIONS = (
@@ -351,8 +357,9 @@ RECENT_OCR = (
 # (session_id, label) index.
 _QUERY_TEMPLATE = (
     "SELECT o.observation_id, o.captured_at, o.pipeline_version, o.processed_width, o.processed_height, "
-    "o.detection_status, o.ocr_status, o.ocr_cadence_skipped FROM visual_observations o "
+    "o.detection_status, o.ocr_status, o.ocr_cadence_skipped, o.evidence_json, o.clip_embedding::text, o.embedding_provider, o.embedding_model_version FROM visual_observations o "
     "WHERE o.session_id = %s AND o.captured_at >= %s AND o.captured_at < %s "
+    "AND o.purge_after > %s AND o.captured_at > %s "
     "AND (%s::text[] IS NULL OR EXISTS (SELECT 1 FROM observation_detections d "
     "WHERE d.session_id = %s AND d.observation_id = o.observation_id AND d.label = ANY(%s::text[]))) "
     "AND (%s::text IS NULL OR EXISTS (SELECT 1 FROM observation_ocr_lines t "
@@ -365,10 +372,15 @@ QUERY_ASC = _QUERY_TEMPLATE.format(cmp=">", dir="ASC")
 _MIN_UUID = UUID(int=0)
 _MAX_UUID = UUID(int=(1 << 128) - 1)
 DELETE_SESSION = "DELETE FROM visual_observations WHERE session_id = %s"
-PURGE_EXPIRED = "DELETE FROM visual_observations WHERE purge_after <= %s"
+PURGE_EXPIRED = "DELETE FROM visual_observations WHERE purge_after <= %s OR captured_at <= %s"
 REFRESH_OBSERVATION = (
-    "UPDATE visual_observations SET captured_at = %s, purge_after = %s "
-    "WHERE session_id = %s AND observation_id = %s RETURNING observation_id"
+    "UPDATE visual_observations SET "
+    "purge_after = CASE WHEN captured_at = %s THEN LEAST(purge_after, %s) ELSE %s END, "
+    "captured_at = %s, pipeline_version = %s, processed_width = %s, processed_height = %s, "
+    "detection_status = %s, ocr_status = %s, ocr_cadence_skipped = %s, "
+    "clip_embedding = %s::vector, embedding_provider = %s, embedding_model_version = %s, evidence_json = %s::jsonb "
+    "WHERE session_id = %s AND observation_id = %s AND captured_at <= %s "
+    "AND purge_after > %s AND captured_at > %s RETURNING observation_id"
 )
 
 
@@ -377,13 +389,24 @@ def escape_like(value: str) -> str:
 
 
 class PostgresVisualMemory:
-    def __init__(self, connection: SqlConnection) -> None:
+    def __init__(self, connection: SqlConnection, *, clock: Callable[[], datetime] | None = None,
+                 retention: timedelta | None = None) -> None:
         self._db = connection
+        if retention is not None and retention <= timedelta(0):
+            raise ValueError("retention must be positive")
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._retention = retention
+
+    def _cutoff(self, now: datetime) -> datetime:
+        return now - self._retention if self._retention is not None else _MIN_TIME
 
     def record(self, evidence, *, consent, session_active, retention, now) -> bool:
         _check_recordable(evidence, consent, session_active)
         if retention <= timedelta(0):
             raise ValueError("retention must be positive")
+        retention = min(retention, self._retention) if self._retention is not None else retention
+        if evidence.captured_at + retention <= now:
+            return False
         p = evidence.provenance
         emb = p.embedding
         vector_param = None
@@ -404,7 +427,7 @@ class PostgresVisualMemory:
                     evidence.session_id,
                     evidence.captured_at,
                     now,
-                    now + retention,
+                    evidence.captured_at + retention,
                     p.pipeline_version,
                     p.processed_width,
                     p.processed_height,
@@ -414,6 +437,7 @@ class PostgresVisualMemory:
                     vector_param,
                     emb_provider,
                     emb_version,
+                    evidence.model_dump_json(),
                 ),
             )
             if not inserted:
@@ -435,27 +459,63 @@ class PostgresVisualMemory:
     def refresh(self, evidence, *, retention, now) -> bool:
         if retention <= timedelta(0):
             raise ValueError("retention must be positive")
+        retention = min(retention, self._retention) if self._retention is not None else retention
+        if evidence.provenance is None or evidence.storage_ref is not None:
+            raise VisualMemoryRefused("Only derived pipeline evidence can be refreshed.")
+        expires = evidence.captured_at + retention
+        if expires <= now:
+            return False
+        p = evidence.provenance
+        vector = None
+        if evidence.clip_embedding is not None:
+            validate_embedding_vector(evidence.clip_embedding, dimensions=len(evidence.clip_embedding))
+            vector = format_pgvector(evidence.clip_embedding)
+        emb = p.embedding
         with self._db.transaction():
             rows = self._db.execute(
                 REFRESH_OBSERVATION,
-                (evidence.captured_at, now + retention, evidence.session_id, evidence.frame_id),
+                (evidence.captured_at, expires, expires, evidence.captured_at,
+                 p.pipeline_version, p.processed_width, p.processed_height, p.detection.status,
+                 "unavailable" if p.ocr.status == "skipped" else p.ocr.status, p.ocr.status == "skipped",
+                 vector, emb.provider if vector is not None and emb and emb.status == "ok" else None,
+                 emb.model_version if vector is not None and emb and emb.status == "ok" else None,
+                 evidence.model_dump_json(), evidence.session_id, evidence.frame_id,
+                 evidence.captured_at, now, self._cutoff(now)),
             )
+            if not rows:
+                return False
+            for table in ("observation_detections", "observation_ocr_lines"):
+                self._db.execute(
+                    f"DELETE FROM {table} WHERE session_id = %s AND observation_id = %s",
+                    (evidence.session_id, evidence.frame_id),
+                )
+            for d in evidence.detections:
+                self._db.execute(INSERT_DETECTION,
+                    (uuid4(), evidence.frame_id, evidence.session_id, d.label, d.confidence,
+                     d.bbox.x_min, d.bbox.y_min, d.bbox.x_max, d.bbox.y_max, p.detection.provider, p.detection.model_version))
+            for line in evidence.ocr_lines:
+                self._db.execute(INSERT_OCR,
+                    (uuid4(), evidence.frame_id, evidence.session_id, line.text, line.language, line.confidence,
+                     line.bbox.x_min, line.bbox.y_min, line.bbox.x_max, line.bbox.y_max, p.ocr.provider, p.ocr.model_version))
         return bool(rows)
 
     def search(self, session_id, query, *, limit=20) -> list[MemoryHit]:
         q = query.strip()
         if not q or limit < 1:
             return []
+        now = self._clock()
+        cutoff = self._cutoff(now)
         rows = self._db.execute(
-            SEARCH, (session_id, session_id, q, session_id, session_id, f"%{escape_like(q)}%", min(limit, 100))
+            SEARCH, (session_id, session_id, q, now, cutoff, session_id, session_id, f"%{escape_like(q)}%", now, cutoff, min(limit, 100))
         )
         return [MemoryHit(UUID(str(r[0])), r[1], r[2], r[3], float(r[4]), r[5], r[6]) for r in rows]
 
     def fetch_observations(self, session_id, frame_ids: list[UUID]) -> list[FrameEvidence]:
         if not frame_ids:
             return []
+        now = self._clock()
         observations = self._db.execute(
-            FETCH_OBSERVATIONS_BY_ID, (session_id, [str(fid) for fid in frame_ids])
+            FETCH_OBSERVATIONS_BY_ID, (session_id, [str(fid) for fid in frame_ids], now, self._cutoff(now))
         )
         return self._rebuild(session_id, observations)
 
@@ -474,8 +534,9 @@ class PostgresVisualMemory:
         until = require_utc_aware(until) if until is not None else None
         query = validate_embedding_vector(query_vector, dimensions=len(query_vector))
         literal = format_pgvector(query)
+        now = self._clock()
         rows = self._db.execute(
-            SEARCH_SIMILAR, (literal, session_id, since, since, until, until, literal, min(limit, 100))
+            SEARCH_SIMILAR, (literal, session_id, now, self._cutoff(now), since, since, until, until, literal, min(limit, 100))
         )
         return [
             SimilarityHit(
@@ -497,8 +558,9 @@ class PostgresVisualMemory:
         limit = max(0, min(limit, 100))
         if limit == 0:
             return []
+        now = self._clock()
         observations = self._db.execute(
-            RECENT_OBSERVATIONS, (session_id, since or _MIN_TIME, before or _MAX_TIME, limit)
+            RECENT_OBSERVATIONS, (session_id, since or _MIN_TIME, before or _MAX_TIME, now, self._cutoff(now), limit)
         )
         return self._rebuild(session_id, observations)
 
@@ -509,10 +571,12 @@ class PostgresVisualMemory:
             after = (_MAX_TIME, _MAX_UUID) if desc else (_MIN_TIME, _MIN_UUID)
         labels = list(query.labels) or None
         text = f"%{escape_like(query.text)}%" if query.text else None
+        now = self._clock()
         rows = self._db.execute(
             QUERY_DESC if desc else QUERY_ASC,
             (
                 session_id, query.since or _MIN_TIME, query.until or _MAX_TIME,
+                now, self._cutoff(now),
                 labels, session_id, labels,
                 query.text, session_id, text,
                 after[0], after[1],
@@ -521,6 +585,8 @@ class PostgresVisualMemory:
         )
         has_more = len(rows) > query.limit
         page = self._rebuild(session_id, rows[: query.limit])
+        from app.services.questions.history_trace import postgres_query
+        postgres_query(self, session_id, query, now, after, rows, page)
         next_cursor = None
         if has_more and page:
             last = page[-1]
@@ -539,6 +605,20 @@ class PostgresVisualMemory:
             ocr.setdefault(UUID(str(row[0])), []).append(row)
         frames = []
         for observation in observations:
+            if len(observation) > 8 and observation[8] is not None:
+                payload = observation[8]
+                frame = FrameEvidence.model_validate_json(payload if isinstance(payload, str) else json.dumps(payload))
+                if (frame.session_id == session_id and frame.frame_id == UUID(str(observation[0]))
+                        and frame.captured_at == observation[1]):
+                    frames.append(frame)
+                else:
+                    from app.services.questions.history_trace import emit
+                    emit("rebuild_rejection", session_id=session_id, frame_id=str(observation[0]),
+                        captured_at=observation[1], reason="payload_identity_mismatch",
+                        session_matches=frame.session_id == session_id,
+                        frame_id_matches=frame.frame_id == UUID(str(observation[0])),
+                        capture_matches=frame.captured_at == observation[1])
+                continue
             # Seven-column rows are accepted for rolling upgrades and older
             # test doubles; migrated databases return the eighth skip flag.
             obs_id, captured_at, version, width, height, det_status, ocr_status, *extra = observation
@@ -561,6 +641,7 @@ class PostgresVisualMemory:
                         for r in o_rows
                     ],
                     storage_ref=None,
+                    clip_embedding=json.loads(extra[2]) if len(extra) > 2 and extra[2] else None,
                     provenance=EvidenceProvenance(
                         pipeline_version=version,
                         processed_width=width,
@@ -576,6 +657,8 @@ class PostgresVisualMemory:
                             status="skipped" if ocr_skipped else ocr_status,
                             issue="cadence_5s" if ocr_skipped else None,
                         ),
+                        embedding=AnalysisRun(provider=extra[3] or "unknown", model_version=extra[4], status="ok")
+                        if len(extra) > 4 and extra[2] else None,
                     ),
                 )
             )
@@ -587,5 +670,14 @@ class PostgresVisualMemory:
 
     def purge_expired(self, now) -> int:
         with self._db.transaction():
-            return len(self._db.execute(PURGE_EXPIRED + " RETURNING observation_id", (now,)))
+            cutoff = self._cutoff(now)
+            self._db.execute(
+                "DELETE FROM session_store_frames f USING visual_observations o "
+                "WHERE f.session_id = o.session_id AND f.frame_id = o.observation_id "
+                "AND f.captured_at <= o.captured_at AND (o.purge_after <= %s OR o.captured_at <= %s)",
+                (now, cutoff),
+            )
+            if self._retention is not None:
+                self._db.execute("DELETE FROM session_store_frames WHERE captured_at <= %s", (cutoff,))
+            return len(self._db.execute(PURGE_EXPIRED + " RETURNING observation_id", (now, cutoff)))
 

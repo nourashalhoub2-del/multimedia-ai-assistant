@@ -25,7 +25,7 @@ make_hermetic(Settings, _REPO_ROOT)
 os.environ.update(APP_ENV='test', SESSION_AUTH_MODE='enforced',
     DATABASE_URL=os.environ['TEST_DATABASE_URL'],
     SESSION_REGISTRY_BACKEND='postgres', SESSION_STORE_BACKEND='postgres',
-    VISUAL_MEMORY_BACKEND='postgres')
+    VISUAL_MEMORY_BACKEND='postgres', VISUAL_MEMORY_RETENTION_SECONDS='180')
 from fastapi.testclient import TestClient
 from app.main import create_app
 from app.api.deps import get_session_registry, get_memory_store, get_visual_memory
@@ -74,6 +74,17 @@ with TestClient(create_app()) as client:
         assert memory.recent(sid, since=captured-timedelta(seconds=1), before=captured+timedelta(seconds=1))[0].frame_id == fid
         assert memory.recent(sid, before=captured-timedelta(seconds=1)) == []
         assert memory.fetch_observations(other, [fid]) == []
+        deadline = captured + timedelta(seconds=180)
+        (stored_deadline,), = registry._db.execute(
+            'SELECT purge_after FROM visual_observations WHERE observation_id=%s', (fid,))
+        assert stored_deadline == deadline
+        memory._clock = lambda: deadline
+        store._clock = lambda: deadline
+        assert memory.recent(sid) == []
+        assert memory.search_similar(sid, result['vector']) == []
+        assert store.list_frames(sid).frames == []
+        assert memory.purge_expired(deadline) >= 1
+        assert registry.authenticate(result['token']).session_id == sid
         result = {'verified': True}
 print(json.dumps(result))
 '''
