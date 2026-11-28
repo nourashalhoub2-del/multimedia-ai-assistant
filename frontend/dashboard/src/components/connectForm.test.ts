@@ -6,12 +6,19 @@ import {
   credentialValidationError,
   initialBackendAddress,
   sessionIdValidationError,
+  validatedCombinedValues,
 } from "./connectForm";
 
 const sessionId = "123e4567-e89b-42d3-a456-426614174000";
 const credential = "vs_viewer_credential_abcdefghijklmnopqrst";
 
 describe("connect form input", () => {
+  it("populates both QR pairing fields and rejects malformed or incomplete access", () => {
+    expect(validatedCombinedValues(`${sessionId} ${credential}`)).toEqual({ sessionId, credential });
+    expect(validatedCombinedValues(`${sessionId} vs_short`)).toBeNull();
+    expect(validatedCombinedValues(`not-a-session ${credential}`)).toBeNull();
+    expect(validatedCombinedValues(sessionId)).toBeNull();
+  });
   it("prefills the backend address from VITE_API_BASE_URL", () => {
     expect(initialBackendAddress("  http://192.168.10.210:8000/api/v1/  ")).toBe(
       "http://192.168.10.210:8000/api/v1/",
