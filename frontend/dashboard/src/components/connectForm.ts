@@ -33,6 +33,13 @@ export function sessionIdValidationError(value: string): string | null {
   return isSessionId(value) ? null : "Enter a valid session UUID.";
 }
 
+/** Shared by QR and paste: populate both fields only after local validation. */
+export function validatedCombinedValues(text: string): ConnectValues | null {
+  const values = connectValuesFromPaste("combined", text);
+  return values.sessionId && values.credential &&
+    isSessionId(values.sessionId) && isViewerCredential(values.credential) ? values : null;
+}
+
 export function credentialValidationError(value: string): string | null {
   if (!value) return null;
   const trimmed = value.trim();

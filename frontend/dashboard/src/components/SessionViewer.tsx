@@ -52,6 +52,7 @@ import {
   credentialValidationError,
   initialBackendAddress,
   sessionIdValidationError,
+  validatedCombinedValues,
   type ConnectField,
 } from "./connectForm";
 
@@ -160,8 +161,8 @@ export default function SessionViewer() {
   }
 
   const acceptCombined = useCallback((text: string) => {
-    const values = connectValuesFromPaste("combined", text);
-    if (!values.sessionId || !values.credential) return false;
+    const values = validatedCombinedValues(text);
+    if (!values?.sessionId || !values.credential) return false;
     setSessionId(values.sessionId);
     setCredential(values.credential);
     setCombined("");
@@ -293,6 +294,7 @@ export default function SessionViewer() {
       const next = createViewerClient({ baseUrl, sessionId, credential: trimmedCredential });
       setViewerBearer(trimmedCredential);
       setClient(next);
+      setScanningQr(false);
       setCredential("");
       setAutoRefresh(true);
       void load(next);
@@ -302,6 +304,8 @@ export default function SessionViewer() {
   }
 
   function disconnect() {
+    setScanningQr(false);
+    setCombined("");
     loadGeneration.current += 1;
     inFlight.current?.abort();
     setClient(null);
