@@ -63,7 +63,7 @@ def test_session_store_survives_new_connection(pg_migrated: str) -> None:
     try:
         insert_assistant_session(conn, sid)
         store = PostgresSessionStore(PsycopgSqlConnection(conn), max_frames_per_session=10)
-        ev = sample_evidence(session_id=sid, captured_at=datetime.now(timezone.utc), ocr_text="STORED")
+        ev = sample_evidence(frame_id=uuid4(), session_id=sid, captured_at=datetime.now(timezone.utc), ocr_text="STORED")
         store.add_frame(ev)
         conn.commit()
     finally:

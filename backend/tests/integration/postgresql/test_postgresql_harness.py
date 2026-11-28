@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.db.migrate import MigrationError, apply_migrations
+from app.db.migrate import MigrationError, apply_migrations, load_migration_files
 from app.db.migration_verifier import DEFAULT_MIGRATIONS_DIR
 from app.db.psycopg_adapter import PsycopgMigrationConnection, connect_migration
 from app.services.memory.visual_memory import PostgresVisualMemory
@@ -57,8 +57,10 @@ def test_migration_checksums_recorded(pg_conn) -> None:
     with pg_conn.cursor() as cur:
         cur.execute("SELECT version, checksum FROM schema_migrations ORDER BY version")
         rows = cur.fetchall()
-    assert [r[0] for r in rows] == ["0001", "0002", "0003", "0004", "0005"]
-    assert all(r[1] and len(r[1]) == 64 for r in rows)
+    assert dict(rows) == {
+        migration.version: migration.checksum
+        for migration in load_migration_files(DEFAULT_MIGRATIONS_DIR)
+    }
 
 
 def test_pgvector_extension_and_cosine_query(pg_conn) -> None:
