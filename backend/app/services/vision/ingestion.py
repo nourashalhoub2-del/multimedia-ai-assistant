@@ -181,6 +181,7 @@ class FrameIngestionService:
                 return
             rgb, width, height = result.preview_rgb
             previous = self._vlm_frame_cache.get(session_id, evidence.frame_id)
+            evidence = self._retain_same_capture_ocr(evidence, previous.evidence if previous else None)
             self._vlm_frame_cache.put(session_id, evidence.frame_id, rgb, width, height, evidence=evidence)
             for stage in ("detection", "ocr", "embedding"):
                 run = getattr(evidence.provenance, stage, None)
@@ -358,8 +359,10 @@ class FrameIngestionService:
                 stage = "preview_cache"
                 # Keep the completed evidence visible across the store/cache
                 # handoff: a question may already hold an older store snapshot.
+                cached = self._vlm_frame_cache.get(session_id, result.evidence.frame_id)
                 self._vlm_frame_cache.put(session_id, result.evidence.frame_id, rgb, width, height,
-                                          evidence=result.evidence)
+                    evidence=self._retain_same_capture_ocr(result.evidence,
+                        cached.evidence if cached else None))
             if stored and result.evidence is not None and self._alerts is not None:
                 try:
                     self._alerts.observe(result.evidence, preview_rgb=result.preview_rgb)
@@ -535,10 +538,6 @@ class FrameIngestionService:
                         evidence = evidence.model_copy(update={"ocr_lines": lines, "provenance": provenance})
                         self._vlm_frame_cache.put(session_id, evidence.frame_id, cached.rgb,
                                                   cached.width, cached.height, evidence=evidence)
-                        stored = self._resolve_stored_frame(session_id, evidence.frame_id)
-                        if stored is not None and stored.captured_at == evidence.captured_at:
-                            self._store.refresh_frame(evidence)
-                            self._memory.refresh(evidence, retention=self._retention, now=processed_at)
                         refreshed = True
                 finally:
                     self._ocr_slot.release()
@@ -547,6 +546,10 @@ class FrameIngestionService:
         lines = tuple(
             reading_order([line for line in evidence.ocr_lines if len(line.text.strip()) >= 2 and line.confidence >= 0.6])
         )
+        if (lines or refreshed) and evidence.provenance is not None:
+            # Progressive previews may not have a database row yet. Persist
+            # derived OCR metadata, never pixels, with the original capture time.
+            self._store_if_still_consented(session_id, VisionResult("complete", evidence))
         return ReadTextOutcome(evidence.frame_id, evidence.captured_at, lines, refreshed,
                                processed_at, None if lines else "no_readable_text")
 
@@ -652,6 +655,17 @@ class FrameIngestionService:
         return None
 
     @staticmethod
+    def _retain_same_capture_ocr(current: FrameEvidence, previous: FrameEvidence | None) -> FrameEvidence:
+        if (previous is not None and previous.frame_id == current.frame_id
+                and previous.session_id == current.session_id
+                and previous.captured_at == current.captured_at
+                and previous.provenance is not None and previous.provenance.ocr.status == "ok"
+                and current.provenance is not None and current.provenance.ocr.status == "skipped"):
+            return current.model_copy(update={"ocr_lines": previous.ocr_lines,
+                "provenance": current.provenance.model_copy(update={"ocr": previous.provenance.ocr})})
+        return current
+
+    @staticmethod
     def _can_refresh_duplicate(previous: FrameEvidence, current: FrameEvidence) -> bool:
         """Similarity alone cannot erase a reliable historical object sighting.
 
@@ -659,6 +673,13 @@ class FrameIngestionService:
         Never copy old labels onto the new capture or renew the old capture's TTL.
         """
         prior = previous.provenance
+        if prior is not None and prior.ocr.status == "ok" and not prior.quality_issues:
+            threshold = SelectionPolicy().min_ocr_confidence
+            text = {line.text for line in previous.ocr_lines if line.text.strip() and line.confidence >= threshold}
+            fresh = current.provenance
+            if text and (fresh is None or fresh.ocr.status != "ok" or fresh.quality_issues
+                         or not text <= {line.text for line in current.ocr_lines if line.confidence >= threshold}):
+                return False  # Keep the old text on its own genuine capture.
         if prior is None or prior.detection.status != "ok" or prior.quality_issues:
             return True
         labels = {d.label for d in previous.detections if d.confidence >= 0.70}
@@ -779,10 +800,19 @@ class FrameIngestionService:
                 error="consent_withdrawn",
             )
         try:
+            if result.evidence.session_id != session_id:
+                raise VisualMemoryRefused("Frame evidence does not belong to this session.")
+            cached = self._vlm_frame_cache.get(session_id, result.evidence.frame_id) if self._vlm_frame_cache else None
+            evidence = self._retain_same_capture_ocr(result.evidence, cached.evidence if cached else None)
+            existing = self._memory.fetch_observations(session_id, [evidence.frame_id])
+            if existing and existing[0].captured_at == evidence.captured_at:
+                self._memory.refresh(evidence, retention=self._retention, now=self._clock())
+                self._store.refresh_frame(evidence)
+                return True
             persist_frame_metadata(
                 store=self._store,
                 memory=self._memory,
-                evidence=result.evidence,
+                evidence=evidence,
                 expected_session_id=session_id,
                 consent=session.consent,
                 session_active=True,

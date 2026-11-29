@@ -23,13 +23,16 @@ class QueryRowStore(RowStore):
         if sql not in (QUERY_DESC, QUERY_ASC):
             return super().execute(sql, params)
         self.reads.append((sql, params))
-        (image_cutoff, image_now, sid, since, until, now, cutoff, labels, sid2, labels2, text, sid3, like, after_t, after_id, limit) = params
-        assert sid == sid2 == sid3 and labels == labels2
+        (image_cutoff, image_now, sid, since, until, now, cutoff, labels, sid2, labels2,
+         text, sid3, like, has_text, sid4, after_t, after_id, limit) = params
+        assert sid == sid2 == sid3 == sid4 and labels == labels2
         rows = []
         for o in self.obs.values():
             if o[1] != sid or not (since <= o[2] < until) or o[4] <= now or o[2] <= cutoff:
                 continue
             oid = o[0]
+            if has_text and not any(t[1] == oid and t[2] == sid and t[3].strip() for t in self.ocr):
+                continue
             if labels is not None and not any(d[1] == oid and d[2] == sid and d[3] in labels for d in self.dets):
                 continue
             if text is not None:
@@ -114,6 +117,14 @@ def test_sessions_never_mix(memory) -> None:
     assert memory.query(b, ObservationQuery(labels=("cat",))).observations == []
     assert memory.query(b, ObservationQuery()).observations == []
     memory.delete_session(a) if isinstance(memory, InMemoryVisualMemory) else None
+
+
+def test_text_only_filter_keeps_older_ocr_without_empty_frames(memory) -> None:
+    sid = uuid4()
+    text = evidence(sid, 10, texts=("خروج",))
+    put(memory, text)
+    put(memory, evidence(sid, 11, texts=()))
+    assert [f.frame_id for f in memory.query(sid, ObservationQuery(has_text=True)).observations] == [text.frame_id]
 
 
 def test_cursor_validation() -> None:

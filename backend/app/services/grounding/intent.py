@@ -12,6 +12,7 @@ Intent = Literal[
     "change",  # "what changed?"
     "similar",  # "did I see something like this before?" (CLIP/pgvector)
     "history",  # "what did you see earlier?", "when did you see X?"
+    "historical_text",  # retained OCR, independent of the current camera
     "text_presence",  # "is there any text?"
     "read_text",  # "read the sign"
     "appearance",  # central colour / luminance
@@ -26,6 +27,15 @@ _COUNT_CUE = re.compile(
     r"\b(how many|number of|count)\b|كم عدد|(?:^|\s)(?:كم|قديش|عد|عدد)\s"
 )
 
+_ROOM_NUMBER = re.compile(
+    r"\b(?:room(?:'s)? (?:number|no\.?)|number (?:of|on|for) (?:the |this )?room)\b"
+    r"|(?:رقم|نمرة) (?:هذه |هاي )?(?:الغرفة|الغرفه|غرفة|غرفه)|(?:الغرفة|الغرفه|غرفة|غرفه)\s+(?:رقمها|نمرتها)"
+)
+
+
+def is_room_number_question(question: str) -> bool:
+    return bool(_ROOM_NUMBER.search(normalize_question(question)))
+
 _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
     (
         "safety",
@@ -36,6 +46,18 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
             r"|آمن|خطر|أعبر|اعبر",
         ),
     ),
+    ("read_text", re.compile(
+        r"^(?=.*(?:\b(?:now|currently)\b|الآن|الان|هلق|هلأ))"
+        r"(?=.*(?:\b(?:text|read|writing|room number)\b|اقرأ|اقرا|قرأت|قرات|نص|رقم الغرفة)).*$"
+    )),
+    (
+        "historical_text",
+        re.compile(
+            r"^(?=.*(?:\b(?:earlier|before|previously|last time|past|ever|what was|which was|did (?:you|i) (?:read|see)|have (?:you|i) (?:read|seen))\b|من قبل|سابقا|قرأت|قرات|(?:شو|ما|ماذا) كانت?|هل (?:رأيت|رايت|شاهدت)|سبق.*(?:رأيت|رايت|شاهدت)|قبل شوي|قبل قليل))"
+            r"(?=.*(?:\b(?:text|read|word|words|phrase|written|writing|room(?:'s)? (?:number|no)|number of (?:the )?room)\b|قرأت|قرات|نص|النص|كتابة|كلمة|كلمات|عبارة|(?:رقم|نمرة) (?:الغرفة|الغرفه|غرفة|غرفه))).*$"
+        ),
+    ),
+    ("read_text", _ROOM_NUMBER),
     (
         "change",
         re.compile(r"\b(what (has )?changed|anything (new|different)|what'?s different)\b|تغير|تغيّر|اختلف"),
@@ -164,7 +186,7 @@ def classify_with_target(question: str, vocabulary) -> tuple[Intent, str | None]
     from app.services.grounding.labels import find_requested_label
 
     base = classify(question)
-    if base in ("safety", "change"):
+    if base in ("safety", "change", "historical_text") or is_room_number_question(question):
         return base, None
     q = normalize_question(question)
     label = find_requested_label(q, vocabulary)

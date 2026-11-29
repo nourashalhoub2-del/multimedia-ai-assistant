@@ -373,6 +373,8 @@ _QUERY_TEMPLATE = (
     "WHERE d.session_id = %s AND d.observation_id = o.observation_id AND d.label = ANY(%s::text[]))) "
     "AND (%s::text IS NULL OR EXISTS (SELECT 1 FROM observation_ocr_lines t "
     "WHERE t.session_id = %s AND t.observation_id = o.observation_id AND t.line_text ILIKE %s ESCAPE '\\')) "
+    "AND (NOT %s OR EXISTS (SELECT 1 FROM observation_ocr_lines t "
+    "WHERE t.session_id = %s AND t.observation_id = o.observation_id AND btrim(t.line_text) <> '')) "
     "AND (o.captured_at, o.observation_id) {cmp} (%s, %s) "
     "ORDER BY o.captured_at {dir}, o.observation_id {dir} LIMIT %s"
 )
@@ -593,6 +595,7 @@ class PostgresVisualMemory:
                 now, self._cutoff(now),
                 labels, session_id, labels,
                 query.text, session_id, text,
+                query.has_text, session_id,
                 *((now - timedelta(seconds=180), now) if query.stored_images_only else ()),
                 after[0], after[1],
                 query.limit + 1,

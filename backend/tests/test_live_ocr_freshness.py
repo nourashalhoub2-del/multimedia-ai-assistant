@@ -171,3 +171,48 @@ def test_timed_out_executor_does_not_accumulate_work():
     finally:
         release.set()
         executor.shutdown()
+
+
+@pytest.mark.parametrize('text', ['Room 204', 'الغرفة ٢٠٤'])
+def test_explicit_preview_read_is_persisted_and_survives_pipeline_completion(
+    frame_client, ingestion, fake_clock, memory_store, text,
+):
+    from app.schemas.questions import QuestionCreate
+    from app.services.questions.historical_text import answer_historical_text
+    sid, original = seed(frame_client, ingestion, fake_clock)
+    memory_store.delete_frames(sid)
+    ingestion._memory.delete_session(sid)  # Only the progressive ephemeral preview remains.
+    ingestion._runtime.pipeline().read_text = lambda image: ([line(text)], AnalysisRun(provider='fake', status='ok'))
+    outcome = ingestion.read_latest_text(sid)
+    assert [item.text for item in outcome.lines] == [text]
+    assert ingestion._memory.fetch_observations(sid, [original.frame_id])[0].ocr_lines[0].text == text
+    assert memory_store.list_recent_frame_evidence(sid)[0].captured_at == original.captured_at
+    # Final pipeline result for exactly these pixels still says cadence-skipped.
+    result = VisionResult('complete', original, preview_rgb=(bytes(64*48*3), 64, 48))
+    ingestion._publish_current(sid, result)
+    assert ingestion._store_if_still_consented(sid, result)
+    saved = ingestion._memory.fetch_observations(sid, [original.frame_id])[0]
+    assert saved.ocr_lines[0].text == text and saved.provenance.ocr.status == 'ok'
+    fake_clock.advance(5)
+    body = QuestionCreate(session_id=sid, question_text='What text did you read before?', language='en')
+    answer = answer_historical_text(body, ingestion._memory, fake_clock())
+    assert answer.evidence_refs[0].captured_at == original.captured_at
+    assert text in answer.answer_text
+    fake_clock.advance(175)
+    assert not answer_historical_text(body, ingestion._memory, fake_clock()).evidence_refs
+
+
+@pytest.mark.parametrize('status,text', [('skipped', ''), ('ok', ''), ('ok', 'Room 205'), ('failed', '')])
+def test_new_capture_cannot_erase_retained_ocr(frame_client, ingestion, fake_clock, status, text):
+    sid, original = seed(frame_client, ingestion, fake_clock)
+    prior = original.model_copy(deep=True)
+    prior.ocr_lines = [line('Room 204')]
+    prior.provenance.ocr = AnalysisRun(provider='fake', status='ok')
+    fake_clock.advance(1)
+    newer = original.model_copy(deep=True)
+    newer.captured_at = fake_clock()
+    newer.ocr_lines = [line(text)] if text else []
+    newer.provenance.ocr = AnalysisRun(provider='fake', status=status)
+    assert not ingestion._can_refresh_duplicate(prior, newer)
+    retained = ingestion._retain_same_capture_ocr(newer, prior)
+    assert retained.ocr_lines == newer.ocr_lines  # Never copy old text to new pixels.

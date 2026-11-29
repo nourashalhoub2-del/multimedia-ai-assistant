@@ -46,6 +46,12 @@ def plan_question_retrieval(
     window = parse_time_window(question_text)
     since = now - window if window is not None else None
 
+    if intent == "historical_text":
+        from app.services.questions.historical_text import history_query
+        query = history_query(question_text, now, retrieval_limit)
+        return RetrievalPlan(intent, intent, None, query is not None, query,
+                             False, None, window)
+
     observation_query: ObservationQuery | None = None
     run_memory = False
     if target is not None and routed_intent in MEMORY_INTENTS:

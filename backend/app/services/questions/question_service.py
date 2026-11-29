@@ -171,7 +171,7 @@ class QuestionService:
             values["answer_reason"] = response.uncertainty.reason_code
             if response.evidence_refs:
                 values["selected_capture_age_seconds"] = max(0.0, (self._clock()-response.evidence_refs[0].captured_at).total_seconds())
-                if self._current_frames is not None:
+                if self._current_frames is not None and classify(body.question_text) != "historical_text":
                     ref = response.evidence_refs[0]
                     match = next((f for f in self._current_frames(body.session_id)
                                   if f.frame_id == ref.frame_id and f.captured_at == ref.captured_at), None)
@@ -186,6 +186,12 @@ class QuestionService:
     def _answer_question(self, body: QuestionCreate) -> QuestionResponse:
         selection_started = time.perf_counter()
         ensure_answer_language_allowed(self._settings, body.language)
+
+        if classify(body.question_text) == "historical_text":
+            from app.services.questions.historical_text import answer_historical_text
+            response = answer_historical_text(body, self._memory, self._clock())
+            self._store.add_question_answer(response)
+            return response
 
         if self._wait_for_current_frame is not None and classify(body.question_text) in (
             "scene", "find", "count", "spatial", "unknown",
