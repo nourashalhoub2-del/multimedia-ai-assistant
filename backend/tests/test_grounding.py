@@ -333,7 +333,7 @@ def test_api_arabic_question_with_grounded_provider_rejected_until_certified(
     )
     assert response.status_code == 422
     assert response.json()["error"] == "unsupported_language"
-    assert "not certified" in response.json()["message"].lower()
+    assert "العربية غير مفعّلة" in response.json()["message"]
     french = secure_client.post(
         "/api/v1/questions",
         json={"session_id": sid, "question_text": "Lis le panneau", "language": "fr"},

@@ -6,7 +6,8 @@ import '../diagnostics/warning_diagnostics.dart';
 
 bool freshProactiveAlert(ProactiveAlert alert, DateTime now) {
   if (alert.type != 'proximity') return true;
-  final age = now.toUtc().difference(alert.timestamp.toUtc());
+  if (alert.validUntil != null) return now.toUtc().isBefore(alert.validUntil!);
+  final age = now.toUtc().difference((alert.capturedAt ?? alert.timestamp).toUtc());
   return !age.isNegative && age <= const Duration(seconds: 5);
 }
 
@@ -29,6 +30,8 @@ class ProactiveAlertAnnouncer {
   final Set<String> _seen = {};
   int _generation = 0;
   bool _announcing = false;
+
+  bool get isAnnouncing => _announcing;
 
   void cancel() {
     _generation++;
@@ -88,6 +91,7 @@ class ProactiveAlertAnnouncer {
       if (playSounds && sounds != null && !busy()) {
         for (final alert in announced) {
           if (!active() || busy()) break;
+          if (!freshProactiveAlert(alert, _clock())) continue;
           final tone = warningToneForAlert(alert);
           if (tone != null) {
             try {
@@ -100,13 +104,23 @@ class ProactiveAlertAnnouncer {
             }
           }
         }
+        // Release the beep player's Android audio focus before starting TTS.
+        await sounds!.stop();
       }
       final spoken = announced
+          .where((alert) => freshProactiveAlert(alert, _clock()))
           .map((alert) => _spokenMessage(alert, languageCode))
           .whereType<String>()
           .join(' ');
       if (spoken.isNotEmpty && active() && !busy()) {
-        await _playback.speakText(spoken, languageCode: languageCode);
+        warningDiagnostic('speech_start');
+        try {
+          await _playback.speakText(spoken, languageCode: languageCode);
+          warningDiagnostic('speech_complete');
+        } catch (error) {
+          warningDiagnostic('speech_failed ${error.runtimeType}');
+          rethrow;
+        }
       }
     } finally {
       if (generation == _generation) _announcing = false;

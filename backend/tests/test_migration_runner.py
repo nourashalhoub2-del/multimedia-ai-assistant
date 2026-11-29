@@ -71,8 +71,8 @@ def _real_checksums() -> dict[str, str]:
 def test_empty_database_applies_all_in_order_and_records_checksums() -> None:
     conn = FakeConnection()
     plan = apply_migrations(conn)
-    assert conn.executed == ["0001", "0002", "0003", "0004", "0005", "0006", "0007"]
-    assert [m.version for m in plan.pending] == ["0001", "0002", "0003", "0004", "0005", "0006", "0007"]
+    assert conn.executed == list(_real_checksums())
+    assert [m.version for m in plan.pending] == list(_real_checksums())
     assert conn.rows == _real_checksums()
 
 
@@ -82,14 +82,14 @@ def test_rerun_is_a_no_op() -> None:
     conn.executed.clear()
     plan = apply_migrations(conn)
     assert conn.executed == [] and plan.pending == []
-    assert plan.verified_applied == ["0001", "0002", "0003", "0004", "0005", "0006", "0007"]
+    assert plan.verified_applied == list(_real_checksums())
 
 
 def test_pre_checksum_database_is_backfilled() -> None:
     """0001 applied before the checksum column existed (stored NULL)."""
     conn = FakeConnection(applied={"0001": None})
     plan = apply_migrations(conn)
-    assert conn.executed == ["0002", "0003", "0004", "0005", "0006", "0007"]
+    assert conn.executed == list(_real_checksums())[1:]
     assert plan.unrecorded_checksums == ["0001"]
     assert conn.rows == _real_checksums()
 
@@ -103,9 +103,9 @@ def test_checksum_drift_is_refused_before_executing_anything() -> None:
 
 def test_applied_migration_missing_on_disk_is_refused() -> None:
     conn = FakeConnection(
-        applied={"0001": None, "0002": None, "0003": None, "0009": None}, checksums=True
+        applied={"0001": None, "0002": None, "0003": None, "9999": None}, checksums=True
     )
-    with pytest.raises(MigrationError, match="0009 is missing on disk"):
+    with pytest.raises(MigrationError, match="9999 is missing on disk"):
         apply_migrations(conn)
     assert conn.executed == []
 

@@ -1,5 +1,9 @@
 # ViewSense local demo runbook (Windows + Android)
 
+For the successful 2026-11-26 Samsung English configuration, physical results,
+sanitized launcher template and exact restart commands, use the
+[English demo checkpoint](english-demo-checkpoint-2026-11-26.md).
+
 Use this checklist for the live LAN setup verified on **2026-11-18**. The Windows laptop and Android phone must be on the same Wi-Fi. Replace `<LAN_IP>` and `<device>` below; never paste viewer credentials into chat, tickets, logs, or commits.
 
 ## One-click scripts

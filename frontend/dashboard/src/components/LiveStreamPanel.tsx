@@ -14,8 +14,6 @@ import { fetchLiveKitViewerToken, type LiveKitTokenBundle } from "../livekit/vie
 import type { Observation, ViewerClient } from "../api/client";
 import {
   containedVideoRect,
-  isFreshArrival,
-  OVERLAY_VISIBLE_MS,
   receiveObservation,
   scaleBoundingBox,
   type ArrivedObservation,
@@ -219,11 +217,11 @@ export function LiveStreamPanel({
       request?.abort();
       request = new AbortController();
       try {
-        const page = await client.listObservations({ order: "desc", limit: 1 }, request.signal);
+        const page = await client.listObservations({ order: "desc", limit: 1, current: true }, request.signal);
         if (cancelled) return;
         const latest = page.observations[0] ?? null;
         setArrivedObservation((current) => receiveObservation(current, latest));
-        latestCallback.current?.(latest);
+        latestCallback.current?.(receiveObservation(null, latest)?.observation ?? null);
       } catch {
         if (!cancelled) setArrivedObservation(null);
       }
@@ -242,12 +240,12 @@ export function LiveStreamPanel({
     if (!arrivedObservation) return;
     const remaining = Math.max(
       0,
-      arrivedObservation.arrivedAtMs + OVERLAY_VISIBLE_MS - Date.now(),
+      arrivedObservation.expiresAtMs - Date.now(),
     );
     const timer = window.setTimeout(
       () => setArrivedObservation((current) =>
         current?.observation.observation_id === arrivedObservation.observation.observation_id &&
-        !isFreshArrival(current.arrivedAtMs)
+        Date.now() >= current.expiresAtMs
           ? null
           : current,
       ),

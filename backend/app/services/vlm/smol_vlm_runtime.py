@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 import logging
 import re
 import time
@@ -10,6 +11,28 @@ from dataclasses import dataclass
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+
+@contextmanager
+def scoped_generation_threads(enabled: bool):
+    """Caller retains heavy_inference through native completion and restoration.
+
+    Cancelling an HTTP await does not terminate its native worker. The scope
+    stays with that worker until inference exits, including BaseException.
+    """
+    if not enabled:
+        yield
+        return
+    import torch
+    from app.services.questions.diagnostics import record
+    previous = torch.get_num_threads()
+    try:
+        torch.set_num_threads(4)
+        record(generation_threads=4, generation_previous_threads=previous)
+        yield
+    finally:
+        torch.set_num_threads(previous)
+        record(generation_restored_threads=torch.get_num_threads())
 
 _WEIGHT_FILES = (
     "model.safetensors",
@@ -99,6 +122,7 @@ def load_smol_vlm(checkpoint_dir: Path, *, device: str = "cpu") -> LoadedSmolVlm
         )
     except OSError as exc:
         raise SmolVlmCheckpointError(f"failed to load local checkpoint: {exc}") from exc
+    torch.set_num_threads(1)  # leave CPU scheduling capacity for RTC reception
     model.eval()
     model.to(device)
     logger.info("SmolVLM loaded from %s (device=%s)", directory.name, device)
@@ -118,6 +142,7 @@ def _build_user_text(
     ocr_snippets: list[str],
     labels: list[str],
     language: str,
+    visual_claims: list[str] | None = None,
 ) -> str:
     """Observations first, question last: SmolVLM-256M follows the final line best."""
     response_language = "Arabic" if language == "ar" else "English"
@@ -127,6 +152,10 @@ def _build_user_text(
         "If you are not sure, say you are not sure.",
         "Text read in the image: " + ", ".join(ocr_snippets[:6]) if ocr_snippets else "",
         "Objects detected: " + ", ".join(labels[:8]) if labels else "",
+        ("Verified image facts: " + "; ".join(visual_claims[:12])
+         + ". Describe only these object colours or image relationships, or the detected objects. "
+         "Start with In the image. No materials, actions or scene interpretations."
+         if visual_claims is not None else ""),
         f"Question: {question}",
         f"Answer with one complete sentence in {response_language}.",
     ]
@@ -146,6 +175,7 @@ def run_smol_vlm_inference(
     language: str = "en",
     timeout_seconds: float = 60.0,
     image_splitting: bool = False,
+    visual_claims: list[str] | None = None,
 ) -> tuple[str, str]:
     """Return ``(answer_text, uncertainty_level)`` after a single-image forward pass.
 
@@ -154,6 +184,7 @@ def run_smol_vlm_inference(
     tiles (~1,100 image tokens), which is too slow on the CPU laptop profile;
     fine print is read by OCR, not by the VLM.
     """
+    deadline = time.monotonic() + timeout_seconds
     try:
         import torch
         from PIL import Image
@@ -167,6 +198,7 @@ def run_smol_vlm_inference(
         ocr_snippets=ocr_snippets,
         labels=detection_labels,
         language=language,
+        visual_claims=visual_claims,
     )
     processor = loaded.processor
     model = loaded.model
@@ -194,7 +226,6 @@ def run_smol_vlm_inference(
     inputs = {k: v.to(model.device) if hasattr(v, "to") else v for k, v in inputs.items()}
     if timeout_seconds <= 0:
         raise ValueError("timeout_seconds must be positive")
-    deadline = time.monotonic() + timeout_seconds
 
     class _Deadline:
         expired = False

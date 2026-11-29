@@ -280,19 +280,27 @@ class LiveKitPublisherController {
     final port = _activePort;
     final track = port?.previewVideoTrack;
     if (track is VideoTrack) {
-      return VideoTrackRenderer(track);
+      return VideoTrackRenderer(track, fit: VideoViewFit.cover);
     }
     return null;
   }
 }
 
-/// Publisher room options: 720p 16:9 camera capture at up to 24 fps.
+/// Local CPU demo defaults; override with dart-define for a physical OCR check.
+const kStreamWidth = int.fromEnvironment('VIEWSENSE_STREAM_WIDTH', defaultValue: 960);
+const kStreamHeight = int.fromEnvironment('VIEWSENSE_STREAM_HEIGHT', defaultValue: 540);
+const kStreamFps = int.fromEnvironment('VIEWSENSE_STREAM_FPS', defaultValue: 12);
 const RoomOptions kPublisherRoomOptions = RoomOptions(
   defaultCameraCaptureOptions: CameraCaptureOptions(
     // Back camera, matching the local preview (B3 finding: front camera was published).
     cameraPosition: CameraPosition.back,
-    params: VideoParametersPresets.h720_169,
-    maxFrameRate: 24,
+    params: VideoParameters(dimensions: VideoDimensions(kStreamWidth, kStreamHeight)),
+    maxFrameRate: kStreamFps * 1.0,
+  ),
+  defaultVideoPublishOptions: VideoPublishOptions(
+    simulcast: false,
+    backupVideoCodec: BackupVideoCodec(enabled: false),
+    videoEncoding: VideoEncoding(maxFramerate: kStreamFps, maxBitrate: 1500000),
   ),
 );
 

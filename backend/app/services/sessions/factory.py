@@ -64,6 +64,10 @@ def create_session_registry(settings: Settings) -> SessionRegistry:
     from app.services.sessions.postgres_registry import PostgresSessionRegistry
 
     adapter, conn = connect_sql(settings.database_url.strip())
+    # Reads must not leave a transaction open and turn subsequent evidence
+    # writes into uncommitted savepoints. Explicit adapter transactions still
+    # make multi-statement writes atomic.
+    conn.autocommit = True
     logger.warning(
         "SESSION_REGISTRY_BACKEND=postgres: session metadata uses DATABASE_URL "
         "(development/test only until approved)."

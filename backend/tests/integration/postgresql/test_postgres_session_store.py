@@ -35,6 +35,7 @@ def test_persist_frame_metadata_writes_postgres_session_store(pg_conn, pg_sql) -
         ocr=AnalysisRun(provider="fake", model_version="v1", status="ok"),
     )
     now = datetime(2026, 11, 11, 12, 0, tzinfo=timezone.utc)
+    ev.captured_at = now
     consent = ConsentRecord(policy_version="t", camera=True, recorded_at=now)
     persist_frame_metadata(
         store=store,
@@ -63,7 +64,7 @@ def test_session_store_survives_new_connection(pg_migrated: str) -> None:
     try:
         insert_assistant_session(conn, sid)
         store = PostgresSessionStore(PsycopgSqlConnection(conn), max_frames_per_session=10)
-        ev = sample_evidence(session_id=sid, captured_at=datetime.now(timezone.utc), ocr_text="STORED")
+        ev = sample_evidence(frame_id=uuid4(), session_id=sid, captured_at=datetime.now(timezone.utc), ocr_text="STORED")
         store.add_frame(ev)
         conn.commit()
     finally:

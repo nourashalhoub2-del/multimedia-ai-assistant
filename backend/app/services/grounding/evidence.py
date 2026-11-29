@@ -10,6 +10,7 @@ from uuid import UUID
 
 from app.schemas.vlm import EvidenceFrame
 from app.services.grounding.intent import Intent
+from app.services.questions import history_trace
 
 
 @dataclass(frozen=True)
@@ -103,9 +104,23 @@ def select_evidence(
     historical = [f for f in historical if f.frame_id in pinned] + [
         f for f in historical if f.frame_id not in pinned
     ]
+    if intent in ("scene", "find", "count", "spatial", "unknown") and current:
+        # A raw preview cannot mask a still-current completed detection stage.
+        # Keep failures (explicit uncertainty); never borrow labels from old images.
+        observed = [f for f in current if f.detection_status in (None, "ok")]
+        current = observed or current[:1]
+    if intent in ("read_text", "text_presence") and current:
+        # A newer cadence-skipped frame must not mask the OCR just completed.
+        # An observed empty/failed result DOES supersede older readable text.
+        observed = [f for f in current if f.ocr_status in (None, "ok")]
+        current = (observed or current)[:1]
 
     # History/change questions need older frames; scene/read questions prefer current.
-    if intent in ("history", "change", "find", "count", "similar"):
+    if intent == "history":
+        # A burst of current frames must not exhaust the budget before any
+        # earlier observations can answer a historical question.
+        candidates = historical + current
+    elif intent in ("change", "find", "count", "similar"):
         candidates = current + historical
     else:
         candidates = current or historical[:1]
@@ -115,15 +130,42 @@ def select_evidence(
     reserved = pinned_candidates[: max(1, policy.max_frames // 2)] if pinned_candidates else []
     reserved_ids = {f.frame_id for f in reserved}
     others = [f for f in candidates if f.frame_id not in reserved_ids][: policy.max_frames - len(reserved)]
-    keep_ids = reserved_ids | {f.frame_id for f in others}
-    kept = [f for f in candidates if f.frame_id in keep_ids]  # original (newest-first) order
+    keep_keys = {(f.frame_id, f.captured_at) for f in [*reserved, *others]}
+    kept = [f for f in candidates if (f.frame_id, f.captured_at) in keep_keys]
     over_budget = len(candidates) - len(kept)
 
     budget = [policy.max_ocr_chars]
     trimmed = [_trim_frame(f, policy, budget) for f in kept]
-    current_ids = {f.frame_id for f in current}
-    sel_current = [f for f in trimmed if f.frame_id in current_ids]
-    sel_hist = [f for f in trimmed if f.frame_id not in current_ids]
+    current_keys = {(f.frame_id, f.captured_at) for f in current}
+    sel_current = [f for f in trimmed if (f.frame_id, f.captured_at) in current_keys]
+    sel_hist = [f for f in trimmed if (f.frame_id, f.captured_at) not in current_keys]
+    if intent == "history" and history_trace.enabled():
+        decisions = []
+        for f in ordered:
+            age = now-f.captured_at
+            key = (f.frame_id, f.captured_at)
+            if age < -timedelta(seconds=5):
+                reason = "future_clock_skew"
+            elif age > policy.current_window and window is not None and age > window:
+                reason = "outside_requested_window"
+            elif age > policy.history_window and f.frame_id not in pinned:
+                reason = "outside_history_window"
+            elif key not in keep_keys:
+                reason = "context_frame_budget"
+            elif key in current_keys:
+                reason = "current_not_historical"
+            else:
+                reason = "selected_historical"
+            decisions.append({"frame_id": str(f.frame_id), "captured_at": f.captured_at,
+                "age_seconds": age.total_seconds(), "reason": reason,
+                "pinned": f.frame_id in pinned,
+                "trimmed_detections": [{"label": d.label, "confidence": d.confidence,
+                    "reason": "below_selection_confidence"} for d in f.detections
+                    if d.confidence < policy.min_detection_confidence]})
+        history_trace.emit("selection", now=now, current_seconds=policy.current_window.total_seconds(),
+            history_seconds=policy.history_window.total_seconds(), max_frames=policy.max_frames,
+            min_detection_confidence=policy.min_detection_confidence, decisions=decisions)
+        history_trace.frames("selected_historical", sel_hist)
     notes = []
     if not sel_current and sel_hist and intent not in ("history", "change", "find", "count", "similar"):
         notes.append("no_current_evidence")

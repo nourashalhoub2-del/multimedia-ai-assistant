@@ -40,6 +40,8 @@ class ObservationQuery:
     order: Order = "desc"
     limit: int = 20
     cursor: str | None = None
+    stored_images_only: bool = False
+    has_text: bool = False
 
     def __post_init__(self) -> None:
         labels = tuple(dict.fromkeys(" ".join(lbl.lower().split()) for lbl in self.labels if lbl and lbl.strip()))
@@ -75,6 +77,7 @@ class ObservationQuery:
 class ObservationPage:
     observations: list[FrameEvidence] = field(default_factory=list)
     next_cursor: str | None = None
+    stored_image_ids: frozenset[UUID] = frozenset()
 
 
 def encode_cursor(captured_at: datetime, observation_id: UUID, order: Order) -> str:
@@ -102,6 +105,8 @@ def sort_key(evidence: FrameEvidence) -> tuple[datetime, str]:
 
 
 def matches(evidence: FrameEvidence, query: ObservationQuery) -> bool:
+    if query.has_text and not any(line.text.strip() for line in evidence.ocr_lines):
+        return False
     if query.since is not None and evidence.captured_at < query.since:
         return False
     if query.until is not None and evidence.captured_at >= query.until:

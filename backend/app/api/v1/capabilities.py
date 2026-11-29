@@ -7,12 +7,14 @@ promising features that are not running (e.g. "object detection unavailable").
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from app.api.deps import get_frame_ingestion_optional, get_room_controller, get_speech_runtime_optional
+from app.api.deps import get_vlm_provider_optional
 from app.config import Settings, get_settings
 from app.services.questions.answer_language_policy import (
     answer_language_certification,
@@ -27,7 +29,7 @@ router = APIRouter(tags=["health"])
 
 class ComponentState(BaseModel):
     provider: str
-    state: str  # not_configured | not_loaded | ready | unavailable
+    state: str  # not_configured | not_loaded | loading | ready | unavailable
     reason: str | None = None
 
 
@@ -36,7 +38,12 @@ class CapabilitiesResponse(BaseModel):
     voice_questions_enabled: bool = False
     media_streaming_enabled: bool
     proactive_alerts_enabled: bool = False
+    private_image_storage_enabled: bool = False
+    storage_metrics: dict | None = None
     answer_provider: str
+    vision_language_model: ComponentState | None = None
+    generation_worker_busy: bool = False
+    generative_scene_config: dict[str, bool] | None = None
     answer_languages: list[str]
     answer_language_certification: dict[str, str]
     ocr_languages: list[str]
@@ -64,6 +71,7 @@ def _static(provider: str) -> ComponentState:
 
 @router.get("/capabilities", response_model=CapabilitiesResponse, summary="Available AI capabilities")
 def get_capabilities(
+    request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
     ingestion: Annotated[object | None, Depends(get_frame_ingestion_optional)] = None,
     speech: Annotated[object | None, Depends(get_speech_runtime_optional)] = None,
@@ -97,6 +105,15 @@ def get_capabilities(
             if emb is not None:
                 embeddings = ComponentState(provider=emb.configured, state=emb.state, reason=emb.reason)
     piper = assess_piper(settings)
+    provider = get_vlm_provider_optional()
+    readiness = (provider.readiness() if effective_vlm_provider_key(settings) == "local_smol"
+                 and getattr(provider, "provider_name", None) == "local_smol"
+                 and callable(getattr(provider, "readiness", None)) else None)
+    vlm_state = None
+    if effective_vlm_provider_key(settings) == "local_smol":
+        vlm_state = (ComponentState(**{k: readiness[k] for k in ("provider", "state", "reason")})
+                     if readiness else ComponentState(provider="local_smol", state="not_loaded",
+                                                     reason="runtime_not_initialized"))
     tts_ar = (
         {
             "demo_status": piper.arabic_demo_status,
@@ -111,7 +128,19 @@ def get_capabilities(
         frame_ingestion_enabled=settings.frame_ingestion_enabled,
         media_streaming_enabled=settings.media_streaming_enabled,
         proactive_alerts_enabled=settings.proactive_alerts_enabled,
+        private_image_storage_enabled=(
+            settings.private_image_storage_enabled
+            and getattr(request.app.state, "private_images", None) is not None
+        ),
+        storage_metrics=_storage_metrics(request),
         answer_provider=effective_vlm_provider_key(settings),
+        vision_language_model=vlm_state,
+        generation_worker_busy=bool(readiness and readiness["worker_busy"]),
+        generative_scene_config={
+            "selective_scenes": settings.smol_vlm_selective_scenes_enabled,
+            "historical_scenes": settings.smol_vlm_historical_scenes_enabled,
+            "scoped_four_threads": settings.smol_vlm_four_thread_scope_enabled,
+        },
         answer_languages=sorted(supported_answer_languages(settings)),
         answer_language_certification=answer_language_certification(settings),
         ocr_languages=sorted(
@@ -128,12 +157,31 @@ def get_capabilities(
         text_to_speech=tts,
         text_to_speech_arabic=tts_ar,
         vision_metrics=ingestion.metrics() if ingestion is not None and hasattr(ingestion, "metrics") else None,
-        livekit=_livekit_status(settings),
+        livekit=_livekit_status(settings, request),
     )
 
 
-def _livekit_status(settings: Settings) -> dict:
+def _storage_metrics(request: Request) -> dict:
+    result = {}
+    for label, attribute in (("cleanup", "visual_memory_cleanup"), ("images", "private_images")):
+        service = getattr(request.app.state, attribute, None)
+        metrics = getattr(service, "metrics", None)
+        if callable(metrics):
+            result[label] = metrics()
+    return result
+
+
+def _livekit_status(settings: Settings, request: Request) -> dict:
     status: dict = {"room_control": settings.livekit_room_control, "configured": bool(settings.livekit_url)}
+    runtime = getattr(request.app.state, "livekit_media_runtime", None)
+    if runtime is not None:
+        status["sampler"] = asdict(runtime.sampler.metrics)
+        active = runtime.consumer.active
+        source_metrics = getattr(active.source, "metrics", None) if active is not None else None
+        status["video_source"] = source_metrics() if callable(source_metrics) else None
+        worker = getattr(request.app.state, "frame_ingest_worker", None)
+        if worker is not None:
+            status["ingest_worker"] = {**asdict(worker.stats), "running": worker.running}
     try:
         rooms = get_room_controller()
     except RuntimeError:

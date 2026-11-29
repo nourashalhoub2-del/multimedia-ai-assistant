@@ -150,7 +150,9 @@ def settings_for(model: Path, **kw) -> Settings:
 
 
 def test_detector_confidence_default_and_environment_override() -> None:
-    assert Settings().vision_detection_min_confidence == 0.5
+    # Separate the code default from the now-recognized template override (.35).
+    assert Settings(_env_file=None).vision_detection_min_confidence == 0.5
+    assert Settings().vision_detection_min_confidence == 0.35
     assert Settings(VISION_DETECTOR_MIN_CONFIDENCE=0.61).vision_detection_min_confidence == 0.61
 
 
@@ -250,7 +252,7 @@ def test_paddle_v2_adapter_keeps_legacy_model_arguments(monkeypatch, tmp_path) -
     mod.__version__ = "2.10.0"
 
     class PaddleOCR:
-        def __init__(self, *, lang, det_model_dir, rec_model_dir, use_angle_cls, show_log):
+        def __init__(self, *, lang, det_model_dir, rec_model_dir, use_angle_cls, show_log, **kwargs):
             assert (lang, det_model_dir, rec_model_dir) == ("arabic", str(det), str(rec))
             assert use_angle_cls and not show_log
 
@@ -260,6 +262,25 @@ def test_paddle_v2_adapter_keeps_legacy_model_arguments(monkeypatch, tmp_path) -
 
     engine = PaddleOcrEngine(language="ar", det_model_dir=str(det), rec_model_dir=str(rec))
     assert engine.languages == frozenset({"ar"})
+
+
+@pytest.mark.parametrize("count", [0, 1, 2])
+@pytest.mark.parametrize("wrapped", [False, True])
+@pytest.mark.parametrize("array_texts", [False, True])
+def test_paddle_v3_numpy_output_preserves_lines(count, wrapped, array_texts):
+    from app.services.vision.adapters import parse_paddle_output
+
+    # Include a zero score: a one-element array must not be treated as absent.
+    page = {"rec_texts": np.array(["OPEN", "EXIT"][:count]),
+            "rec_scores": np.array([0.0, 0.95][:count]),
+            "rec_boxes": np.array([[5, 5, 50, 20], [5, 40, 50, 55]][:count])}
+    if not array_texts:
+        page["rec_texts"] = page["rec_texts"].tolist()
+    output = [{"res": page} if wrapped else page]
+    raw = parse_paddle_output(output, language="en")
+    assert [line.text for line in raw] == ["OPEN", "EXIT"][:count]
+    lines = normalize_ocr(raw, width=128, height=64)
+    assert [line.text for line in lines] == (["EXIT"] if count == 2 else [])
 
 
 def test_paddle_v3_adapter_passes_enable_mkldnn_setting(monkeypatch, tmp_path) -> None:

@@ -9,8 +9,10 @@ from difflib import SequenceMatcher
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Protocol
+from contextlib import contextmanager
 
 from app.services.speech.audio import ValidatedAudio
+from app.services.speech.language_debug import SpeechLanguageDebug
 from app.services.inference_gate import heavy_inference
 
 SPEECH_LANGUAGES = frozenset({"en", "ar"})
@@ -37,6 +39,7 @@ class Transcript:
     text: str
     language: str
     confidence: float | None  # None when the engine does not report one
+    language_debug: SpeechLanguageDebug | None = None
 
 
 @dataclass(frozen=True)
@@ -95,13 +98,21 @@ def normalize_for_tts(text: str, *, max_chars: int) -> str:
 
 
 def check_transcript(transcript: Transcript, *, expected_language: str, config: SpeechConfig) -> str:
+    def debug(reason: str, stage: str | None = "transcript_validation") -> None:
+        if transcript.language_debug is not None:
+            transcript.language_debug.emit(stage, reason)
+
     text = " ".join(transcript.text.split())
     if not text:
+        debug("empty_speech")
         raise EmptySpeech("No speech was detected.")
     if transcript.language != expected_language:
+        debug("language_mismatch")
         raise UnsupportedSpeechLanguage("Speech language does not match the selected language.")
     if transcript.confidence is not None and transcript.confidence < config.min_confidence:
+        debug("low_confidence")
         raise UnintelligibleSpeech("Speech could not be recognised reliably.")
+    debug("accepted", None)
     return text
 
 
@@ -165,10 +176,12 @@ class FasterWhisperStt:
         model_size: str = "tiny",
         model_factory: WhisperModelFactory | None = None,
         max_concurrent: int = 1,
+        speech_language_debug: bool = False,
     ) -> None:
         self.model_size = model_size
         self.device = device
         self.compute_type = compute_type
+        self._language_debug = speech_language_debug
         path = _require_path(model_dir, "Whisper model directory")
         self._infer_lock = threading.BoundedSemaphore(max(1, max_concurrent))
         if model_factory is not None:
@@ -186,6 +199,25 @@ class FasterWhisperStt:
         )
 
     def transcribe(self, audio: ValidatedAudio, language: str) -> Transcript:
+        debug = SpeechLanguageDebug(audio.duration_seconds, language) if self._language_debug else None
+        try:
+            transcript = self._transcribe(audio, language, debug)
+        except UnsupportedSpeechLanguage:
+            if debug is not None and debug.rejection_stage is None:
+                debug.emit("language_precheck", "unsupported_language")
+            raise
+        except Exception:
+            if debug is not None:
+                debug.emit("transcription", "transcription_failed")
+            raise
+        if debug is not None:
+            debug.returned_language = transcript.language
+            debug.emit(None, "transcription_completed")
+        return transcript
+
+    def _transcribe(
+        self, audio: ValidatedAudio, language: str, debug: SpeechLanguageDebug | None,
+    ) -> Transcript:
         if language not in self.languages:
             raise UnsupportedSpeechLanguage(language)
         try:
@@ -197,10 +229,13 @@ class FasterWhisperStt:
             samples = samples.reshape(-1, 2).mean(axis=1)
         if audio.sample_rate != 16000:
             raise SpeechUnavailable("resampling to 16 kHz is not implemented; send 16 kHz audio")
-        with self._infer_lock, heavy_inference("stt"):
-            spoken = self._detect_language(samples, language)
+        with self._bounded_inference():
+            spoken = self._detect_language(samples, language, debug=debug)
             if spoken is not None:
                 spoken_language, probability, selected_probability = spoken
+                if debug is not None:
+                    debug.top_language = spoken_language
+                    debug.top_probability = probability
                 if spoken_language != language and (
                     probability >= LANGUAGE_MISMATCH_MIN_PROBABILITY
                     or (
@@ -208,6 +243,13 @@ class FasterWhisperStt:
                         and selected_probability < SELECTED_LANGUAGE_MAX_PROBABILITY
                     )
                 ):
+                    if debug is not None:
+                        reason = (
+                            "other_language_probability"
+                            if probability >= LANGUAGE_MISMATCH_MIN_PROBABILITY
+                            else "selected_language_probability"
+                        )
+                        debug.emit("audio_language_precheck", reason)
                     raise UnsupportedSpeechLanguage("Speech language does not match the selected language.")
             segments, info = self._model.transcribe(
                 samples,
@@ -223,9 +265,23 @@ class FasterWhisperStt:
         if segments:
             confidence = float(sum(min(1.0, max(0.0, 1 - s.no_speech_prob)) for s in segments) / len(segments))
         detected = getattr(info, "language", language) or language
-        return Transcript(text=text, language=detected, confidence=confidence)
+        return Transcript(text=text, language=detected, confidence=confidence, language_debug=debug)
 
-    def _detect_language(self, samples: object, selected: str) -> tuple[str, float, float | None] | None:
+    @contextmanager
+    def _bounded_inference(self):
+        # A timed-out native call keeps running until it returns. Do not queue
+        # new request threads behind that call and retain more audio buffers.
+        if not self._infer_lock.acquire(blocking=False):
+            raise SpeechUnavailable("stt_busy")
+        try:
+            with heavy_inference("stt"):
+                yield
+        finally:
+            self._infer_lock.release()
+
+    def _detect_language(
+        self, samples: object, selected: str, *, debug: SpeechLanguageDebug | None = None,
+    ) -> tuple[str, float, float | None] | None:
         """Return (top language, its probability, probability of ``selected``) or None."""
         detect = getattr(self._model, "detect_language", None)
         if not callable(detect):
@@ -237,6 +293,14 @@ class FasterWhisperStt:
         if not isinstance(result, tuple) or len(result) < 2:
             return None
         spoken_language, probability = result[0], result[1]
+        if debug is not None:
+            if spoken_language == "en":
+                debug.english_probability = probability
+            if len(result) >= 3 and isinstance(result[2], (list, tuple)):
+                for entry in result[2]:
+                    if isinstance(entry, (list, tuple)) and len(entry) == 2 and entry[0] == "en":
+                        debug.english_probability = entry[1]
+                        break
         if not isinstance(spoken_language, str):
             return None
         selected_probability = None

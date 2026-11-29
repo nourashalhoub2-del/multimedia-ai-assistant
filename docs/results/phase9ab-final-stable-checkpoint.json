@@ -1,0 +1,56 @@
+{
+  "phase": "9A/9B final stable checkpoint",
+  "recorded_on": "2026-11-29",
+  "branch": "feature/final-submission-readiness",
+  "recommended_default": "Stable grounded mode via scripts/start-viewsense-postgres.cmd",
+  "physical_validation": {
+    "provenance": "User-reported final Samsung physical validation; not independently rerun or observed by the assistant.",
+    "reported_passed": 20,
+    "reported_total": 20,
+    "reported_outcome": "ALL 20/20 PASSED",
+    "scope": [
+      "Camera streaming",
+      "QR pairing",
+      "Detection",
+      "English/Arabic voice Q&A",
+      "Counting",
+      "Bilingual OCR",
+      "Historical object/text retrieval",
+      "Automatic beep/spoken warnings",
+      "Stored images",
+      "Stored-image face blurring",
+      "Semantic search",
+      "Dashboard filters",
+      "180-second retention",
+      "Consent revocation",
+      "Accessibility",
+      "Stability",
+      "Latency"
+    ],
+    "scope_note": "Categories reproduce the user's supplied summary. Individual test-case identifiers, timing measurements and raw device evidence were not supplied; no 20-case breakdown is invented. This validates the reported stable grounded workflow, not accepted physical SmolVLM generation."
+  },
+  "automated_results_preserved": {
+    "provenance": "Previously executed Phase 9A automated results, also confirmed in the user's checkpoint request; no tests rerun for this checkpoint.",
+    "backend": {"passed": 2324, "documented_failures": 10, "skipped": 3},
+    "postgresql": {"passed": 146, "skipped": 6, "previously_deselected_native_model_test": 1},
+    "flutter": {"passed": 240},
+    "dashboard": {"passed": 141, "production_build": "passed"},
+    "details": "phase9a-essential-readiness.json"
+  },
+  "preserved_changes": [
+    "Mobile warning diagnostics emit no debug logging, preserving the no-logging privacy guard.",
+    "Blocked-embedding regression test recognizes OCR metadata persistence while embedding is pending and verifies eventual vector storage/retrieval; no embedding runtime change.",
+    "Stable grounded mode and optional experimental SmolVLM remain preserved."
+  ],
+  "remaining_limitations": [
+    "Ten documented backend expectation/fixture failures remain: Arabic and historical wording, incomplete route inventory, old experimental-routing expectations, outdated SQL fake and blurry historical fixtures. No further corrections made.",
+    "Minor detection, OCR, transcription, wording and ranking imperfections remain acceptable for university submission.",
+    "SmolVLM is experimental: controlled Phase 8E 2/4 accepted, Phase 8F.3 0/6 accepted, Phase 8F.4 zero full generations, one partial enrichment and five templates. No meaningful additional descriptive value demonstrated.",
+    "No accepted physical Samsung SmolVLM generation demonstrated; Arabic generation unsuitable. Experimental generative historical physical validation remains incomplete. The new stable historical object/text validation is separately user-reported as passed.",
+    "Skipped/deselected automated cases are not passes. Existing Starlette deprecation and dashboard bundle-size warnings remain.",
+    "Physical results are user-reported; no independent certification or navigation-safety claim is made."
+  ],
+  "checkpoint_scope": "Commit the existing Phase 9 source/test corrections and sanitized validation documentation only. No new functionality, tests, optimization, refactoring, merge or push.",
+  "excluded": ["credentials", "actual .env files", "private images", "model weights", "logs", "tmp/", "unrelated reports"],
+  "stable_launcher_sha256": "cce803d68d273874f82adfa3a16bc540665f0f032901d79a9e4ded815f387244"
+}

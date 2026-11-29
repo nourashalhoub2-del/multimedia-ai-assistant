@@ -146,6 +146,8 @@ class ProactiveAlert {
     this.value,
     required this.timestamp,
     required this.announce,
+    this.capturedAt,
+    this.validUntil,
   });
 
   final int sequence;
@@ -155,8 +157,11 @@ class ProactiveAlert {
   final String? value;
   final DateTime timestamp;
   final bool announce;
+  final DateTime? capturedAt;
+  final DateTime? validUntil;
 
-  factory ProactiveAlert.fromJson(Map<String, Object?> json) {
+  factory ProactiveAlert.fromJson(Map<String, Object?> json, {DateTime? serverTime, Duration roundTrip = Duration.zero}) {
+    final captured = DateTime.parse((json['captured_at'] ?? json['timestamp'])! as String).toUtc();
     return ProactiveAlert(
       sequence: json['seq']! as int,
       type: json['alert_type']! as String,
@@ -165,6 +170,9 @@ class ProactiveAlert {
       value: json['value'] as String?,
       timestamp: DateTime.parse(json['timestamp']! as String).toUtc(),
       announce: json['announce'] == true,
+      capturedAt: captured,
+      validUntil: serverTime == null ? null : DateTime.now().toUtc().add(
+          captured.add(const Duration(seconds: 5)).difference(serverTime) - roundTrip),
     );
   }
 }
@@ -202,7 +210,7 @@ class SessionDataClient {
     final page = await _getAuthorized(
       session,
       'sessions/${session.sessionId}/observations',
-      {'session_id': session.sessionId, 'limit': '1', 'order': 'desc'},
+      {'session_id': session.sessionId, 'limit': '1', 'order': 'desc', 'current': 'true'},
     );
     _expectSessionId(page['session_id'], session.sessionId);
     final observations = page['observations'];
@@ -243,6 +251,7 @@ class SessionDataClient {
     OwnerSession session, {
     int afterSequence = 0,
   }) async {
+    final requestClock = Stopwatch()..start();
     final page = await _getAuthorized(
       session,
       'sessions/${session.sessionId}/alerts',
@@ -263,7 +272,9 @@ class SessionDataClient {
       return ProactiveAlertBatch(
         alerts: raw
             .map(
-              (item) => ProactiveAlert.fromJson(item as Map<String, Object?>),
+              (item) => ProactiveAlert.fromJson(item as Map<String, Object?>,
+                  serverTime: page['server_time'] is String ? DateTime.parse(page['server_time']! as String).toUtc() : null,
+                  roundTrip: requestClock.elapsed),
             )
             .toList(growable: false),
         nextSequence: page['next_after_seq']! as int,

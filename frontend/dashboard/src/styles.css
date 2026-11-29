@@ -180,6 +180,17 @@ input, select, textarea {
 .row-main { font-weight: 600; }
 .row.grouped .row-main { color: var(--muted); }
 .row-text { overflow-wrap: anywhere; }
+.stored-image-group { display: inline-flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.stored-observation-image { display: inline-flex; vertical-align: middle; }
+.stored-image-button { padding: 0; overflow: hidden; border-radius: var(--radius-small); }
+.stored-image-button img { display: block; object-fit: contain; background: var(--border); }
+.stored-only-filter { display: inline-flex; align-items: center; gap: 0.3rem; }
+.stored-only-filter input { flex: none; }
+.stored-image-placeholder { display: inline-block;
+  padding: 0.25rem; font-size: 0.78rem; color: var(--muted); }
+.stored-image-dialog { max-width: min(90vw, 680px); border: 1px solid var(--border); border-radius: var(--radius-small); }
+.stored-image-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.stored-image-dialog img { display: block; max-width: 100%; max-height: 70vh; margin-top: 0.6rem; object-fit: contain; }
 
 /* ---------- Advanced ---------- */
 .advanced > summary { cursor: pointer; font-weight: 700; color: var(--navy); min-height: 1.75rem; }
@@ -209,3 +220,9 @@ input, select, textarea {
   color: var(--teal);
   background: var(--teal-soft);
 }
+
+.stored-image-group:has(.stored-image-button) > .group-image-placeholder { display: none; }
+.stored-observation-image:empty { display: none; }
+
+.stored-observation-image { flex-direction: column; }
+.stored-image-caption { max-width: 15rem; font-size: 0.7rem; overflow-wrap: anywhere; color: var(--muted); }

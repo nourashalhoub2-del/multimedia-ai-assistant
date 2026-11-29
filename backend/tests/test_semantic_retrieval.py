@@ -182,7 +182,7 @@ def test_postgres_search_similar_sql_includes_time_and_session_filters() -> None
 
     conn = FakeConnection()
     conn.search_rows = []
-    memory = PostgresVisualMemory(conn)
+    memory = PostgresVisualMemory(conn, clock=lambda: NOW, retention=timedelta(minutes=3))
     query = _vec(0)
     sid = uuid4()
     since = NOW - timedelta(minutes=10)
@@ -190,7 +190,9 @@ def test_postgres_search_similar_sql_includes_time_and_session_filters() -> None
     sql, params = conn.statements[-1]
     assert sql.strip().startswith("SELECT") and SEARCH_SIMILAR.split()[0] == "SELECT"
     assert params[1] == sid
-    assert params[2] == since
+    assert params[2] == NOW
+    assert params[3] == NOW - timedelta(minutes=3)
+    assert params[4:6] == (since, since)
     assert "session_id" in sql and "captured_at >=" in sql
 
 

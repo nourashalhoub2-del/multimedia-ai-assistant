@@ -7,12 +7,12 @@ from uuid import uuid4
 
 import pytest
 
-from app.db.migrate import MigrationError, apply_migrations
+from app.db.migrate import MigrationError, apply_migrations, load_migration_files
 from app.db.migration_verifier import DEFAULT_MIGRATIONS_DIR
 from app.db.psycopg_adapter import PsycopgMigrationConnection, connect_migration
 from app.services.memory.visual_memory import PostgresVisualMemory
 from tests.integration.postgresql.conftest import insert_assistant_session
-from tests.test_visual_memory import evidence, record
+from tests.test_visual_memory import NOW, evidence, record
 
 
 def test_connection_and_migrations_idempotent(pg_migrated: str) -> None:
@@ -57,8 +57,10 @@ def test_migration_checksums_recorded(pg_conn) -> None:
     with pg_conn.cursor() as cur:
         cur.execute("SELECT version, checksum FROM schema_migrations ORDER BY version")
         rows = cur.fetchall()
-    assert [r[0] for r in rows] == ["0001", "0002", "0003", "0004", "0005"]
-    assert all(r[1] and len(r[1]) == 64 for r in rows)
+    assert dict(rows) == {
+        migration.version: migration.checksum
+        for migration in load_migration_files(DEFAULT_MIGRATIONS_DIR)
+    }
 
 
 def test_pgvector_extension_and_cosine_query(pg_conn) -> None:
@@ -92,7 +94,7 @@ def test_visual_memory_round_trip(pg_conn, pg_sql) -> None:
     insert_assistant_session(pg_conn, sid_a)
     insert_assistant_session(pg_conn, sid_b)
     pg_conn.commit()
-    memory = PostgresVisualMemory(pg_sql)
+    memory = PostgresVisualMemory(pg_sql, clock=lambda: NOW)
     ev = evidence(sid_a, labels=("chair",), texts=("EXIT",))
     assert record(memory, ev) is True
     assert record(memory, ev) is False
@@ -118,7 +120,7 @@ def test_persistence_survives_new_connection(pg_migrated: str) -> None:
         insert_assistant_session(conn, sid)
         from app.db.psycopg_adapter import PsycopgSqlConnection
 
-        memory = PostgresVisualMemory(PsycopgSqlConnection(conn))
+        memory = PostgresVisualMemory(PsycopgSqlConnection(conn), clock=lambda: NOW)
         ev = evidence(sid, texts=("PERSIST",))
         record(memory, ev)
         conn.commit()
@@ -126,7 +128,7 @@ def test_persistence_survives_new_connection(pg_migrated: str) -> None:
         conn.close()
     conn2 = psycopg.connect(pg_migrated, autocommit=False)
     try:
-        memory2 = PostgresVisualMemory(PsycopgSqlConnection(conn2))
+        memory2 = PostgresVisualMemory(PsycopgSqlConnection(conn2), clock=lambda: NOW)
         hits = memory2.search(sid, "PERSIST")
         assert len(hits) == 1
     finally:

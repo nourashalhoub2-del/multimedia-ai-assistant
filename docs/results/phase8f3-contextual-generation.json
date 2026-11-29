@@ -1,0 +1,211 @@
+{
+  "model_readiness": {
+    "provider": "local_smol",
+    "state": "ready",
+    "reason": null,
+    "worker_busy": false
+  },
+  "baseline_threads": 1,
+  "scope_threads": 4,
+  "deadline_seconds": 6,
+  "max_new_tokens": 32,
+  "scope": "offline synthetic public fixtures; real YOLO and SmolVLM; no STT/OCR/embedding contention",
+  "rows": [
+    {
+      "fixture": "office_clean",
+      "route": "current",
+      "quality": [],
+      "detections": [
+        {
+          "label": "chair",
+          "confidence": 0.8083239793777466
+        },
+        {
+          "label": "door",
+          "confidence": 0.7140740156173706
+        },
+        {
+          "label": "window",
+          "confidence": 0.5255754590034485
+        },
+        {
+          "label": "door handle",
+          "confidence": 0.5035712122917175
+        }
+      ],
+      "native_ms": 5851.47,
+      "native_generated_text": "In the image, there is a chair to the left of a door. To the right of the door, there is a door",
+      "generated_tokens": 26,
+      "baseline": "I can see a chair on the left, a door on the right, a window on the left and a door handle on the right (camera view from 0 seconds ago).",
+      "answer": "Limited answer, the local vision model did not answer. I can see a chair on the left, a door on the right, a window on the left and a door handle on the right (camera view from 6 seconds ago).",
+      "accepted": false,
+      "additional_context": false,
+      "decision": "inference_timeout",
+      "detail": null,
+      "eligibility": "eligible_current_scene",
+      "facts": [
+        "door: grey inner box region",
+        "chair left of door in the image",
+        "door right of chair in the image"
+      ],
+      "elapsed_ms": 6052.63,
+      "threads_restored": 1
+    },
+    {
+      "fixture": "office_clean",
+      "route": "historical",
+      "quality": [],
+      "detections": [
+        {
+          "label": "chair",
+          "confidence": 0.8083239793777466
+        },
+        {
+          "label": "door",
+          "confidence": 0.7140740156173706
+        },
+        {
+          "label": "window",
+          "confidence": 0.5255754590034485
+        },
+        {
+          "label": "door handle",
+          "confidence": 0.5035712122917175
+        }
+      ],
+      "native_ms": 5522.08,
+      "native_generated_text": "In the image, there is a chair in the foreground. There is a door in the background.",
+      "generated_tokens": 21,
+      "baseline": "Earlier I saw: chair (30 seconds ago), door (30 seconds ago), possibly window (30 seconds ago), possibly door handle (30 seconds ago).",
+      "answer": "Earlier I saw: chair (30 seconds ago), door (30 seconds ago), possibly window (30 seconds ago), possibly door handle (30 seconds ago).",
+      "accepted": false,
+      "additional_context": false,
+      "decision": "historical_model_rejected:unsupported_description_claim",
+      "detail": null,
+      "eligibility": null,
+      "facts": [
+        "door: grey inner box region",
+        "chair left of door in the image",
+        "door right of chair in the image"
+      ],
+      "elapsed_ms": 7233.16,
+      "threads_restored": 1
+    },
+    {
+      "fixture": "laptop_clean",
+      "route": "current",
+      "quality": [],
+      "detections": [
+        {
+          "label": "laptop",
+          "confidence": 0.7823206186294556
+        },
+        {
+          "label": "desk",
+          "confidence": 0.6925123929977417
+        }
+      ],
+      "native_ms": 5700.01,
+      "native_generated_text": "The desk is in the foreground. There is a laptop in the foreground. There is a window in the background.",
+      "generated_tokens": 24,
+      "baseline": "I can see a laptop in the middle and a desk in the middle (camera view from 1 seconds ago).",
+      "answer": "Limited answer, the local vision model did not answer. I can see a laptop in the middle and a desk in the middle (camera view from 6 seconds ago).",
+      "accepted": false,
+      "additional_context": false,
+      "decision": "model_rejected:unsupported_description_claim",
+      "detail": null,
+      "eligibility": "eligible_current_scene",
+      "facts": [],
+      "elapsed_ms": 5848.85,
+      "threads_restored": 1
+    },
+    {
+      "fixture": "laptop_clean",
+      "route": "historical",
+      "quality": [],
+      "detections": [
+        {
+          "label": "laptop",
+          "confidence": 0.7823206186294556
+        },
+        {
+          "label": "desk",
+          "confidence": 0.6925123929977417
+        }
+      ],
+      "native_ms": 4661.66,
+      "native_generated_text": "In the image, there is a laptop placed on a table.",
+      "generated_tokens": 14,
+      "baseline": "Earlier I saw: laptop (30 seconds ago), possibly desk (30 seconds ago).",
+      "answer": "Earlier I saw: laptop (30 seconds ago), possibly desk (30 seconds ago).",
+      "accepted": false,
+      "additional_context": false,
+      "decision": "historical_model_rejected:ungrounded_object",
+      "detail": null,
+      "eligibility": null,
+      "facts": [],
+      "elapsed_ms": 5001.46,
+      "threads_restored": 1
+    },
+    {
+      "fixture": "bottle_cup_clean",
+      "route": "current",
+      "quality": [],
+      "detections": [
+        {
+          "label": "cup",
+          "confidence": 0.8819539546966553
+        },
+        {
+          "label": "bottle",
+          "confidence": 0.6766898036003113
+        }
+      ],
+      "native_ms": 4910.35,
+      "native_generated_text": "The bottle is clear and has a metal handle. It is placed on a table.",
+      "generated_tokens": 18,
+      "baseline": "I can see a cup on the right and a bottle on the left (camera view from 0 seconds ago).",
+      "answer": "Limited answer, the local vision model did not answer. I can see a cup on the right and a bottle on the left (camera view from 5 seconds ago).",
+      "accepted": false,
+      "additional_context": false,
+      "decision": "model_rejected:weak_object_cited",
+      "detail": null,
+      "eligibility": "eligible_current_scene",
+      "facts": [],
+      "elapsed_ms": 5046.53,
+      "threads_restored": 1
+    },
+    {
+      "fixture": "bottle_cup_clean",
+      "route": "historical",
+      "quality": [],
+      "detections": [
+        {
+          "label": "cup",
+          "confidence": 0.8819539546966553
+        },
+        {
+          "label": "bottle",
+          "confidence": 0.6766898036003113
+        }
+      ],
+      "native_ms": 5915.08,
+      "native_generated_text": "In the image there is a cup and a",
+      "generated_tokens": 9,
+      "baseline": "Earlier I saw: cup (30 seconds ago), possibly bottle (30 seconds ago).",
+      "answer": "Earlier I saw: cup (30 seconds ago), possibly bottle (30 seconds ago).",
+      "accepted": false,
+      "additional_context": false,
+      "decision": "inference_timeout",
+      "detail": null,
+      "eligibility": null,
+      "facts": [],
+      "elapsed_ms": 6297.95,
+      "threads_restored": 1
+    }
+  ],
+  "accepted": 0,
+  "additional_context": 0,
+  "acceptance_passed": false,
+  "stable_launcher_sha256": "cce803d68d273874f82adfa3a16bc540665f0f032901d79a9e4ded815f387244"
+}

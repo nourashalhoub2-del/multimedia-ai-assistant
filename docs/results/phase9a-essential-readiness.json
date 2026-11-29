@@ -1,0 +1,48 @@
+{
+  "phase": "9A essential submission readiness",
+  "date": "2026-11-29",
+  "branch": "feature/final-submission-readiness",
+  "corrections": {
+    "privacy_logging": "Removed the mobile warningDiagnostic debugPrint output. The existing no-logging privacy guard remains strict; alert polling, speech, sound and vibration call sites are preserved.",
+    "blocked_embedding": "No runtime defect reproduced. read_latest_text intentionally persists completed OCR metadata before the embedding finishes. Corrected the regression test's empty-store assertion and checked the partial record has no embedding. The same test verifies fresh answers during the block and vector storage/similarity retrieval after release. No embedding code, scheduling or timeouts changed."
+  },
+  "wording_review": {
+    "arabic": "test_questions_api.py expects the English phrase 'not certified' inside a correctly localized Arabic unsupported-language response. Status 422 and unsupported_language are correct. Cosmetic assertion mismatch; unchanged.",
+    "historical_confirmation": "test_grounding_find_quality.py expects 'dog (2 minutes ago)' while the provider returns 'Yes, I saw a dog earlier (2 minutes ago).' Target and age remain correct, with no unrelated objects in spoken text. Cosmetic assertion mismatch; unchanged."
+  },
+  "essential_verification": {
+    "backend_nonintegration": {"passed": 2324, "failed": 10, "skipped": 3},
+    "blocked_stage_regression": {"passed": 6},
+    "backend_access_log_redaction": {"passed": 6, "includes_real_uvicorn_access_log": true},
+    "backend_question_privacy_and_live_frames": {"passed": 10},
+    "flutter": {"passed": 240, "privacy_guard_included": true, "dependencies_resolved": false},
+    "dashboard": {"passed": 141, "production_build": "passed"},
+    "postgresql": {"passed": 146, "skipped": 6, "deselected": 1, "scope": "Existing disposable test database, guarded by host/name/fingerprint checks; Phase 8 experimental native-generation runs excluded."},
+    "development_database_read_only": {"migration_checksums_match": true, "unvalidated_constraints": 0, "orphan_observations": 0},
+    "credentials": {"tracked_text_files_scanned": 756, "private_key_provider_key_jwt_findings": 0, "configured_secret_matches": 0, "actual_environment_files_tracked": false, "scope": "Pattern scan plus comparison against configured local secrets; no secret values printed."},
+    "stable_grounded": "Grounded current Q&A, OCR, history, privacy/authentication, retention and PostgreSQL API paths passed except documented expectation/fixture failures. Stable launcher remains unchanged and grounded. Optional SmolVLM code and opt-in launcher are preserved.",
+    "stable_launcher_sha256": "cce803d68d273874f82adfa3a16bc540665f0f032901d79a9e4ded815f387244",
+    "critical_findings": "No additional critical crash, credential exposure, privacy violation or database integrity defect found within the checked scope.",
+    "live_api": "Not running at probe time; no new physical phone validation."
+  },
+  "remaining_backend_test_failures": [
+    {"tests": ["test_grounding_find_quality.py::test_history_filtered_by_target", "test_questions_api.py::test_post_question_unsupported_language_mock_returns_422[ar-not certified]"], "count": 2, "classification": "Cosmetic wording expectations described above."},
+    {"tests": ["test_session_isolation_matrix.py::test_matrix_covers_every_session_route"], "count": 1, "classification": "Route inventory omits retained-image GET/DELETE endpoints. Actual missing/foreign credentials and viewer/owner image permissions passed in PostgreSQL private-image tests; no authorization defect reproduced."},
+    {"tests": ["test_t2b2_latency.py::test_simple_completed_detection_does_not_call_vlm"], "count": 2, "classification": "Older tests forbid local_smol generation for scene questions. Phase 8 intentionally routes English scenes to the optional experimental provider; grounded mode remains deterministic. No production change made."},
+    {"tests": ["test_visual_memory_recent.py::test_round_trip_time_range_and_pagination", "test_visual_memory_recent.py::test_postgres_reads_are_session_scoped_and_parameterised", "test_visual_memory_recent.py::test_postgres_empty_step_reports_unknown_provider"], "count": 3, "classification": "Fake RowStore expects four SQL parameters; current query has six, including retention bounds. These legacy fixtures also use fixed historical timestamps without an injected PostgreSQL clock. Real PostgreSQL retention/retrieval tests passed; SQL was not weakened to satisfy the fake."},
+    {"tests": ["test_workflow_memory_qa.py::test_object_specific_history_and_never_invented", "test_workflow_memory_qa.py::test_count_and_time_window"], "count": 2, "classification": "Uniform synthetic images are flagged image_blurry. Historical confirmation/summary correctly abstains on poor-quality evidence; one assertion also expects inventory wording. No thresholds or safeguards relaxed."}
+  ],
+  "accepted_limitations": [
+    "Minor detection, OCR, transcription, wording and ranking imperfections remain acceptable for submission.",
+    "SmolVLM remains experimental: Phase 8E controlled acceptance 2/4; 8F.3 0/6; 8F.4 zero full, one partial and five templates. No meaningful additional descriptive value or accepted physical Samsung generation demonstrated.",
+    "Arabic generation remains unsuitable; deterministic Arabic draft answers are separate. Historical physical validation remains incomplete.",
+    "Native-model dependent PostgreSQL cases were skipped/deselected, not counted as passes. No new real-model experiments were run.",
+    "Existing Starlette deprecation and dashboard bundle-size warnings remain."
+  ],
+  "restart_from_repository_root": [
+    "cmd /d /c scripts\\start-viewsense-postgres.cmd",
+    "npm --prefix frontend/dashboard run dev"
+  ],
+  "restart_notes": "Stop an existing backend terminal with Ctrl+C first. Keep existing PostgreSQL and LiveKit services available; use the already installed Flutter app. No mobile rebuild is needed for backend changes, but applying the mobile no-logging fix on a phone requires rebuilding the existing Flutter target with its established LAN configuration.",
+  "commits_or_pushes": false
+}

@@ -34,11 +34,40 @@ def test_default_capabilities_promise_nothing(make_client) -> None:
     with make_client(SESSION_AUTH_MODE="enforced") as client:
         body = client.get("/api/v1/capabilities").json()
     assert body["frame_ingestion_enabled"] is False and body["media_streaming_enabled"] is False
+    assert body["private_image_storage_enabled"] is False
     assert body["answer_language_certification"]["en"] == "certified"
     assert "not_certified" in body["answer_language_certification"]["ar"]
     assert body["ocr_languages"] == ["en"]
     for key in ("object_detection", "ocr", "image_embeddings", "speech_to_text", "text_to_speech"):
         assert body[key]["state"] == "not_configured"
+
+
+@pytest.mark.parametrize("enabled,available", [(False, False), (False, True), (True, False), (True, True)])
+def test_image_storage_capability_requires_enabled_service(enabled, available) -> None:
+    from fastapi import FastAPI, Request
+    from app.api.v1.capabilities import get_capabilities
+
+    app = FastAPI()
+    if available:
+        app.state.private_images = object()
+    settings = get_settings().model_copy(update={"private_image_storage_enabled": enabled})
+    result = get_capabilities(Request({"type": "http", "app": app}), settings, None, None)
+    assert result.private_image_storage_enabled is (enabled and available)
+
+
+def test_storage_metrics_expose_only_aggregate_worker_counts() -> None:
+    from fastapi import FastAPI, Request
+    from types import SimpleNamespace
+    from app.api.v1.capabilities import get_capabilities
+
+    app = FastAPI()
+    app.state.visual_memory_cleanup = SimpleNamespace(metrics=lambda: {"runs": 3, "lock_timeouts": 1})
+    app.state.private_images = SimpleNamespace(metrics=lambda: {"consent_or_session_denied": 2})
+    result = get_capabilities(Request({"type": "http", "app": app}), get_settings(), None, None)
+    assert result.storage_metrics == {
+        "cleanup": {"runs": 3, "lock_timeouts": 1},
+        "images": {"consent_or_session_denied": 2},
+    }
 
 
 def test_capabilities_reports_both_configured_ocr_languages(make_client) -> None:

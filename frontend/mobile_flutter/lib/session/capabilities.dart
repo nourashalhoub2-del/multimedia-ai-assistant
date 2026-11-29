@@ -50,6 +50,7 @@ class BackendCapabilities {
     required this.voiceQuestionsEnabled,
     required this.liveStreamingEnabled,
     this.proactiveAlertsEnabled = false,
+    this.imageStorageEnabled = false,
     required this.answerProvider,
     required this.answerLanguages,
     required this.answerLanguageCertification,
@@ -66,6 +67,7 @@ class BackendCapabilities {
   final bool voiceQuestionsEnabled;
   final bool liveStreamingEnabled;
   final bool proactiveAlertsEnabled;
+  final bool imageStorageEnabled;
   final String answerProvider;
 
   /// Languages the configured VLM may accept (not the same as certification).
@@ -139,6 +141,7 @@ class BackendCapabilities {
       voiceQuestionsEnabled: flag('voice_questions_enabled'),
       liveStreamingEnabled: flag('media_streaming_enabled'),
       proactiveAlertsEnabled: flag('proactive_alerts_enabled'),
+      imageStorageEnabled: flag('private_image_storage_enabled'),
       answerProvider: json['answer_provider'] as String? ?? '',
       answerLanguages: languages is List
           ? languages.whereType<String>().toList(growable: false)

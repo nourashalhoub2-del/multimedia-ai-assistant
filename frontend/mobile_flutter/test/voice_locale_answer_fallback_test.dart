@@ -2,7 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:viewsense_flutter/session/answer_language_guard.dart';
 import 'package:viewsense_flutter/session/capabilities.dart';
 
-BackendCapabilities _caps(Map<String, String> cert, {String provider = 'local_smol'}) {
+BackendCapabilities _caps(
+  Map<String, String> cert, {
+  String provider = 'local_smol',
+  List<String> languages = const ['en'],
+}) {
   return BackendCapabilities(
     objectDetection: ComponentAvailability.notConfigured,
     textReading: ComponentAvailability.notConfigured,
@@ -12,7 +16,7 @@ BackendCapabilities _caps(Map<String, String> cert, {String provider = 'local_sm
     voiceQuestionsEnabled: true,
     liveStreamingEnabled: true,
     answerProvider: provider,
-    answerLanguages: const ['en'],
+    answerLanguages: languages,
     answerLanguageCertification: cert,
   );
 }
@@ -27,13 +31,28 @@ void main() {
     expect(_caps({}, provider: '').hasVoiceAnswerProvider, isFalse);
   });
   test('Arabic locale uses English answer when Arabic not certified', () {
-    final guard = AnswerLanguageGuard(_caps({
-      'en': 'certified',
-      'ar': 'not_certified_pending_tasks_21_33_34_47',
-    }));
+    final guard = AnswerLanguageGuard(
+      _caps({
+        'en': 'certified',
+        'ar': 'not_certified_pending_tasks_21_33_34_47',
+      }),
+    );
     expect(guard.canRequestAnswersIn('ar'), isFalse);
     expect(guard.canRequestAnswersIn('en'), isTrue);
     final answerLanguage = guard.canRequestAnswersIn('ar') ? 'ar' : 'en';
     expect(answerLanguage, 'en');
+  });
+  test('explicit draft availability requests Arabic without claiming certification', () {
+    final caps = _caps(
+      {'en': 'certified', 'ar': 'draft_provider_only_not_benchmarked'},
+      languages: const ['en', 'ar'],
+    );
+    expect(AnswerLanguageGuard(caps).canRequestAnswersIn('ar'), isTrue);
+    expect(caps.isAnswerGenerationCertified('ar'), isFalse);
+    final disabled = _caps({
+      'en': 'certified',
+      'ar': 'draft_provider_only_not_benchmarked',
+    });
+    expect(AnswerLanguageGuard(disabled).canRequestAnswersIn('ar'), isFalse);
   });
 }

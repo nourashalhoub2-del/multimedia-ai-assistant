@@ -11,6 +11,7 @@ Also used as the fallback when a real local model fails or times out.
 """
 
 from __future__ import annotations
+from app.services.questions import history_trace
 
 from collections.abc import Callable
 from datetime import datetime
@@ -25,7 +26,10 @@ from app.services.grounding.evidence import (
     looks_like_injection,
     select_evidence,
 )
-from app.services.grounding.intent import classify_with_target, parse_time_window
+from app.services.grounding.intent import (
+    classify_with_target, is_history_presence_question, parse_time_window,
+)
+from app.services.grounding.spatial import image_neighbors
 from app.services.grounding.labels import (
     POSITION_TEXT,
     describe_group,
@@ -57,6 +61,10 @@ T: dict[str, dict[str, str]] = {
         "no_previous": "I don't have an earlier view to compare with.",
         "history": "Earlier I saw: {items}.",
         "history_none": "I don't have earlier observations in this session.",
+        "history_found": "Yes, I saw {item} earlier ({age} ago).",
+        "history_possible": "I may have seen {item} earlier ({age} ago), but the detection confidence was low, so I can't confirm it.",
+        "history_uncertain": "I'm not sure; I don't have enough reliable earlier evidence to answer that.",
+        "history_not_detected": "No, I didn't detect {item} in the earlier observations I checked. The detector can miss objects.",
         "safety": "I can't judge whether it is safe. Please rely on your cane, guide dog or someone nearby.",
         "unknown": "I'm not sure what you're asking. {summary}",
         "and": " and ",
@@ -102,6 +110,10 @@ T: dict[str, dict[str, str]] = {
         "no_previous": "لا يوجد لدي منظر سابق للمقارنة.",
         "history": "رأيت سابقاً: {items}.",
         "history_none": "لا توجد لدي مشاهدات سابقة في هذه الجلسة.",
+        "history_found": "نعم، رأيت {item} سابقاً (قبل {age}).",
+        "history_possible": "ربما رأيت {item} سابقاً (قبل {age})، لكن ثقة نظام التعرف كانت منخفضة، لذلك لا أستطيع تأكيد ذلك.",
+        "history_uncertain": "لست متأكداً؛ لا توجد لدي أدلة سابقة موثوقة كافية للإجابة.",
+        "history_not_detected": "لم أتعرف على {item} في المشاهدات السابقة التي راجعتها. قد يخطئ نظام التعرف ويفوته بعض الأشياء.",
         "safety": "لا أستطيع الحكم على ما إذا كان الوضع آمناً. يرجى الاعتماد على عصاك أو كلبك المرشد أو شخص قريب.",
         "unknown": "لست متأكداً مما تسأل عنه. {summary}",
         "and": " و",
@@ -160,6 +172,10 @@ class GroundedTemplateProvider:
             pinned=frozenset(context.retrieved_frame_ids),
             window=window,
         )
+        history_trace.emit("grounded_selection", intent=intent, label=target,
+            current_ids=[str(f.frame_id) for f in selection.current],
+            historical_ids=[str(f.frame_id) for f in selection.historical],
+            dropped_stale=selection.dropped_stale, dropped_over_budget=selection.dropped_over_budget)
         return self.answer_from_selection(context, selection, target=target, window=window)
 
     # Public so a real-model provider can fall back to it with the same selection.
@@ -176,7 +192,7 @@ class GroundedTemplateProvider:
         t = T[lang]
         now = self._clock()
         intent = selection.intent
-        if intent in ("find", "count") and target is None:
+        if intent == "find" and target is None:
             intent = "scene"
 
         def name(label: str) -> str:
@@ -211,6 +227,8 @@ class GroundedTemplateProvider:
             cite_labels: bool = False,
             cite_snippets: bool = False,
         ):
+            if lang == "ar" and level == "medium" and t["u_medium"] not in text:
+                text += " " + t["u_medium"]
             refs = [
                 EvidenceRef(
                     frame_id=f.frame_id,
@@ -228,7 +246,8 @@ class GroundedTemplateProvider:
             return VlmAnswerDraft(
                 answer_text=text,
                 language=lang,
-                uncertainty=Uncertainty(level=level, reason_code=reason, message=t[f"u_{level}"]),
+                uncertainty=Uncertainty(level=level, reason_code=reason,
+                    message=text if reason == "historical_object_possible" else t[f"u_{level}"]),
                 evidence_refs=refs,
                 provider_name=self.provider_name,
                 used_fallback=used_fallback,
@@ -236,6 +255,82 @@ class GroundedTemplateProvider:
 
         if intent == "safety":
             return draft(t["safety"], "high", "safety_not_assessed", [])
+        if intent == "count" and target is None:
+            message = ("I can't reliably identify which object to count." if lang == "en" else
+                       "لا أستطيع تحديد الشيء المطلوب عده بشكل موثوق.")
+            return draft(message, "high", "count_target_unknown", [])
+        if selection.current and intent not in ("history", "similar", "change"):
+            frame = selection.current[0]
+            status = frame.ocr_status if intent in ("read_text", "text_presence") else frame.detection_status
+            if status == "skipped":
+                bad = problem(frame)
+                if bad is not None:
+                    key = "quality_text" if intent in ("read_text", "text_presence") else "quality_objects"
+                    return draft(t[key].format(problem=t[bad]), "high", bad, [frame])
+                message = (
+                    "I have a recent camera image, but its analysis is still pending. I can't verify objects or text yet."
+                    if lang == "en" else
+                    "لدي صورة حديثة من الكاميرا، لكن تحليلها لم يكتمل بعد. لا أستطيع تأكيد الأشياء أو النصوص حتى الآن."
+                )
+                return draft(message, "high", "current_frame_analysis_pending", [frame])
+        if intent == "spatial" and lang == "en":
+            frame = selection.current[0] if selection.current else None
+            neighbors = image_neighbors(frame, target, min_confidence=0.70) if frame else []
+            if not neighbors:
+                return draft("I can't reliably tell which objects are next to that in the current camera image.",
+                             "high", "spatial_relationship_uncertain", [frame] if frame else [])
+            items = t["and"].join(dict.fromkeys(item(d.label) for d in neighbors))
+            return draft(f"In the camera image, I can see {items} beside the {name(target)}.",
+                         "medium", "image_relative_adjacency", [frame], True)
+        if intent == "history" and (target is not None or is_history_presence_question(context.question_text)):
+            # Current frames never establish a past sighting. Absence in a bounded
+            # selection is only a report of non-detection, not proof of absence.
+            frames = selection.historical
+            reliable = [f for f in frames if f.detection_status in (None, "ok") and not f.quality_issues]
+            matching = [f for f in reliable if any(d.label == target and d.confidence >= 0.70
+                                                 for d in f.detections)]
+            possible = [f for f in reliable if any(d.label == target and 0.35 <= d.confidence < 0.70
+                                                 for d in f.detections)]
+            if history_trace.enabled():
+                history_trace.emit("historical_grounding", intent=intent, label=target,
+                    retrieval_notes=context.retrieval_notes, decisions=[{
+                        "frame_id": str(f.frame_id), "captured_at": f.captured_at,
+                        "rejections": (
+                            (["detection_not_observed"] if f.detection_status not in (None, "ok") else [])
+                            + (["historical_capture_quality"] if f.quality_issues else [])
+                            + (["requested_label_missing"] if not any(d.label == target for d in f.detections)
+                               else ["below_historical_confidence"] if not any(
+                                   d.label == target and d.confidence >= 0.70 for d in f.detections) else [])),
+                        "accepted": f in matching,
+                        "possible": f in possible,
+                        "tier": "confirmed" if f in matching else "possible" if f in possible else "unusable"
+                    } for f in frames])
+            if target is not None and matching:
+                sighting = matching[0]
+                return draft(t["history_found"].format(item=item(target), age=age(sighting)),
+                             "medium", "historical_object_seen", [sighting], True)
+            if target is not None and possible:
+                # Repeated frames, including distinct captures of a stationary
+                # scene, are correlated. Do not aggregate scores or promote them
+                # to confirmation. Cite one actual capture, using its own score.
+                sighting = max(possible, key=lambda f: (
+                    max(d.confidence for d in f.detections if d.label == target),
+                    f.captured_at, str(f.frame_id)))
+                return draft(t["history_possible"].format(item=item(target), age=age(sighting)),
+                             "high", "historical_object_possible", [sighting], True)
+            # Selection trims very weak detections. They still mean uncertainty,
+            # rather than evidence that the target was never detected.
+            historical_ids = {f.frame_id for f in frames}
+            weak_match = any(d.label == target for f in context.evidence_frames
+                             if f.frame_id in historical_ids for d in f.detections)
+            if target is None or not reliable or weak_match or context.retrieval_notes:
+                history_trace.emit("historical_uncertainty", target_missing=target is None,
+                    no_reliable_history=not reliable, weak_match=weak_match,
+                    retrieval_notes=context.retrieval_notes)
+                return draft(t["history_uncertain"],
+                             "high", "historical_presence_uncertain", [])
+            return draft(t["history_not_detected"].format(item=item(target)), "medium", "historical_object_not_detected",
+                         reliable, True)
         if not selection.frames:
             return draft(t["no_evidence"], "high", "no_evidence", [])
 
@@ -285,6 +380,14 @@ class GroundedTemplateProvider:
                 return draft(t["history_window_none"].format(window=span), "medium", "no_history_in_window", [])
             if not frames:
                 return draft(t["history_none"], "high", "no_history", [])
+            if lang == "en":
+                from app.services.grounding.history_summary import summarize_history
+                items, cited, uncertain = summarize_history(frames, name=name, age=age, item_ago=t["item_ago"])
+                if not items:
+                    return draft(t["history_uncertain"], "high", "historical_presence_uncertain", [])
+                return draft(t["history"].format(items=t["sep"].join(items)),
+                    "high" if uncertain else "medium",
+                    "historical_evidence_uncertain" if uncertain else "historical_evidence", cited, True, True)
             items = []
             for f in frames:
                 labels_here = [d.label for d in f.detections if target is None or d.label == target]
@@ -327,7 +430,7 @@ class GroundedTemplateProvider:
         frame = selection.current[0]
 
         if intent in ("read_text", "text_presence"):
-            if frame.ocr_status in ("unavailable", "failed"):
+            if frame.ocr_status in ("unavailable", "failed", "skipped"):
                 return draft(t["ocr_unavailable"], "high", "ocr_unavailable", [])
             lines = [
                 line
@@ -431,12 +534,15 @@ class GroundedTemplateProvider:
         for d in hits:
             by_pos[position(d.bbox)] = by_pos.get(position(d.bbox), 0) + 1
         pos_text = POSITION_TEXT[lang]
+        head = (
+            f"{len(hits)} {target if len(hits) == 1 else plural(target)}" if lang == "en"
+            else f"{display_label(target, 'ar')} ({len(hits)})"
+        )
         if len(by_pos) == 1:
-            items = describe_group(target, len(hits), next(iter(by_pos)), lang)
+            items = f"{head} {pos_text[next(iter(by_pos))]}"
         else:
             parts = [f"{n} {pos_text[p]}" for p, n in sorted(by_pos.items(), key=lambda kv: ("left", "middle", "right").index(kv[0]))]
             joined = t["sep"].join(parts[:-1]) + t["and"] + parts[-1]
-            head = f"{len(hits)} {plural(target)}" if lang == "en" else f"{display_label(target, 'ar')} ({len(hits)})"
             items = f"{head}: {joined}"
         level: UncertaintyLevel = "low" if min(d.confidence for d in hits) >= self._clear else "medium"
         return draft(t["count"].format(items=items, age=age(frame)), level, None, [frame], labels=True)

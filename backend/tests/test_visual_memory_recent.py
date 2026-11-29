@@ -64,9 +64,11 @@ class RowStore:
             return []
         self.reads.append((sql, params))
         if sql == RECENT_OBSERVATIONS:
-            sid, since, before, limit = params
-            rows = [o for o in self.obs.values() if o[1] == sid and since <= o[2] < before]
+            sid, since, before, now, cutoff, limit = params
+            rows = [o for o in self.obs.values()
+                    if o[1] == sid and since <= o[2] < before and o[4] > now and o[2] > cutoff]
             rows.sort(key=lambda o: (o[2], str(o[0])), reverse=True)
+            # Exercise the seven-column rolling-upgrade reconstruction path.
             # observation_id, captured_at, pipeline_version, width, height, det_status, ocr_status
             return [(o[0], o[2], o[5], o[6], o[7], o[8], o[9]) for o in rows[:limit]]
         if sql == RECENT_DETECTIONS:
@@ -105,7 +107,7 @@ def put(memory, ev) -> None:
     memory.record(ev, consent=consent(), session_active=True, retention=timedelta(hours=1), now=NOW)
 
 
-@pytest.mark.parametrize("make", [lambda: PostgresVisualMemory(RowStore()), InMemoryVisualMemory])
+@pytest.mark.parametrize("make", [lambda: PostgresVisualMemory(RowStore(), clock=lambda: NOW), InMemoryVisualMemory])
 def test_round_trip_time_range_and_pagination(make) -> None:
     memory = make()
     a, b = uuid4(), uuid4()
@@ -132,7 +134,7 @@ def test_round_trip_time_range_and_pagination(make) -> None:
 
 def test_postgres_reads_are_session_scoped_and_parameterised() -> None:
     store = RowStore()
-    memory = PostgresVisualMemory(store)
+    memory = PostgresVisualMemory(store, clock=lambda: NOW)
     sid = uuid4()
     put(memory, evidence(sid, 1))
     memory.recent(sid, limit=500)
@@ -143,7 +145,7 @@ def test_postgres_reads_are_session_scoped_and_parameterised() -> None:
 
 
 def test_postgres_empty_step_reports_unknown_provider() -> None:
-    memory = PostgresVisualMemory(RowStore())
+    memory = PostgresVisualMemory(RowStore(), clock=lambda: NOW)
     sid = uuid4()
     put(memory, evidence(sid, 1, labels=(), texts=()))
     frame = memory.recent(sid)[0]

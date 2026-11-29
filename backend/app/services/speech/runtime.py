@@ -91,6 +91,7 @@ class SpeechRuntime:
                     compute_type=s.stt_compute_type,
                     model_size=s.stt_model_size,
                     max_concurrent=s.voice_max_concurrent,
+                    speech_language_debug=s.speech_language_debug,
                 )
                 self._stt_status = SpeechComponent(s.stt_provider, "ready")
             except SpeechUnavailable as exc:

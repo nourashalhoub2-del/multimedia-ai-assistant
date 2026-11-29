@@ -132,11 +132,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your choice is recorded, but streaming is disabled and no media is transmitted.';
 
   @override
-  String get cameraNoCapture => 'No photos or videos are captured or saved.';
+  String get cameraNoCapture =>
+      'Image storage is optional and off by default. With your consent, selected face-blurred images may be stored locally on the backend computer for up to 180 seconds. Automatic blurring may miss faces; face recognition is not performed.';
 
   @override
   String get cameraNoTransfer =>
-      'Nothing is uploaded, streamed, or sent to the backend.';
+      'Camera video is sent to the private session room only with live-stream consent.';
 
   @override
   String get cameraNoAudio => 'The microphone is not used.';
@@ -665,7 +666,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cameraStreamingTransfer =>
-      'Live video is sent to the protected session room. ViewSense does not record or save it.';
+      'Live video is sent to the protected session room. Selected still images are stored only with separate image-storage consent.';
 
   @override
   String get cameraStreamingAudio =>
@@ -834,4 +835,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String historyAnswerLabel(String text) {
     return 'Answer: $text';
   }
+
+  @override
+  String get imageStorageConsent => 'Store selected images (optional)';
+
+  @override
+  String get imageStorageExplanation =>
+      'Selected images are stored locally on the backend computer for up to 180 seconds. Detected faces are blurred. Face recognition is not performed. Automatic blurring may miss faces. Turn this off during the session to delete stored images.';
+
+  @override
+  String get imageStorageUnavailable =>
+      'Image storage is unavailable or disabled on this backend. Camera use can continue.';
+
+  @override
+  String get imageStorageUpdateFailed =>
+      'Could not update image-storage consent. Your previous choice remains active. Try again.';
+
+  @override
+  String get imageStorageRevoked =>
+      'Image-storage consent withdrawn. Stored images have been deleted.';
 }

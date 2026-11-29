@@ -33,8 +33,10 @@ coverage/
 *.safetensors
 
 # Logs and temporary files
+/tmp/
 *.log
 *.tmp
+/scripts/start-viewsense-yoloworld.local.cmd
 
 # Editor / OS
 .vscode/

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 
 from app.config import Settings, get_settings
 from app.services.livekit.room_control import RoomController
@@ -192,6 +192,11 @@ def init_vlm_provider(provider: VlmProvider | None) -> None:
     _VLM_PROVIDER = provider
 
 
+def get_vlm_provider_optional():
+    """Inspect the existing runtime without creating or loading a model."""
+    return _VLM_PROVIDER
+
+
 def get_vlm_provider(settings: Annotated[Settings, Depends(get_settings)]) -> VlmProvider:
     global _VLM_PROVIDER
     desired = effective_vlm_provider_key(settings)
@@ -218,16 +223,36 @@ def get_question_service(
     settings: Annotated[Settings, Depends(get_settings)],
     memory: Annotated[VisualMemory | None, Depends(get_visual_memory_optional)] = None,
     ingestion: Annotated[object | None, Depends(get_frame_ingestion_optional)] = None,
+    registry: Annotated[SessionRegistry, Depends(get_session_registry)] = None,
+    request: Request = None,
 ) -> QuestionService:
     prepare = getattr(ingestion, "read_latest_text", None)
     analyze = getattr(ingestion, "analyze_latest_appearance", None)
+    wait = getattr(ingestion, "wait_for_current_frame", None)
+    current = getattr(ingestion, "current_frames", None)
+    authorize_images = None
+    images = None
+    if (request is not None and registry is not None
+            and settings.session_auth_mode == "enforced" and settings.private_image_storage_enabled):
+        images = getattr(request.app.state, "private_images", None)
+
+        def authorize_images(session_id):
+            from app.api.auth import _authenticate, authorize_session
+            authorize_session(_authenticate(request, registry), session_id, ("owner",))
+
     return QuestionService(
         store=store,
         vlm=vlm,
         settings=settings,
         visual_memory=memory,
+        historical_images=images,
+        authorize_historical_images=authorize_images,
         prepare_current_text=prepare if callable(prepare) else None,
         analyze_current_frame=analyze if callable(analyze) else None,
+        wait_for_current_frame=wait if callable(wait) else None,
+        current_frames=current if callable(current) else None,
+        filter_current_scene=getattr(ingestion, "filter_current_scene", None),
+        diagnostics=getattr(ingestion, "question_diagnostics", None),
     )
 
 

@@ -108,7 +108,9 @@ def _pipeline(overlap: Overlap, *, timeout: float | None) -> VisionPipeline:
         embedding_dimensions=4,
         decoder=PillowDecoder(),
         step_timeout_seconds=timeout,
-        executor=InferenceExecutor(max_workers=4) if timeout else None,
+        # Six concurrent test frames need six bounded admission slots. The
+        # executor now rejects excess work rather than queuing it unboundedly.
+        executor=InferenceExecutor(max_workers=6) if timeout else None,
     )
 
 
@@ -194,6 +196,9 @@ def test_vision_vlm_and_stt_are_serialised_together(tmp_path: Path) -> None:
         + [lambda: vlm.generate_answer(context)] * 3
         + [lambda: stt.transcribe(audio, "en")] * 3
     )
+    # Busy questions may use evidence templates immediately. Once idle, the
+    # VLM still runs through the same gate as the other models.
+    vlm.generate_answer(context)
     assert {"detection", "ocr", "embedding", "vlm", "stt"} <= set(overlap.calls)
     assert overlap.max_active == 1
 

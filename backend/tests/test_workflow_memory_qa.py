@@ -116,12 +116,20 @@ def frame(w, labels, seconds_later=1.0):
     w["detector"].next = [RawDetection(label, 0.9, box) for label, box in labels]
     _counter[0] += 1
     buf = io.BytesIO()
-    Image.new("RGB", (64, 48), (_counter[0] % 255, 40, 90)).save(buf, "PNG")
+    image = Image.new("RGB", (64, 48), (_counter[0] % 255, 40, 90))
+    # Sharp synthetic texture: uniform pixels correctly trigger the blur guard
+    # and cannot support the reliable-history assertions in this workflow.
+    for y in range(0, 48, 8):
+        for x in range(0, 64, 8):
+            if (x // 8 + y // 8) % 2 == 0:
+                image.paste((230, 230, 230), (x, y, x + 8, y + 8))
+    image.save(buf, "PNG")
     r = w["client"].post(
         f"/api/v1/sessions/{w['sid']}/frames", content=buf.getvalue(),
         headers={**w["auth"], "Content-Type": "image/png", "X-Captured-At": w["clock"].now.isoformat()},
     )
     assert r.status_code == 200, r.text
+    assert r.json()["quality_issues"] == [], r.json()
     return r.json()
 
 
@@ -148,7 +156,8 @@ def test_object_specific_history_and_never_invented(world) -> None:
     for _ in range(22):
         frame(world, [("chair", LEFT)])
     hist = ask(world, "When did you see the door?")
-    assert "door (" in hist["answer_text"] and "chair" not in hist["answer_text"]
+    assert "door" in hist["answer_text"] and "22 seconds ago" in hist["answer_text"]
+    assert "chair" not in hist["answer_text"]
     absent = ask(world, "Is there a person?")
     assert absent["uncertainty"]["reason_code"] == "object_not_detected"
     assert "Yes" not in absent["answer_text"]

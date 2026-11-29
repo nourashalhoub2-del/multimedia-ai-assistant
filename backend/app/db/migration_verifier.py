@@ -329,7 +329,10 @@ def _verify_file(path: Path, catalog: _Catalog) -> MigrationReport:
                 report.errors.append(f"ALTER TABLE on unknown table {table}")
             if column in FORBIDDEN_COLUMN_NAMES or column.startswith(_FORBIDDEN_COLUMN_PREFIXES):
                 report.errors.append(f"{table}: forbidden media/biometric/secret column {column}")
-            if definition.split()[0] == "bytea":
+            # Phase 7D authorizes one specific anonymized-image column only.
+            private_image = (version == "0009" and table == "visual_observations"
+                             and column == "anonymized_jpeg" and definition == "bytea null")
+            if definition.split()[0] == "bytea" and not private_image:
                 report.errors.append(f"{table}: binary column {column} (bytea) is not allowed")
             if "," in _strip_literals(definition):
                 report.errors.append("ALTER TABLE must add exactly one column per statement")

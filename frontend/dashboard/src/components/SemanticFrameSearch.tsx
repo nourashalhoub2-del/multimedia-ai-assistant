@@ -1,13 +1,32 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, type ApiErrorKind, type SemanticFrameMatch, type ViewerClient } from "../api/client";
 import { shortTime } from "../panels/dashboardView";
+import StoredObservationImage from "./StoredObservationImage";
+
+export function SemanticFrameResult({ match, client, imagesEnabled, sessionExpiresAt, onAuthError }: {
+  match: SemanticFrameMatch; client: ViewerClient; imagesEnabled: boolean; sessionExpiresAt: string;
+  onAuthError: (kind: ApiErrorKind) => void;
+}) {
+  return <li className="row">
+    <time dateTime={match.captured_at}>{shortTime(match.captured_at)}</time>
+    <span className="row-main">{match.objects.join(", ") || "No objects listed"}</span>
+    <span className="row-text" dir="auto">{match.text.join(" · ") || "No text listed"}</span>
+    <span className="chip">Cosine {match.similarity.toFixed(3)}</span>
+    {imagesEnabled && <StoredObservationImage client={client} observation={match}
+      enabled={imagesEnabled} sessionExpiresAt={sessionExpiresAt} onAuthError={onAuthError} hideUnavailable />}
+  </li>;
+}
 
 export function SemanticFrameSearch({
   client,
   onAuthError,
+  imagesEnabled,
+  sessionExpiresAt,
 }: {
   client: ViewerClient;
   onAuthError: (kind: ApiErrorKind) => void;
+  imagesEnabled: boolean;
+  sessionExpiresAt: string;
 }) {
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<SemanticFrameMatch[] | null>(null);
@@ -15,7 +34,10 @@ export function SemanticFrameSearch({
   const [error, setError] = useState<ApiErrorKind | null>(null);
   const inFlight = useRef<AbortController | null>(null);
 
-  useEffect(() => () => inFlight.current?.abort(), []);
+  useEffect(() => {
+    setMatches(null);
+    return () => inFlight.current?.abort();
+  }, [client]);
 
   async function search(event: FormEvent) {
     event.preventDefault();
@@ -28,6 +50,7 @@ export function SemanticFrameSearch({
     setError(null);
     try {
       const response = await client.searchFramesByMeaning(text, 12, controller.signal);
+      if (controller.signal.aborted) return;
       setMatches(response.matches);
     } catch (caught) {
       const kind = caught instanceof ApiError ? caught.kind : "invalid_response";
@@ -69,12 +92,8 @@ export function SemanticFrameSearch({
       {matches && matches.length > 0 && (
         <ol className="rows" aria-label="Semantic frame matches">
           {matches.map((match) => (
-            <li key={match.observation_id} className="row">
-              <time dateTime={match.captured_at}>{shortTime(match.captured_at)}</time>
-              <span className="row-main">{match.objects.join(", ") || "No objects listed"}</span>
-              <span className="row-text" dir="auto">{match.text.join(" · ") || "No text listed"}</span>
-              <span className="chip">{Math.round(match.similarity * 100)}% similar</span>
-            </li>
+            <SemanticFrameResult key={match.observation_id} match={match} client={client}
+              imagesEnabled={imagesEnabled} sessionExpiresAt={sessionExpiresAt} onAuthError={onAuthError} />
           ))}
         </ol>
       )}

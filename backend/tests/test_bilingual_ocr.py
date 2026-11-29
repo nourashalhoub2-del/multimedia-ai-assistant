@@ -21,6 +21,24 @@ def test_more_confident_english_reading_is_kept() -> None:
     assert [m.text for m in merged] == ["engineer"]
 
 
+@pytest.mark.parametrize('confidence', [float('nan'), float('inf'), -0.1, 1.1, True])
+@pytest.mark.parametrize('language,text', [('ar', 'خروج'), ('en', 'EXIT')])
+def test_bilingual_confidence_validation(confidence, language, text):
+    from app.services.vision.providers import InvalidProviderOutput, OcrConfig, normalize_ocr
+    with pytest.raises(InvalidProviderOutput):
+        normalize_ocr([_line(text, confidence, lang=language)], width=100, height=20,
+                      config=OcrConfig(languages=frozenset({'ar', 'en'})))
+
+
+def test_arabic_unicode_and_low_confidence_filtering():
+    from app.services.vision.providers import OcrConfig, normalize_ocr
+    lines = normalize_ocr([
+        _line('ا\u0654هلاً\u202e\nبكم', 0.95, lang='ar'),
+        _line('نص ضعيف', 0.49, lang='ar'),
+    ], width=100, height=20, config=OcrConfig(languages=frozenset({'ar', 'en'})))
+    assert [line.text for line in lines] == ['أهلاً بكم']
+
+
 def test_lines_found_by_one_model_only_are_kept() -> None:
     merged = merge_bilingual_ocr(
         [_line("I am not human", 0.9, box=(0, 50, 200, 70))],

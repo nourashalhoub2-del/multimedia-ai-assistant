@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-pytest_plugins = ("tests.test_capabilities_and_runtime",)
-
 from pathlib import Path
 
 from app.config import get_settings
 from app.services.speech.piper_readiness import assess_piper
+from tests.test_capabilities_and_runtime import make_client  # noqa: F401
 
 
 def test_assess_piper_none_when_tts_disabled(monkeypatch) -> None:

@@ -14,6 +14,15 @@ import 'package:viewsense_flutter/l10n/app_localizations.dart';
 import 'package:viewsense_flutter/widgets/voice_question_panel.dart';
 
 void main() {
+  test('Arabic voice failures never expose English transport enum names', () {
+    for (final failure in VoiceQuestionFailure.values) {
+      final message = voiceQuestionErrorMessage(failure, 'ar')!;
+      expect(RegExp(r'[\u0600-\u06ff]').hasMatch(message), isTrue);
+      expect(RegExp(r'[A-Za-z]').hasMatch(message), isFalse);
+    }
+    expect(voiceQuestionErrorMessage(VoiceQuestionFailure.rateLimited, 'en'), isNull);
+  });
+
   final sessionWithMic = OwnerSession(
     sessionId: '22222222-2222-4222-8222-222222222222',
     accessToken: 'token',
@@ -207,10 +216,12 @@ void main() {
         VoiceQuestionState state, {
         String? configurationError,
         String sttLanguageCode = 'en',
+        String uiLanguageCode = 'en',
       }) async {
         controller.state = state;
         await tester.pumpWidget(
           MaterialApp(
+            locale: Locale(uiLanguageCode),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: Scaffold(
@@ -240,6 +251,14 @@ void main() {
 
       await pump(const VoiceQuestionState(phase: VoiceQuestionPhase.thinking));
       expect(find.text('Thinking…'), findsOneWidget);
+
+      for (final detail in ['rateLimited', 'unknown_internal_error']) {
+        await pump(VoiceQuestionState(phase: VoiceQuestionPhase.error, detail: detail),
+            sttLanguageCode: 'ar', uiLanguageCode: 'ar');
+        expect(find.textContaining(detail), findsNothing);
+        expect(find.textContaining(detail == 'rateLimited'
+            ? 'يرجى الانتظار' : 'الأسئلة الصوتية غير متاحة'), findsOneWidget);
+      }
 
       await pump(
         const VoiceQuestionState(

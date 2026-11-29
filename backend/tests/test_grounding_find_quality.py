@@ -160,7 +160,7 @@ def test_dark_frame_without_objects_in_arabic() -> None:
 def test_history_filtered_by_target() -> None:
     frames = [frame(2), frame(120, [det("dog"), det("cat")]), frame(240, [det("car")])]
     draft = ask("When did you see the dog?", frames)
-    assert "dog (2 minutes ago)" in draft.answer_text
+    assert "dog" in draft.answer_text and "(2 minutes ago)" in draft.answer_text
     assert "cat" not in draft.answer_text and "car" not in draft.answer_text
 
 

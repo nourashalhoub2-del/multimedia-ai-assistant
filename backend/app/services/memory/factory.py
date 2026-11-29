@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 
 from app.config import Settings
 from app.services.memory.visual_memory import InMemoryVisualMemory, PostgresVisualMemory, VisualMemory
@@ -34,11 +35,12 @@ def create_postgres_visual_memory(settings: Settings) -> tuple[PostgresVisualMem
     from app.db.psycopg_adapter import connect_sql
 
     adapter, conn = connect_sql(settings.database_url.strip())
+    conn.autocommit = True
     logger.warning(
         "VISUAL_MEMORY_BACKEND=postgres: visual memory uses DATABASE_URL "
         "(development/test only until approved)."
     )
-    return PostgresVisualMemory(adapter), conn
+    return PostgresVisualMemory(adapter, retention=timedelta(seconds=settings.visual_memory_retention_seconds)), conn
 
 
 def visual_memory_kind(settings: Settings) -> str:

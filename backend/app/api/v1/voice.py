@@ -17,6 +17,8 @@ from __future__ import annotations
 import base64
 import logging
 import threading
+import time
+from app.core.datetime_utils import utc_now
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -124,6 +126,7 @@ async def voice_question(
     speak: bool = True,
     rate: Annotated[float, Query(ge=0.5, le=2.0)] = 1.0,
 ) -> VoiceAnswerResponse:
+    request_started, received_at = time.perf_counter(), utc_now()
     authorize_session(principal, session_id, ("owner",))
     ensure_answer_language_allowed(settings, answer_language)
     session = registry.get_session(session_id)
@@ -138,10 +141,6 @@ async def voice_question(
     if not decision.allowed:
         raise TooManyRequestsError("Too many voice questions.", retry_after_seconds=decision.retry_after_seconds,
                                    error="voice_rate_limited")
-    stt, tts = runtime.providers()
-    if stt is None:
-        raise ServiceUnavailableError("Speech recognition is not available.", error="stt_unavailable")
-    audio = await _read_audio(request)
     if not limits.slots.acquire(blocking=False):
         raise ServiceUnavailableError("Voice processing is at capacity.", error="voice_backpressure", retry_after_seconds=1)
 
@@ -152,11 +151,16 @@ async def voice_question(
             return False
         return current.status == "active" and current.consent.microphone
 
-    orchestrator = VoiceQuestionOrchestrator(
-        stt=stt, tts=tts if speak else None, answer_question=service.answer_question,
-        stt_timeout_seconds=settings.stt_timeout_seconds, tts_timeout_seconds=settings.tts_timeout_seconds,
-    )
     try:
+        stt, tts = await run_in_threadpool(runtime.providers)
+        if stt is None:
+            raise ServiceUnavailableError("Speech recognition is not available.", error="stt_unavailable")
+        audio = await _read_audio(request)
+        orchestrator = VoiceQuestionOrchestrator(
+            stt=stt, tts=tts if speak else None, answer_question=service.answer_question,
+            stt_timeout_seconds=settings.stt_timeout_seconds, tts_timeout_seconds=settings.tts_timeout_seconds,
+            request_received_at=received_at, request_started_at=request_started,
+        )
         result = await run_in_threadpool(
             orchestrator.ask, session_id=session_id, consent=session.consent, session_active=True,
             audio_wav=audio,
@@ -183,7 +187,8 @@ async def voice_question(
         raise ServiceUnavailableError("Speech recognition is not available.", error="stt_unavailable") from exc
     finally:
         limits.slots.release()
-        del audio
+        if "audio" in locals():
+            del audio
     logger.info("voice question: speech_error=%s", result.speech_error or "-")
 
     speech = None

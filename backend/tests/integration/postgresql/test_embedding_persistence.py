@@ -56,7 +56,7 @@ def test_clip_embedding_persisted_and_similarity_is_session_scoped(pg_conn, pg_s
     insert_assistant_session(pg_conn, sid_a)
     insert_assistant_session(pg_conn, sid_b)
     pg_conn.commit()
-    memory = PostgresVisualMemory(pg_sql)
+    memory = PostgresVisualMemory(pg_sql, clock=lambda: NOW)
     anchor = validate_embedding_vector([1.0] + [0.0] * 511, dimensions=512)
     near = validate_embedding_vector([0.99] + [0.01] + [0.0] * 510, dimensions=512)
     ev_anchor = _evidence(sid_a, anchor)
@@ -113,7 +113,7 @@ def test_real_openclip_checkpoint_produces_stored_vector(request: pytest.Fixture
             metadata_retention_seconds=3600,
             clock=lambda: NOW,
         )
-        memory = PostgresVisualMemory(pg_sql)
+        memory = PostgresVisualMemory(pg_sql, clock=lambda: NOW)
         session, _ = registry.create_session(consent)
         other_session, _ = registry.create_session(consent)
         evidence = FrameEvidence(
@@ -251,7 +251,7 @@ def test_real_openclip_text_sign_retrieves_exit_frame(real_openclip_postgres) ->
         consent = ConsentInput(policy_version="t", camera=True)
         session, _ = registry.create_session(consent)
         other_session, _ = registry.create_session(consent)
-        memory = PostgresVisualMemory(pg_sql)
+        memory = PostgresVisualMemory(pg_sql, clock=lambda: NOW)
 
         def store_image(owner, vector, captured_at):
             evidence = FrameEvidence(
@@ -344,7 +344,7 @@ def test_real_openclip_ranks_multiple_images_within_session(real_openclip_postgr
             pg_sql, pg_conn, session_ttl_seconds=3600, viewer_grant_ttl_seconds=600,
             max_viewer_grants=2, metadata_retention_seconds=3600, clock=lambda: NOW,
         )
-        memory = PostgresVisualMemory(pg_sql)
+        memory = PostgresVisualMemory(pg_sql, clock=lambda: NOW)
         session_a, _ = registry.create_session(consent)
         session_b, _ = registry.create_session(consent)
 
@@ -461,7 +461,7 @@ def test_real_historical_question_uses_eligible_frame(real_openclip_postgres) ->
         consent = ConsentInput(policy_version="t", camera=True)
         session, _ = registry.create_session(consent)
         other_session, _ = registry.create_session(consent)
-        memory = PostgresVisualMemory(pg_sql)
+        memory = PostgresVisualMemory(pg_sql, clock=lambda: NOW)
 
         def store_observation(owner, vector, minutes_ago):
             frame = FrameEvidence(
@@ -550,7 +550,7 @@ def test_real_historical_question_http_cites_eligible_frame(real_openclip_postgr
             pg_sql, pg_conn, session_ttl_seconds=3600, viewer_grant_ttl_seconds=600,
             max_viewer_grants=2, metadata_retention_seconds=3600, clock=fake_clock,
         )
-        memory = PostgresVisualMemory(pg_sql)
+        memory = PostgresVisualMemory(pg_sql, clock=lambda: NOW)
 
         def question_service() -> QuestionService:
             return QuestionService(

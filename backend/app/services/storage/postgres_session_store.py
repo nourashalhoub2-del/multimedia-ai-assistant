@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from app.schemas.evidence import FrameEvidence
@@ -27,7 +29,7 @@ INSERT_FRAME = (
 )
 REFRESH_FRAME = (
     "UPDATE session_store_frames SET captured_at = %s, evidence_json = %s::jsonb "
-    "WHERE session_id = %s AND frame_id = %s RETURNING frame_id"
+    "WHERE session_id = %s AND frame_id = %s AND captured_at <= %s AND captured_at > %s RETURNING frame_id"
 )
 TRIM_FRAMES = (
     "DELETE FROM session_store_frames AS f USING ("
@@ -40,12 +42,12 @@ DELETE_FRAMES = "DELETE FROM session_store_frames WHERE session_id = %s RETURNIN
 
 LIST_FRAMES = (
     "SELECT evidence_json FROM session_store_frames "
-    "WHERE session_id = %s AND (captured_at, frame_id) < (%s, %s) "
+    "WHERE session_id = %s AND captured_at > %s AND (captured_at, frame_id) < (%s, %s) "
     "ORDER BY captured_at DESC, frame_id DESC LIMIT %s"
 )
 LIST_FRAMES_HEAD = (
     "SELECT evidence_json FROM session_store_frames "
-    "WHERE session_id = %s "
+    "WHERE session_id = %s AND captured_at > %s "
     "ORDER BY captured_at DESC, frame_id DESC LIMIT %s"
 )
 
@@ -81,14 +83,22 @@ def _parse_question(row: tuple) -> QuestionResponse:
 class PostgresSessionStore:
     """Durable SessionStore: frame metadata JSON + Q&A records (session-scoped)."""
 
-    def __init__(self, connection: SqlConnection, *, max_frames_per_session: int = 500) -> None:
+    def __init__(self, connection: SqlConnection, *, max_frames_per_session: int = 500,
+                 retention: timedelta | None = None, clock: Callable[[], datetime] | None = None) -> None:
         if max_frames_per_session < 1:
             raise ValueError("max_frames_per_session must be >= 1")
         self._db = connection
         self._max_frames = max_frames_per_session
         self.evicted_frames = 0
+        self._retention = retention
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+
+    def _cutoff(self) -> datetime:
+        return self._clock() - self._retention if self._retention is not None else datetime(1970, 1, 1, tzinfo=timezone.utc)
 
     def add_frame(self, evidence: FrameEvidence) -> None:
+        if evidence.captured_at <= self._cutoff():
+            return
         payload = evidence.model_dump_json()
         with self._db.transaction():
             self._db.execute(
@@ -99,6 +109,8 @@ class PostgresSessionStore:
             self.evicted_frames += len(removed)
 
     def refresh_frame(self, evidence: FrameEvidence) -> bool:
+        if evidence.captured_at <= self._cutoff():
+            return False
         with self._db.transaction():
             rows = self._db.execute(
                 REFRESH_FRAME,
@@ -107,6 +119,8 @@ class PostgresSessionStore:
                     evidence.model_dump_json(),
                     evidence.session_id,
                     evidence.frame_id,
+                    evidence.captured_at,
+                    self._cutoff(),
                 ),
             )
         return bool(rows)
@@ -128,9 +142,9 @@ class PostgresSessionStore:
         fetch = limit + 1
         if cursor is not None:
             cur_time, cur_id = _decode_frame_cursor(cursor)
-            rows = self._db.execute(LIST_FRAMES, (session_id, cur_time, cur_id, fetch))
+            rows = self._db.execute(LIST_FRAMES, (session_id, self._cutoff(), cur_time, cur_id, fetch))
         else:
-            rows = self._db.execute(LIST_FRAMES_HEAD, (session_id, fetch))
+            rows = self._db.execute(LIST_FRAMES_HEAD, (session_id, self._cutoff(), fetch))
         evidence = [_parse_evidence(r) for r in rows]
         page = evidence[:limit]
         next_cursor = None
@@ -150,7 +164,7 @@ class PostgresSessionStore:
     ) -> list[FrameEvidence]:
         if limit < 1:
             raise ValueError("limit must be at least 1")
-        rows = self._db.execute(LIST_FRAMES_HEAD, (session_id, limit))
+        rows = self._db.execute(LIST_FRAMES_HEAD, (session_id, self._cutoff(), limit))
         return [_parse_evidence(r) for r in rows]
 
     def add_question_answer(self, record: QuestionResponse) -> None:

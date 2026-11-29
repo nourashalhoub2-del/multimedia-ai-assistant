@@ -330,6 +330,10 @@ Submit a user question for the current or recent session. Backend retrieves evid
 | `session_id` | UUID v4 | yes | |
 | `question_text` | string | yes | Echo |
 | `answer_text` | string | yes | Short answer for TTS; no safety navigation claims |
+| `answer_source` | string or null | additive | `template`, `generation`, `formatted_generation`, or `verified_enrichment`; null for legacy unrecorded provenance |
+| `generation_status` | string or null | additive | `not_requested`, `attempted`, `accepted`, `partial_verified`, `rejected`, or `fallback`; `accepted` means full generation; `partial_verified` means grounded baseline plus independently verified generated enrichment |
+| `fallback_reason` | string or null | additive | Reason for template fallback; also returned in history and diagnostics |
+| `generation_eligibility_reason` | string or null | additive | Scene eligibility, deterministic/quality gate, or precise runtime subreason (e.g. `insufficient_freshness_budget`, `frame_image_evidence_mismatch`, `model_load_failed`); also returned in history |
 | `language` | string | yes | Language of `answer_text` |
 | `uncertainty` | Uncertainty | yes | Always present |
 | `evidence_refs` | array of EvidenceRef | yes | May be empty if nothing retrieved |

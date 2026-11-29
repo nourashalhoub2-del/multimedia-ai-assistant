@@ -122,6 +122,7 @@ void main() {
         expect(call.headers['Authorization'], 'Bearer ${_owner.accessToken}');
         expect(call.query, containsPair('limit', '1'));
         expect(call.query, containsPair('order', 'desc'));
+        expect(call.query, containsPair('current', 'true'));
       },
     );
 

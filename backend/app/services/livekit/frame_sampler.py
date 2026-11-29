@@ -80,6 +80,7 @@ class SamplerLimits:
 
 @dataclass
 class SamplerMetrics:
+    received: int = 0
     sampled: int = 0
     dropped_queue_full: int = 0
     dropped_rate_limit: int = 0
@@ -93,6 +94,7 @@ class _SessionSamplerState:
     subscription: StreamSubscription | None = None
     last_sample_monotonic: float = 0.0
     last_ocr_monotonic: float | None = None
+    last_preview_monotonic: float | None = None
     pending: int = 0
 
 
@@ -106,6 +108,7 @@ class LiveKitFrameSampler:
         ingestion: FrameIngestionService,
         limits: SamplerLimits,
         ingest_worker: FrameIngestWorker | None = None,
+        analysis_interval_ms: int | None = None,
         clock: Callable[[], datetime] = utc_now,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -113,6 +116,7 @@ class LiveKitFrameSampler:
         self._ingestion = ingestion
         self._worker = ingest_worker
         self._limits = limits
+        self._analysis_interval = max(limits.sample_interval_ms, analysis_interval_ms or 0) / 1000.0
         self._clock = clock
         self._monotonic = monotonic
         self._lock = threading.Lock()
@@ -144,6 +148,7 @@ class LiveKitFrameSampler:
         return snap.consent.camera and snap.consent.live_stream
 
     def on_video_frame(self, subscription: StreamSubscription, packet: VideoFramePacket) -> None:
+        self.metrics.received += 1
         if not packet.image_bytes or len(packet.image_bytes) < 16:
             self.metrics.dropped_invalid += 1
             return
@@ -167,10 +172,23 @@ class LiveKitFrameSampler:
             if state is None or state.subscription != subscription:
                 self.metrics.dropped_invalid += 1
                 return
-            if now - state.last_sample_monotonic < self._limits.sample_interval_ms / 1000.0:
+            publish_preview = (state.last_preview_monotonic is None or
+                               now - state.last_preview_monotonic >= self._limits.sample_interval_ms / 1000.0)
+            if publish_preview:
+                state.last_preview_monotonic = now
+        submit_preview = getattr(self._worker, "submit_preview", None)
+        if publish_preview and callable(submit_preview):
+            submit_preview(FrameIngestJob(session_id, packet.image_bytes, packet.content_type,
+                                          packet.captured_at, False))
+        with self._lock:
+            state = self._sessions.get(session_id)
+            if state is None or state.subscription != subscription:
+                self.metrics.dropped_invalid += 1
+                return
+            if now - state.last_sample_monotonic < self._analysis_interval:
                 self.metrics.dropped_rate_limit += 1
                 return
-            if state.pending >= self._limits.queue_max:
+            if state.pending >= self._limits.queue_max and not callable(getattr(self._worker, "submit_live", None)):
                 self.metrics.dropped_queue_full += 1
                 return
             state.last_sample_monotonic = now
@@ -191,7 +209,8 @@ class LiveKitFrameSampler:
                 captured_at=packet.captured_at,
                 run_ocr=run_ocr,
             )
-            if not self._worker.submit(job):
+            submit = getattr(self._worker, "submit_live", self._worker.submit)
+            if not submit(job):
                 self.metrics.processed_failed += 1
                 self.metrics.dropped_queue_full += 1
                 with self._lock:
@@ -233,9 +252,13 @@ class LiveKitFrameSampler:
                 st = self._sessions.get(session_id)
                 if st is not None:
                     st.pending = max(0, st.pending - 1)
+                    if run_ocr:
+                        st.last_ocr_monotonic = self._monotonic()
 
     def _on_worker_complete(self, job: FrameIngestJob, stored: bool) -> None:
-        if stored:
+        if job.superseded:
+            pass  # replacement is neither model completion nor a processing failure
+        elif stored:
             self.metrics.processed_ok += 1
         else:
             self.metrics.processed_failed += 1
@@ -243,6 +266,11 @@ class LiveKitFrameSampler:
             state = self._sessions.get(job.session_id)
             if state is not None:
                 state.pending = max(0, state.pending - 1)
+                if job.run_ocr and not job.superseded:
+                    # Space slow OCR from completion. A start-based cadence
+                    # runs OCR on every frame when inference exceeds 5 s,
+                    # starving the intervening detection-only live captures.
+                    state.last_ocr_monotonic = self._monotonic()
 
 
 class InMemoryVideoTrackSource(VideoTrackSource):

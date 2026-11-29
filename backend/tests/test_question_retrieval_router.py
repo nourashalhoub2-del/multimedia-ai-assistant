@@ -17,7 +17,7 @@ VOCAB = frozenset({"chair", "door", "dog"})
     [
         ("Is there a chair?", True, False, "chair"),
         ("How many chairs did you see?", True, False, "chair"),
-        ("When did you see the dog in the last 10 minutes?", True, True, "dog"),
+        ("When did you see the dog in the last 10 minutes?", True, False, "dog"),
         ("What did you see in the last 5 minutes?", True, True, None),
         ("Did I see something similar before?", False, True, None),
         ("What changed since earlier?", False, True, None),

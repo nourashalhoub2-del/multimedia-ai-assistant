@@ -46,8 +46,8 @@
   "cameraConsentMicrophoneUnavailable": "Your choice is recorded, but this build never opens or records the microphone.",
   "cameraConsentStreaming": "Allow live streaming in this session.",
   "cameraConsentStreamingUnavailable": "Your choice is recorded, but streaming is disabled and no media is transmitted.",
-  "cameraNoCapture": "No photos or videos are captured or saved.",
-  "cameraNoTransfer": "Nothing is uploaded, streamed, or sent to the backend.",
+  "cameraNoCapture": "Image storage is optional and off by default. With your consent, selected face-blurred images may be stored locally on the backend computer for up to 180 seconds. Automatic blurring may miss faces; face recognition is not performed.",
+  "cameraNoTransfer": "Camera video is sent to the private session room only with live-stream consent.",
   "cameraNoAudio": "The microphone is not used.",
   "cameraConsentAcknowledge": "I understand and want to use the local camera preview.",
   "cameraAgreeAndStart": "Agree and start local preview",
@@ -213,7 +213,7 @@
   "cameraConsentBodyStreaming": "Choose each permission separately. Starting creates a protected backend session. With live stream on, camera video is sent to that session's private room.",
   "cameraConsentStreamingAvailable": "Video is sent live to this session's private room until you press Stop or leave the app.",
   "cameraConsentMicrophoneStreaming": "Used only with live stream on: microphone audio is then sent to the session room.",
-  "cameraStreamingTransfer": "Live video is sent to the protected session room. ViewSense does not record or save it.",
+  "cameraStreamingTransfer": "Live video is sent to the protected session room. Selected still images are stored only with separate image-storage consent.",
   "cameraStreamingAudio": "Microphone audio is included in the live stream.",
   "cameraAgreeAndStartStream": "Agree and start live stream",
   "cameraStreamConnectErrorTitle": "Live stream could not start",
@@ -264,5 +264,10 @@
   "historyQuestionLabel": "Question: {text}",
   "@historyQuestionLabel": { "placeholders": { "text": { "type": "String" } } },
   "historyAnswerLabel": "Answer: {text}",
-  "@historyAnswerLabel": { "placeholders": { "text": { "type": "String" } } }
+  "@historyAnswerLabel": { "placeholders": { "text": { "type": "String" } } },
+  "imageStorageConsent": "Store selected images (optional)",
+  "imageStorageExplanation": "Selected images are stored locally on the backend computer for up to 180 seconds. Detected faces are blurred. Face recognition is not performed. Automatic blurring may miss faces. Turn this off during the session to delete stored images.",
+  "imageStorageUnavailable": "Image storage is unavailable or disabled on this backend. Camera use can continue.",
+  "imageStorageUpdateFailed": "Could not update image-storage consent. Your previous choice remains active. Try again.",
+  "imageStorageRevoked": "Image-storage consent withdrawn. Stored images have been deleted."
 }

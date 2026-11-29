@@ -44,8 +44,8 @@
   "cameraConsentMicrophoneUnavailable": "يتم تسجيل اختيارك، لكن هذه النسخة لا تفتح الميكروفون ولا تسجله.",
   "cameraConsentStreaming": "السماح بالبث المباشر في هذه الجلسة.",
   "cameraConsentStreamingUnavailable": "يتم تسجيل اختيارك، لكن البث معطل ولا يتم إرسال أي وسائط.",
-  "cameraNoCapture": "لا يتم التقاط الصور أو الفيديو أو حفظها.",
-  "cameraNoTransfer": "لا يتم رفع أي شيء أو بثه أو إرساله إلى الخادم.",
+  "cameraNoCapture": "حفظ الصور اختياري ومعطل افتراضياً. بموافقتك، قد تُحفظ صور مختارة مع طمس الوجوه محلياً على حاسوب الخادم لمدة تصل إلى 180 ثانية. قد يفوت الطمس التلقائي بعض الوجوه؛ لا يُجرى التعرف على هويتها.",
+  "cameraNoTransfer": "يُرسل فيديو الكاميرا إلى غرفة الجلسة الخاصة فقط بموافقتك على البث المباشر.",
   "cameraNoAudio": "لا يتم استخدام الميكروفون.",
   "cameraConsentAcknowledge": "أفهم ذلك وأريد استخدام معاينة الكاميرا المحلية.",
   "cameraAgreeAndStart": "الموافقة وبدء المعاينة المحلية",
@@ -228,7 +228,7 @@
   "@cameraConsentStreamingAvailable": { "description": "DRAFT Arabic translation — pending native-speaker review" },
   "cameraConsentMicrophoneStreaming": "يُستخدم فقط عند تفعيل البث المباشر: يُرسل صوت الميكروفون حينها إلى غرفة الجلسة.",
   "@cameraConsentMicrophoneStreaming": { "description": "DRAFT Arabic translation — pending native-speaker review" },
-  "cameraStreamingTransfer": "يُرسل الفيديو المباشر إلى غرفة الجلسة المحمية. لا يسجّله ViewSense ولا يحفظه.",
+  "cameraStreamingTransfer": "يُرسل الفيديو المباشر إلى غرفة الجلسة المحمية. لا تُحفظ صور ثابتة مختارة إلا بموافقة منفصلة على حفظ الصور.",
   "@cameraStreamingTransfer": { "description": "DRAFT Arabic translation — pending native-speaker review" },
   "cameraStreamingAudio": "صوت الميكروفون مُضمَّن في البث المباشر.",
   "@cameraStreamingAudio": { "description": "DRAFT Arabic translation — pending native-speaker review" },
@@ -287,5 +287,10 @@
   "historyQuestionLabel": "السؤال: {text}",
   "@historyQuestionLabel": { "placeholders": { "text": { "type": "String" } } },
   "historyAnswerLabel": "الإجابة: {text}",
-  "@historyAnswerLabel": { "placeholders": { "text": { "type": "String" } } }
+  "@historyAnswerLabel": { "placeholders": { "text": { "type": "String" } } },
+  "imageStorageConsent": "حفظ صور مختارة (اختياري)",
+  "imageStorageExplanation": "تُحفظ صور مختارة محلياً على حاسوب الخادم لمدة تصل إلى 180 ثانية. تُطمس الوجوه المكتشفة. لا يُجرى التعرف على هوية الوجوه. قد يفوت الطمس التلقائي بعض الوجوه. أوقف هذا الخيار أثناء الجلسة لحذف الصور المحفوظة.",
+  "imageStorageUnavailable": "حفظ الصور غير متاح أو معطل على هذا الخادم. يمكنك متابعة استخدام الكاميرا.",
+  "imageStorageUpdateFailed": "تعذر تحديث الموافقة على حفظ الصور. يبقى خيارك السابق سارياً. حاول مجدداً.",
+  "imageStorageRevoked": "سُحبت الموافقة على حفظ الصور وحُذفت الصور المحفوظة."
 }

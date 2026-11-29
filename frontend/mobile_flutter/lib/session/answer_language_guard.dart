@@ -6,15 +6,19 @@ class AnswerLanguageGuard {
 
   final BackendCapabilities? _capabilities;
 
-  /// Uses the backend report when present. When absent, only English requests
-  /// are offered (fail closed for Arabic and other locales).
+  /// Requires advertised availability and certification or explicit draft status.
+  /// When absent, only English requests are offered.
   bool canRequestAnswersIn(String languageCode) {
     final caps = _capabilities;
     if (caps == null) return languageCode == 'en';
-    return caps.isAnswerGenerationCertified(languageCode);
+    return caps.answerLanguages.contains(languageCode) &&
+        (caps.isAnswerGenerationCertified(languageCode) ||
+            caps.certificationStatus(languageCode) ==
+                'draft_provider_only_not_benchmarked');
   }
 
-  bool get hasBackendCertificationReport => _capabilities?.hasAnswerCertificationReport ?? false;
+  bool get hasBackendCertificationReport =>
+      _capabilities?.hasAnswerCertificationReport ?? false;
 }
 
 String certificationDisplayLabel(

@@ -36,6 +36,38 @@ void main() {
     expect(answer.answerText, 'A sign is visible.');
     expect(answer.speechWavBase64, 'UklGRg==');
   });
+  test(
+    'Arabic speech requests an Arabic answer and preserves returned Arabic',
+    () async {
+      final client = VoiceQuestionClient(
+        apiBaseUrl: 'http://127.0.0.1:8000/api/v1/',
+        httpClient: MockClient((request) async {
+          expect(request.url.queryParameters['language'], 'ar');
+          expect(request.url.queryParameters['answer_language'], 'ar');
+          return http.Response(
+            jsonEncode({
+              'transcript': 'ماذا ترى؟',
+              'answer': {
+                'session_id': session.sessionId,
+                'answer_text': 'أرى زجاجة.',
+                'language': 'ar',
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      );
+      final answer = await client.askWithWav(
+        session,
+        wavBytes: const [1],
+        sttLanguageCode: 'ar',
+        answerLanguageCode: 'ar',
+      );
+      expect(answer.language, 'ar');
+      expect(answer.answerText, 'أرى زجاجة.');
+    },
+  );
 
   test('askWithWav posts wav body with bearer', () async {
     final client = VoiceQuestionClient(
@@ -48,10 +80,7 @@ void main() {
           request.url.path,
           '/api/v1/sessions/${session.sessionId}/voice-questions',
         );
-        expect(
-          request.url.query,
-          'language=en&answer_language=en&speak=true',
-        );
+        expect(request.url.query, 'language=en&answer_language=en&speak=true');
         return http.Response(
           jsonEncode({
             'transcript': 'hi',
@@ -121,6 +150,9 @@ void main() {
       voiceNotUnderstoodMessage(VoiceQuestionFailure.languageMismatch, 'ar'),
       'عذرًا، لم أفهم. يرجى التحدث بالعربية.',
     );
-    expect(voiceNotUnderstoodMessage(VoiceQuestionFailure.rateLimited, 'en'), isNull);
+    expect(
+      voiceNotUnderstoodMessage(VoiceQuestionFailure.rateLimited, 'en'),
+      isNull,
+    );
   });
 }

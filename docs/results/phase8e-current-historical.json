@@ -1,0 +1,83 @@
+{
+  "threads_after_full_load": 1,
+  "trial_threads": 4,
+  "deadline": 6,
+  "rows": [
+    {
+      "fixture": "office_clean",
+      "path": "current",
+      "effective_threads": 4,
+      "max_new_tokens": 32,
+      "timeout_seconds": 6.0,
+      "raw_answer": "In this image, there is a chair in the center.",
+      "generated_tokens": 13,
+      "input_tokens": 132,
+      "image_tokens": 64,
+      "seconds": 3.024137400003383,
+      "decision": "model_answer",
+      "answer": "I can see a chair, detected with high confidence.",
+      "source": "formatted_generation",
+      "outcome": "accepted",
+      "threads_restored": 1
+    },
+    {
+      "fixture": "laptop_clean",
+      "path": "current",
+      "effective_threads": 4,
+      "max_new_tokens": 32,
+      "timeout_seconds": 6.0,
+      "raw_answer": "In this image, there is a table in the foreground. On the table, there is a laptop.",
+      "generated_tokens": 22,
+      "input_tokens": 135,
+      "image_tokens": 64,
+      "seconds": 3.4565104999928735,
+      "decision": "model_rejected:weak_object_cited",
+      "answer": "Limited answer, the local vision model did not answer. I can see a laptop in the middle and a dining table in the middle (camera view from 3 seconds ago).",
+      "source": "template",
+      "outcome": "rejected",
+      "threads_restored": 1
+    },
+    {
+      "fixture": "office_clean",
+      "path": "historical",
+      "effective_threads": 4,
+      "max_new_tokens": 32,
+      "timeout_seconds": 6.0,
+      "raw_answer": "In this image there is a chair.",
+      "generated_tokens": 9,
+      "input_tokens": 132,
+      "image_tokens": 64,
+      "seconds": 2.790835399995558,
+      "decision": "historical_model_answer",
+      "answer": "Earlier image (30 seconds ago): In this image there is a chair.",
+      "source": "generation",
+      "outcome": "accepted",
+      "threads_restored": 1
+    },
+    {
+      "fixture": "laptop_clean",
+      "path": "historical",
+      "effective_threads": 4,
+      "max_new_tokens": 32,
+      "timeout_seconds": 6.0,
+      "raw_answer": "In this image, there is a laptop placed on a table.",
+      "generated_tokens": 14,
+      "input_tokens": 132,
+      "image_tokens": 64,
+      "seconds": 3.043258899997454,
+      "decision": "historical_model_rejected:ungrounded_object",
+      "answer": "Earlier I saw: laptop (30 seconds ago), dining table (30 seconds ago).",
+      "source": "template",
+      "outcome": "rejected",
+      "threads_restored": 1
+    }
+  ],
+  "peak_process_mib": 3009.83203125,
+  "acceptance": {
+    "raw_historical": 1,
+    "formatted_current": 1,
+    "rejected_fallback": 2,
+    "timeouts": 0,
+    "scope": "four-thread test-only correction; no application activation"
+  }
+}

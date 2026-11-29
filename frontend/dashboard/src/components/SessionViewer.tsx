@@ -52,6 +52,7 @@ import {
   credentialValidationError,
   initialBackendAddress,
   sessionIdValidationError,
+  validatedCombinedValues,
   type ConnectField,
 } from "./connectForm";
 
@@ -86,6 +87,7 @@ const AUTO_REFRESH_MS = assertPollIntervalMs(DEFAULT_SESSION_POLL_MS);
 const STATE_TEXT: Record<ComponentState["state"], string> = {
   not_configured: "Off",
   not_loaded: "Not loaded",
+  loading: "Loading",
   ready: "Ready",
   unavailable: "Unavailable",
 };
@@ -160,8 +162,8 @@ export default function SessionViewer() {
   }
 
   const acceptCombined = useCallback((text: string) => {
-    const values = connectValuesFromPaste("combined", text);
-    if (!values.sessionId || !values.credential) return false;
+    const values = validatedCombinedValues(text);
+    if (!values?.sessionId || !values.credential) return false;
     setSessionId(values.sessionId);
     setCredential(values.credential);
     setCombined("");
@@ -293,6 +295,7 @@ export default function SessionViewer() {
       const next = createViewerClient({ baseUrl, sessionId, credential: trimmedCredential });
       setViewerBearer(trimmedCredential);
       setClient(next);
+      setScanningQr(false);
       setCredential("");
       setAutoRefresh(true);
       void load(next);
@@ -302,6 +305,8 @@ export default function SessionViewer() {
   }
 
   function disconnect() {
+    setScanningQr(false);
+    setCombined("");
     loadGeneration.current += 1;
     inFlight.current?.abort();
     setClient(null);
@@ -513,9 +518,13 @@ export default function SessionViewer() {
               }
             />
 
-            <EvidenceTimeline client={client} refreshToken={data.loadedAt.getTime()} onAuthError={onTimelineAuthError} />
+            <EvidenceTimeline client={client} refreshToken={data.loadedAt.getTime()} onAuthError={onTimelineAuthError}
+              imagesEnabled={sessionActive && data.session.consent.camera && data.session.consent.image_storage === true}
+              sessionExpiresAt={data.session.expires_at} />
 
-            <SemanticFrameSearch client={client} onAuthError={onTimelineAuthError} />
+            <SemanticFrameSearch client={client} onAuthError={onTimelineAuthError}
+              imagesEnabled={sessionActive && data.session.consent.camera && data.session.consent.image_storage === true}
+              sessionExpiresAt={data.session.expires_at} />
 
             <details className="card advanced">
               <summary>Advanced</summary>
@@ -531,6 +540,12 @@ export default function SessionViewer() {
                       <Fact label="Frame analysis">{caps.frame_ingestion_enabled ? "On (development)" : "Off"}</Fact>
                       <Fact label="Streaming">{caps.media_streaming_enabled ? "On" : "Off"}</Fact>
                       <Fact label="Answers">{caps.answer_provider} ({caps.answer_languages.join(", ")})</Fact>
+                      {caps.vision_language_model && (
+                        <Fact label="Vision language model">
+                          {describeComponent(caps.vision_language_model)}
+                          {caps.generation_worker_busy ? " — request in progress" : " — idle"}
+                        </Fact>
+                      )}
                       {caps.answer_language_certification && (
                         <Fact label="Certification">
                           {Object.entries(caps.answer_language_certification)

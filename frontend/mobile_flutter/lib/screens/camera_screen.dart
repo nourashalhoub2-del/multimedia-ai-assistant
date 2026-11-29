@@ -149,12 +149,16 @@ class _CameraScreenState extends State<CameraScreen>
   LocalCameraSession? _session;
   OwnerSession? _ownerSession;
   Timer? _expiryTimer;
+  Timer? _observationExpiry;
   _CameraPhase _phase = _CameraPhase.consent;
   SessionFailure? _sessionFailure;
   Duration? _retryAfter;
   bool _cameraConsent = false;
   bool _microphoneConsent = false;
   bool _streamingConsent = false;
+  bool _imageStorageConsent = false;
+  bool _imageStorageUpdateInFlight = false;
+  String? _imageStorageStatus;
   int _operation = 0;
   final GlobalKey _viewfinderKey = GlobalKey();
 
@@ -262,16 +266,25 @@ class _CameraScreenState extends State<CameraScreen>
         !_liveKitPublisher.isConnected) {
       return;
     }
+    _observationExpiry?.cancel();
+    if (observation != null && !freshCurrentObservation(observation, DateTime.now())) observation = null;
+    final current = observation;
+    if (current != null) {
+      final remaining = current.capturedAt.add(const Duration(seconds: 15)).difference(DateTime.now().toUtc());
+      _observationExpiry = Timer(remaining.isNegative ? Duration.zero : remaining, () {
+        if (mounted && identical(_latestObservation, current)) _handleObservation(null);
+      });
+    }
     setState(() {
-      _latestObservation = observation;
-      if (_latestAlert?.type == 'proximity' && (observation == null ||
-          !freshWarningObservation(observation, DateTime.now()) ||
-          !observation.detections.any(largeInView))) {
+      _latestObservation = current;
+      if (_latestAlert?.type == 'proximity' && (current == null ||
+          !freshWarningObservation(current, DateTime.now()) ||
+          !current.detections.any(largeInView))) {
         _latestAlert = null;
       }
     });
-    if (_announceObjects && observation != null) {
-      unawaited(_announceNewEvidence(observation));
+    if (_announceObjects && current != null) {
+      unawaited(_announceNewEvidence(current));
     }
   }
 
@@ -289,7 +302,7 @@ class _CameraScreenState extends State<CameraScreen>
       return;
     }
     // Don't interrupt an answer or a text reading that is still being spoken.
-    if (_answerPlayback.isPlaying || _readTextInFlight) return;
+    if (_answerPlayback.isPlaying || _readTextInFlight || _alertAnnouncer.isAnnouncing) return;
     final l10n = AppLocalizations.of(context);
     final messages = <String>[
       if (labels.isNotEmpty)
@@ -465,6 +478,7 @@ class _CameraScreenState extends State<CameraScreen>
         camera: _cameraConsent,
         microphone: _microphoneConsent,
         liveStream: _streamingConsent,
+        imageStorage: _imageStorageConsent,
       );
       owner = await _sessionGateway.create(consent);
       if (!_isCurrent(operation)) {
@@ -617,6 +631,65 @@ class _CameraScreenState extends State<CameraScreen>
     }
   }
 
+  Future<void> _updateImageStorage(bool value) async {
+    final owner = _ownerSession;
+    if (owner == null || _imageStorageUpdateInFlight) return;
+    setState(() {
+      _imageStorageUpdateInFlight = true;
+      _imageStorageStatus = null;
+    });
+    try {
+      final updated = await _sessionGateway.replaceConsent(
+        owner, owner.consent.copyWith(imageStorage: value),
+      );
+      if (!mounted || !identical(_ownerSession, owner)) return;
+      setState(() {
+        _setOwnerSession(updated);
+        _imageStorageConsent = value;
+        _imageStorageStatus = value ? null : 'revoked';
+      });
+    } on Object {
+      if (mounted && identical(_ownerSession, owner)) {
+        setState(() => _imageStorageStatus = 'failed');
+      }
+    } finally {
+      if (mounted) setState(() => _imageStorageUpdateInFlight = false);
+    }
+  }
+
+  Widget _imageStorageSwitch(AppLocalizations l10n, {bool active = false}) {
+    final value = active
+        ? _ownerSession?.consent.imageStorage == true
+        : _imageStorageConsent;
+    final available = _capabilities?.imageStorageEnabled == true;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          key: Key(active ? 'camera-image-storage-active' : 'camera-consent-image-storage'),
+          contentPadding: EdgeInsetsDirectional.zero,
+          title: Text(l10n.imageStorageConsent),
+          subtitle: Text(l10n.imageStorageExplanation),
+          value: value,
+          onChanged: _phase == _CameraPhase.starting ||
+                  _imageStorageUpdateInFlight || (!available && !value)
+              ? null
+              : active
+                  ? (next) => unawaited(_updateImageStorage(next))
+                  : (next) => setState(() => _imageStorageConsent = next),
+        ),
+        if (!available) Text(l10n.imageStorageUnavailable),
+        if (active && _imageStorageStatus != null)
+          Semantics(
+            liveRegion: true,
+            child: Text(_imageStorageStatus == 'revoked'
+                ? l10n.imageStorageRevoked
+                : l10n.imageStorageUpdateFailed),
+          ),
+      ],
+    );
+  }
+
   Future<void> _stopPreview() async {
     final (session, owner) = _detachSessions();
     if (mounted) {
@@ -631,12 +704,14 @@ class _CameraScreenState extends State<CameraScreen>
     final camera = _cameraConsent;
     final microphone = _microphoneConsent;
     final streaming = _streamingConsent;
+    final imageStorage = _imageStorageConsent;
     await _stopPreview();
     if (!mounted) return;
     setState(() {
       _cameraConsent = camera;
       _microphoneConsent = microphone;
       _streamingConsent = streaming;
+      _imageStorageConsent = imageStorage;
     });
     await _startPreview();
   }
@@ -649,6 +724,7 @@ class _CameraScreenState extends State<CameraScreen>
     unawaited(_warningSoundOutput.stop());
     _alertPoller.stop();
     _latestObservation = null;
+    _observationExpiry?.cancel();
     _latestAlert = null;
     _announcementDeduplicator.clear();
     _textAnnouncementDeduplicator.clear();
@@ -661,6 +737,8 @@ class _CameraScreenState extends State<CameraScreen>
     final owner = _ownerSession;
     _session = null;
     _setOwnerSession(null);
+    _imageStorageConsent = false;
+    _imageStorageStatus = null;
     _cameraConsent = false;
     _microphoneConsent = false;
     _streamingConsent = false;
@@ -806,6 +884,7 @@ class _CameraScreenState extends State<CameraScreen>
 
   @override
   void dispose() {
+    _observationExpiry?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _preferences.removeListener(_handlePreferencesChanged);
     _liveKitPublisher.phaseNotifier.removeListener(
@@ -892,6 +971,7 @@ class _CameraScreenState extends State<CameraScreen>
               DetectionOverlay(
                 detections: _latestObservation!.detections,
                 ocrLines: _latestObservation!.ocrLines,
+                sourceSize: _latestObservation!.sourceSize,
                 labelTranslations: _labelLocalizer.arabicLabels,
                 languageCode: Localizations.localeOf(context).languageCode,
                   warnLargeObjects: _serverAlertsEnabled && _preferences.automaticWarnings &&
@@ -1051,6 +1131,7 @@ class _CameraScreenState extends State<CameraScreen>
         },
       ),
       if (_ownerSession case final owner?) ...[
+        _imageStorageSwitch(l10n, active: true),
         const SizedBox(height: 16),
         VoiceQuestionPanel(
           session: owner,
@@ -1128,14 +1209,7 @@ class _CameraScreenState extends State<CameraScreen>
     if (streaming) {
       final livePreview = _liveKitPublisher.buildPreview();
       if (livePreview != null) {
-        return FittedBox(
-          fit: BoxFit.cover,
-          clipBehavior: Clip.hardEdge,
-          child: SizedBox(
-            width: _kPreviewLayoutWidth,
-            child: ExcludeSemantics(child: livePreview),
-          ),
-        );
+        return ExcludeSemantics(child: livePreview);
       }
       return const Center(child: CircularProgressIndicator(strokeWidth: 2));
     }
@@ -1240,6 +1314,7 @@ class _CameraScreenState extends State<CameraScreen>
                     : l10n.cameraConsentStreamingUnavailable,
               ),
             ),
+            _imageStorageSwitch(l10n),
             if (errorMessage != null) ...[
               const SizedBox(height: 8),
               _StatusMessage(

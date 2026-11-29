@@ -3,8 +3,8 @@
 Arabic STT/TTS may be configured independently; **answer** certification
 requires VLM + speech benchmarks (tasks 21, 33, 34, 47).
 
-``supported_answer_languages`` is certified-only (generation gate). Provider
-draft capability is exposed separately via ``answer_language_certification``.
+Draft grounded Arabic can be explicitly enabled for validation without claiming
+certification. Certification remains separate from permitted answer languages.
 """
 
 from __future__ import annotations
@@ -33,6 +33,8 @@ def provider_draft_answer_languages(settings: Settings) -> frozenset[str]:
 
 def supported_answer_languages(settings: Settings) -> frozenset[str]:
     """Authoritative gate for ``POST /questions`` and voice answer generation."""
+    if settings.arabic_answer_draft_enabled and settings.vlm_provider in {"grounded", "local_smol"}:
+        return certified_answer_languages(settings) | {"ar"}
     return certified_answer_languages(settings)
 
 CERTIFIED = "certified"
@@ -59,17 +61,13 @@ def answer_language_certification(settings: Settings) -> dict[str, str]:
 def unsupported_language_message(settings: Settings, language: str) -> str:
     certified = certified_answer_languages(settings)
     if language == "ar" and "ar" not in certified:
-        provider = settings.vlm_provider.strip().lower()
         if "ar" in provider_draft_answer_languages(settings):
             return (
-                "Arabic answer generation is not certified for this deployment "
-                f"(VLM_PROVIDER={provider}; ARABIC_ANSWER_CERTIFIED=false). "
-                "Speech recognition may still accept Arabic audio; use language 'en' for answers "
-                "until tasks 21, 33, 34, and 47 pass."
+                "الإجابات العربية غير مفعّلة في هذا الإعداد بعد. "
+                "قد يتعرف النظام على الكلام العربي، لكن الإجابات متاحة بالإنجليزية حالياً."
             )
         return (
-            "Arabic answer path is not certified for the current deployment "
-            f"(VLM_PROVIDER={provider}). Use language 'en'."
+            "الإجابات العربية غير متاحة في الإعداد الحالي. الإجابات متاحة بالإنجليزية حالياً."
         )
     return (
         f"Language '{language}' is not supported by the current VLM "

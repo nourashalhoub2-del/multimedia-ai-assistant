@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart'
-    show CameraPosition, VideoParametersPresets;
+    show CameraPosition;
 import 'package:viewsense_flutter/camera/local_camera.dart';
 import 'package:viewsense_flutter/api/live_detections.dart';
 import 'package:viewsense_flutter/api/session_data_client.dart';
@@ -310,14 +310,12 @@ Future<void> _startStreaming(WidgetTester tester) async {
 }
 
 void main() {
-  test('LiveKit publishes the BACK camera at 720p / 24 fps', () {
+  test('LiveKit publishes the BACK camera at 540p / 12 fps', () {
     final capture = kPublisherRoomOptions.defaultCameraCaptureOptions;
     expect(capture.cameraPosition, CameraPosition.back);
-    expect(
-      capture.params.dimensions,
-      VideoParametersPresets.h720_169.dimensions,
-    );
-    expect(capture.maxFrameRate, 24);
+    expect(capture.params.dimensions.width, 960);
+    expect(capture.params.dimensions.height, 540);
+    expect(capture.maxFrameRate, 12);
   });
 
   testWidgets('Read text speaks every usable line with its language', (
@@ -325,6 +323,14 @@ void main() {
   ) async {
     final h = _Harness(streaming: true);
     await _pump(tester, h);
+    await _startStreaming(tester);
+    await _tap(tester, const Key('camera-read-text'));
+    expect(h.playback.spoken, ['en:EXIT MAIN HALL', 'ar:خروج']);
+  });
+
+  testWidgets('Arabic UI reads recognized Arabic without translating mixed text', (tester) async {
+    final h = _Harness(streaming: true);
+    await _pump(tester, h, locale: const Locale('ar'));
     await _startStreaming(tester);
     await _tap(tester, const Key('camera-read-text'));
     expect(h.playback.spoken, ['en:EXIT MAIN HALL', 'ar:خروج']);

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from datetime import timedelta
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
 
@@ -106,7 +107,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from app.services.sessions.postgres_registry import PostgresSessionRegistry
 
         if isinstance(registry, PostgresSessionRegistry):
-            visual_memory = registry.build_visual_memory()
+            visual_memory = registry.build_visual_memory(
+                retention=timedelta(seconds=settings.visual_memory_retention_seconds))
             pg_visual_conn = None  # closed with registry.close()
         else:
             visual_memory, pg_visual_conn = create_postgres_visual_memory(settings)
@@ -114,12 +116,27 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         visual_memory = create_in_memory_visual_memory(settings)
     app.state.pg_visual_memory_conn = pg_visual_conn
     init_visual_memory(visual_memory)
+    from app.services.sessions.postgres_registry import PostgresSessionRegistry
+    from app.services.memory.visual_memory import PostgresVisualMemory
+    from app.services.storage.private_images import PrivateImageStorage
+    from app.db.psycopg_adapter import connect_sql
+
+    images = None
+    if isinstance(registry, PostgresSessionRegistry) and isinstance(visual_memory, PostgresVisualMemory):
+        images = PrivateImageStorage(lambda: connect_sql(settings.database_url.strip()))
+    elif settings.private_image_storage_enabled:
+        raise RuntimeError("Private image storage requires PostgreSQL sessions and visual memory")
+    app.state.private_images = images
     vlm_frame_cache = None
     if settings.frame_ingestion_enabled or settings.vlm_provider.strip().lower() == "local_smol":
         from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
 
         vlm_frame_cache = EphemeralVlmFrameCache()
-    init_vlm_provider(create_vlm_provider(settings, image_cache=vlm_frame_cache))
+    vlm_provider = create_vlm_provider(settings, image_cache=vlm_frame_cache)
+    warmup = getattr(vlm_provider, "warmup", None)
+    if callable(warmup):
+        await asyncio.to_thread(warmup)
+    init_vlm_provider(vlm_provider)
     ingestion = None
     vision_runtime = None
     if settings.frame_ingestion_enabled:
@@ -154,7 +171,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.warning("PROACTIVE_ALERTS_ENABLED=true: proposed B-01 alert routes are mounted.")
     init_alert_service(alert_service)
     if settings.frame_ingestion_enabled:
-        from datetime import timedelta
 
         from app.services.vision.ingestion import FrameIngestionService
 
@@ -172,6 +188,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             embedding_dedup_lookback=settings.frame_embedding_dedup_lookback,
             vlm_frame_cache=vlm_frame_cache,
             alerts=alert_service,
+            image_storage=images if settings.private_image_storage_enabled else None,
         )
         logger.warning(
             "FRAME_INGESTION_ENABLED=true: owner-only frame analysis route is mounted "
@@ -232,9 +249,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
         cleanup.start()
     app.state.session_cleanup = cleanup
+    visual_cleanup = None
+    visual_cleanup_conn = None
+    if settings.visual_memory_backend.strip().lower() == "postgres":
+        from app.services.memory.cleanup import VisualMemoryCleanupWorker
+
+        # Own connection: cleanup must not share an inference transaction.
+        cleanup_memory, visual_cleanup_conn = create_postgres_visual_memory(settings)
+        visual_cleanup = VisualMemoryCleanupWorker(cleanup_memory, images=images)
+        visual_cleanup.start()
+    app.state.visual_memory_cleanup = visual_cleanup
     try:
         yield
     finally:
+        if visual_cleanup is not None:
+            await visual_cleanup.stop()
+            visual_cleanup_conn.close()
+        if images is not None:
+            await asyncio.to_thread(images.close)
         ingest_worker = getattr(app.state, "frame_ingest_worker", None)
         if ingest_worker is not None:
             await ingest_worker.stop()

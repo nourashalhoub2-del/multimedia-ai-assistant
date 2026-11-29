@@ -12,14 +12,29 @@ Intent = Literal[
     "change",  # "what changed?"
     "similar",  # "did I see something like this before?" (CLIP/pgvector)
     "history",  # "what did you see earlier?", "when did you see X?"
+    "historical_text",  # retained OCR, independent of the current camera
     "text_presence",  # "is there any text?"
     "read_text",  # "read the sign"
     "appearance",  # central colour / luminance
     "scene",  # "what is in front of me?", "what objects can you see?"
+    "spatial",  # objects beside a named anchor in the current image
     "find",  # "is there a chair?", "where is the door?" (needs a known label)
     "count",  # "how many chairs?" (needs a known label)
     "unknown",
 ]
+
+_COUNT_CUE = re.compile(
+    r"\b(how many|number of|count)\b|كم عدد|(?:^|\s)(?:كم|قديش|عد|عدد)\s"
+)
+
+_ROOM_NUMBER = re.compile(
+    r"\b(?:room(?:'s)? (?:number|no\.?)|number (?:of|on|for) (?:the |this )?room)\b"
+    r"|(?:رقم|نمرة) (?:هذه |هاي )?(?:الغرفة|الغرفه|غرفة|غرفه)|(?:الغرفة|الغرفه|غرفة|غرفه)\s+(?:رقمها|نمرتها)"
+)
+
+
+def is_room_number_question(question: str) -> bool:
+    return bool(_ROOM_NUMBER.search(normalize_question(question)))
 
 _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
     (
@@ -31,6 +46,18 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
             r"|آمن|خطر|أعبر|اعبر",
         ),
     ),
+    ("read_text", re.compile(
+        r"^(?=.*(?:\b(?:now|currently)\b|الآن|الان|هلق|هلأ))"
+        r"(?=.*(?:\b(?:text|read|writing|room number)\b|اقرأ|اقرا|قرأت|قرات|نص|رقم الغرفة)).*$"
+    )),
+    (
+        "historical_text",
+        re.compile(
+            r"^(?=.*(?:\b(?:earlier|before|previously|last time|past|ever|what was|which was|did (?:you|i) (?:read|see)|have (?:you|i) (?:read|seen))\b|من قبل|سابقا|قرأت|قرات|(?:شو|ما|ماذا) كانت?|هل (?:رأيت|رايت|شاهدت)|سبق.*(?:رأيت|رايت|شاهدت)|قبل شوي|قبل قليل))"
+            r"(?=.*(?:\b(?:text|read|word|words|phrase|written|writing|room(?:'s)? (?:number|no)|number of (?:the )?room)\b|قرأت|قرات|نص|النص|كتابة|كلمة|كلمات|عبارة|(?:رقم|نمرة) (?:الغرفة|الغرفه|غرفة|غرفه))).*$"
+        ),
+    ),
+    ("read_text", _ROOM_NUMBER),
     (
         "change",
         re.compile(r"\b(what (has )?changed|anything (new|different)|what'?s different)\b|تغير|تغيّر|اختلف"),
@@ -49,24 +76,32 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
             # Task 46: past-tense "did I pass / have I seen / was there" are history questions.
             r"|\b(did i (pass|see|walk (past|by))|have (i|you) (seen|passed)|what did i (pass|walk past)"
             r"|was there|were there)\b"
-            r"|هل مررت|مررت ب|هل رأيت"
-            r"|سابقا|سابقاً|من قبل|قبل قليل|متى رأيت|ماذا رأيت",
+            r"|هل مررت|مررت ب|هل رأيت|هل رايت|هل شاهدت|سبق.*(?:رأيت|رايت|شاهدت|شفت)"
+            r"|سابقا|سابقاً|من قبل|قبل قليل|قبل شوي|متى رأيت|ماذا رأيت|شفت",
         ),
     ),
     (
         "text_presence",
         re.compile(r"\b(is there|are there|any)\b.*\b(text|writing|words|sign)\b|هل يوجد (نص|كتابة)"),
     ),
-    ("read_text", re.compile(r"\b(read|sign|text|says?|written|label)\b|اقرأ|إقرأ|لافتة|لوحة|مكتوب|نص")),
+    ("read_text", re.compile(r"\b(read|sign|text|says?|written|label)\b|اقرأ|إقرأ|اقرا|لافتة|لوحة|مكتوب|نص")),
     (
         "appearance",
         re.compile(r"\b(colou?r|what shade|dark here|bright here|how dark|how bright)\b|لون|اللون|مظلم|معتم|ساطع|إضاءة"),
+    ),
+    ("count", _COUNT_CUE),
+    (
+        "spatial",
+        re.compile(r"\b(next to|near|beside)\b"),
     ),
     (
         "scene",
         re.compile(
             r"\b(in front|around me|what (do|can) you see|what objects|what is (this|that|here)|describe)\b"
-            r"|أمامي|حولي|ماذا ترى|ما هذا|صف",
+            r"|\b(what('?s| is) (happening|going on|visible)|explain (this|the) (scene|image|picture)|what (is|can you see) in (this|the) (image|picture)|understand (this|the) scene)\b"
+            r"|\b(what am i looking at|tell me about (this|the) (scene|image|picture)|what can you tell me about (this|the) (scene|image|picture))\b"
+            r"|ما الذي تراه|ماذا يوجد|شو شايف|اشرح.*(الصورة|المشهد)"
+            r"|أمامي|امامي|قدامي|حولي|ماذا ترى|ما هذا|صف|شو في|شو(?: عم)? تشوف",
         ),
     ),
 ]
@@ -89,11 +124,20 @@ def classify(question: str) -> Intent:
 
 _FIND_CUE = re.compile(
     r"\b(is there|are there|do you see|can you see|where('s| is| are)?|find|any|see (a|an|the|any))\b"
-    r"|هل يوجد|هل توجد|هل ترى|هل تري|اين|أين|ابحث|يوجد"
+    r"|هل يوجد|هل توجد|هل ترى|هل تري|اين|أين|ابحث|يوجد|(?:^|\s)في\s"
 )
 
 
-_COUNT_CUE = re.compile(r"\bhow many\b|\bnumber of\b|كم عدد|^كم |\sكم ")
+# A historical yes/no question must not be answered with a history inventory.
+_HISTORY_PRESENCE = re.compile(
+    r"^(?:did (?:you|i) (?:see|pass)|have (?:you|i) (?:seen|passed)|was there|were there)\b"
+    r"|^(?:هل\s+)?(?:رأيت|رايت|شفت)\b"
+)
+
+
+def is_history_presence_question(question: str) -> bool:
+    return bool(_HISTORY_PRESENCE.search(normalize_question(question)))
+
 
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 _WORD_NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "five": 5, "ten": 10, "fifteen": 15,
@@ -142,12 +186,18 @@ def classify_with_target(question: str, vocabulary) -> tuple[Intent, str | None]
     from app.services.grounding.labels import find_requested_label
 
     base = classify(question)
-    if base in ("safety", "change"):
+    if base in ("safety", "change", "historical_text") or is_room_number_question(question):
         return base, None
     q = normalize_question(question)
     label = find_requested_label(q, vocabulary)
     if base == "history":
         return base, label
+    if base == "count":
+        return base, label
+    if base == "spatial":
+        # Match the anchor after the relation, not a longer object name elsewhere.
+        anchor = re.split(r"\b(?:next to|near|beside)\b", q, maxsplit=1)[-1]
+        return base, find_requested_label(anchor, vocabulary)
     if label is None:
         return base, None
     if _COUNT_CUE.search(q):
