@@ -113,6 +113,12 @@ async def test_preview_and_completed_stages_remain_available_during_slow_inferen
         if stage == "embedding":
             text = ingestion.read_latest_text(sid)
             assert [line.text for line in text.lines] == ["EXIT"]
+            # Reading completed OCR intentionally persists metadata before CLIP
+            # finishes. This is not completion of the blocked embedding job.
+            partial = memory_store.list_recent_frame_evidence(sid)
+            assert len(partial) == 1 and partial[0].captured_at == captured
+            assert partial[0].clip_embedding is None
+            assert partial[0].provenance.embedding.status == "skipped"
 
         preview_ms = []
         for index in range(10):
@@ -123,7 +129,12 @@ async def test_preview_and_completed_stages_remain_available_during_slow_inferen
             sampler.on_video_frame(sub, _p(clock, image=payload))
             await until(lambda: any(f.captured_at == clock() for f in ingestion.current_frames(sid)))
             preview_ms.append((time.perf_counter() - started) * 1000)
-        assert not memory_store.list_recent_frame_evidence(sid)
+        if stage == "embedding":
+            partial = memory_store.list_recent_frame_evidence(sid)
+            assert len(partial) == 1 and partial[0].captured_at == captured
+            assert partial[0].clip_embedding is None
+        else:
+            assert not memory_store.list_recent_frame_evidence(sid)
         assert ingestion.current_frames(uuid4()) == []
         question_ms = []
         for lang in ("en", "ar"):

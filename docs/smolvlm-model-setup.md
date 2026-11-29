@@ -163,3 +163,44 @@ Credentials, actual environment files, private media, model weights, logs, scrat
 files and unrelated reports are excluded from this checkpoint. Local model paths
 are configuration references, not bundled models. Defaults remain grounded; this
 checkpoint makes no further functionality changes or performance adjustments.
+
+## Phase 9A submission readiness (2026-11-29)
+
+The stable grounded launcher remains the recommended submission mode. See the
+[essential verification and known test debt](results/phase9a-essential-readiness.json).
+The mobile no-logging guard now passes: warning diagnostics emit no debug output.
+The blocked-embedding report above was traced to a stale test assertion: reading
+completed OCR persists metadata before CLIP completes. Its corrected test passes
+and verifies eventual vector storage/retrieval; no embedding runtime fix was needed.
+
+The Arabic unsupported-language failure is a localized-message assertion mismatch;
+the historical dog confirmation failure expects inventory wording rather than a
+correct targeted confirmation. Both are cosmetic and remain documented. Additional
+broad-suite failures involve an outdated route inventory, optional scene routing,
+a SQL fake that predates retention parameters, and deliberately blurry fixtures.
+Real PostgreSQL privacy, retention and authorization checks passed. The live API
+was offline during the probe; physical phone validation and experimental SmolVLM
+limitations remain. No model, dependency, launcher or architecture changes were made.
+
+## Phase 9B final stable physical validation (user-reported)
+
+The user reports **ALL 20/20 Samsung physical checks passed** for stable grounded
+mode: camera streaming, QR pairing, detection, English/Arabic voice Q&A, counting,
+bilingual OCR, historical object/text retrieval, automatic beep/spoken warnings,
+stored images and stored-image face blurring, semantic search, dashboard filters,
+180-second retention, consent revocation, accessibility, stability and latency.
+These results were supplied by the user, not independently observed or rerun here.
+No individual case breakdown or numeric latency measurements were supplied.
+
+The [final stable checkpoint](results/phase9ab-final-stable-checkpoint.json) records
+this report alongside the existing automated results: backend 2324 passed / 10
+documented failures / 3 skipped; PostgreSQL 146 passed / 6 skipped; Flutter 240
+passed; dashboard 141 passed and production build passed. No new tests or further
+corrections were made for this checkpoint. The earlier Phase 9A offline-API note
+records its own probe time and is superseded for stable physical functionality by
+this user report.
+
+Stable grounded mode remains the recommended default. Optional SmolVLM remains
+preserved and experimental; the stable 20/20 report does not establish accepted
+physical generative inference or complete experimental historical validation.
+All documented wording/test debt and generative limitations remain accepted.
