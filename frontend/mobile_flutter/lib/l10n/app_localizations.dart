@@ -98,6 +98,12 @@ abstract class AppLocalizations {
     Locale('en'),
   ];
 
+  /// No description provided for @backendPrivacyConsent.
+  ///
+  /// In en, this message translates to:
+  /// **'Experimental local privacy processing: I agree to send original video to the authorized local backend for AI analysis in temporary memory. Dashboard viewers receive a separate face-blurred stream; processing failures show opaque/offline video. Faces may be missed and anonymity is not guaranteed. Originals are not stored. Selected blurred images require separate storage consent. Stop ends this processing.'**
+  String get backendPrivacyConsent;
+
   /// Product name. Not translated.
   ///
   /// In en, this message translates to:

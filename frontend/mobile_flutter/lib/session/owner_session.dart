@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 const String kSessionConsentPolicyVersion = '2026-11-draft';
+const bool kBackendPrivacyPrototype = bool.fromEnvironment('VIEWSENSE_BACKEND_PRIVACY_PROTOTYPE');
 const String kApiBaseUrl = String.fromEnvironment('VIEWSENSE_API_BASE_URL');
 
 class SessionConsent {
@@ -10,28 +11,33 @@ class SessionConsent {
     required this.microphone,
     required this.liveStream,
     this.imageStorage = false,
+    this.localOriginalProcessing = false,
   });
 
   const SessionConsent.none()
     : camera = false,
       microphone = false,
       liveStream = false,
-      imageStorage = false;
+      imageStorage = false,
+      localOriginalProcessing = false;
 
   final bool camera;
   final bool microphone;
   final bool liveStream;
   final bool imageStorage;
+  final bool localOriginalProcessing;
 
   SessionConsent copyWith({bool? imageStorage}) => SessionConsent(
     camera: camera,
     microphone: microphone,
     liveStream: liveStream,
     imageStorage: imageStorage ?? this.imageStorage,
+    localOriginalProcessing: localOriginalProcessing,
   );
 
   Map<String, Object> toJson() => {
-    'policy_version': kSessionConsentPolicyVersion,
+    'policy_version': localOriginalProcessing
+        ? 'backend-live-anonymization-v1' : kSessionConsentPolicyVersion,
     'camera': camera,
     'microphone': microphone,
     'live_stream': liveStream,

@@ -10,6 +10,10 @@ class AppLocalizationsAr extends AppLocalizations {
   AppLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
+  String get backendPrivacyConsent =>
+      'معالجة خصوصية محلية تجريبية: أوافق على إرسال الفيديو الأصلي إلى الخادم المحلي المصرح له لتحليل الذكاء الاصطناعي في ذاكرة مؤقتة. يتلقى مشاهدو لوحة التحكم بثاً منفصلاً تُطمس فيه الوجوه، وتظهر صورة معتمة أو يتوقف البث عند فشل المعالجة. قد تُفقد بعض الوجوه ولا يُضمن إخفاء الهوية. لا تُحفظ الصور الأصلية، وحفظ صور مطموسة مختارة يتطلب موافقة مستقلة. ينهي زر الإيقاف هذه المعالجة.';
+
+  @override
   String get appName => 'ViewSense';
 
   @override

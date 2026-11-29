@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     app_debug: bool = Field(default=True, alias="APP_DEBUG")
     app_version: str = Field(default="0.1.0", alias="APP_VERSION")
     private_image_storage_enabled: bool = Field(default=False, alias="PRIVATE_IMAGE_STORAGE_ENABLED")
+    backend_live_anonymization_enabled: bool = Field(default=False, alias="BACKEND_LIVE_ANONYMIZATION_ENABLED")
 
     cors_origins: str = Field(
         default="http://localhost:5173,http://localhost:8081",

@@ -301,6 +301,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def _check_auth_mode(settings: Settings) -> None:
     """Refuse unsafe security configurations at startup (fail closed)."""
+    if settings.backend_live_anonymization_enabled and not (
+        settings.is_local_environment and settings.session_auth_mode == "enforced"
+        and settings.media_streaming_enabled and settings.livekit_frame_sampler_enabled
+        and settings.frame_ingestion_enabled and settings.livekit_room_control == "livekit"
+    ):
+        raise RuntimeError("Backend privacy prototype requires local enforced auth, media, sampler, ingestion and real room control.")
     if settings.session_auth_mode == "legacy":
         if not settings.is_local_environment:
             raise RuntimeError(
@@ -366,6 +372,22 @@ def create_app() -> FastAPI:
         debug=False,
         lifespan=lifespan,
     )
+
+    if settings.backend_live_anonymization_enabled:
+        @app.middleware("http")
+        async def privacy_question_timing(request, call_next):
+            import time
+            started = time.perf_counter()
+            response = await call_next(request)
+            runtime = getattr(request.app.state,"livekit_media_runtime",None)
+            coordinator = getattr(runtime,"rtc_coordinator",None)
+            target = getattr(coordinator,"target",None)
+            if request.method == "POST" and target and "questions" in request.url.path:
+                from app.services.livekit.session_binding import parse_assist_room
+                sid = parse_assist_room(target[0]).session_id
+                if request.url.path == f"/api/v1/sessions/{sid}/voice-questions":
+                    coordinator.record_question((time.perf_counter()-started)*1000,response.status_code)
+            return response
 
     app.add_middleware(
         CORSMiddleware,

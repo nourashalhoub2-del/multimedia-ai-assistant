@@ -143,6 +143,12 @@ def put_consent(
 ) -> SessionResponse:
     authorize_session(principal, session_id, ("owner",))
     previous = registry.get_session(session_id)
+    if (settings.backend_live_anonymization_enabled
+        and previous.consent.policy_version == "backend-live-anonymization-v1"
+        and body.policy_version != previous.consent.policy_version
+        and (body.camera or body.live_stream)):
+        from app.core.exceptions import ForbiddenError
+        raise ForbiddenError("Stop camera/live stream to withdraw local-original-processing consent.", error="consent_required")
     previous_room = previous.room_name
     updated = registry.update_consent(session_id, body)
     if (

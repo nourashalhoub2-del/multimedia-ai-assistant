@@ -156,6 +156,7 @@ class _CameraScreenState extends State<CameraScreen>
   bool _cameraConsent = false;
   bool _microphoneConsent = false;
   bool _streamingConsent = false;
+  bool _localOriginalProcessingConsent = false;
   bool _imageStorageConsent = false;
   bool _imageStorageUpdateInFlight = false;
   String? _imageStorageStatus;
@@ -394,7 +395,8 @@ class _CameraScreenState extends State<CameraScreen>
       setState(() {
         _capabilities = caps;
         _capabilitiesFailure = null;
-        _serverMediaStreamingEnabled = caps.liveStreamingEnabled;
+        _serverMediaStreamingEnabled = caps.liveStreamingEnabled &&
+            (!kBackendPrivacyPrototype || caps.backendLiveAnonymizationEnabled);
         _serverAlertsEnabled = caps.proactiveAlertsEnabled;
         if (!_canOfferLiveStreaming) {
           _streamingConsent = false;
@@ -459,6 +461,7 @@ class _CameraScreenState extends State<CameraScreen>
 
   Future<void> _startPreview() async {
     if (!_cameraConsent ||
+        (_streamingConsent && _capabilities?.backendLiveAnonymizationEnabled == true && !_localOriginalProcessingConsent) ||
         !widget.isActive ||
         _phase == _CameraPhase.starting) {
       return;
@@ -479,6 +482,7 @@ class _CameraScreenState extends State<CameraScreen>
         microphone: _microphoneConsent,
         liveStream: _streamingConsent,
         imageStorage: _imageStorageConsent,
+        localOriginalProcessing: _localOriginalProcessingConsent,
       );
       owner = await _sessionGateway.create(consent);
       if (!_isCurrent(operation)) {
@@ -742,6 +746,7 @@ class _CameraScreenState extends State<CameraScreen>
     _cameraConsent = false;
     _microphoneConsent = false;
     _streamingConsent = false;
+    _localOriginalProcessingConsent = false;
     _sessionFailure = null;
     _retryAfter = null;
     _shareInFlight = false;
@@ -1315,6 +1320,15 @@ class _CameraScreenState extends State<CameraScreen>
               ),
             ),
             _imageStorageSwitch(l10n),
+            if (_capabilities?.backendLiveAnonymizationEnabled == true && _streamingConsent)
+              CheckboxListTile(
+                key: const Key('camera-consent-local-original-processing'),
+                value: _localOriginalProcessingConsent,
+                onChanged: _phase == _CameraPhase.starting ? null
+                    : (value) => setState(() => _localOriginalProcessingConsent = value ?? false),
+                title: Text(l10n.backendPrivacyConsent),
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
             if (errorMessage != null) ...[
               const SizedBox(height: 8),
               _StatusMessage(
@@ -1331,7 +1345,8 @@ class _CameraScreenState extends State<CameraScreen>
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(64),
               ),
-              onPressed: _cameraConsent && _phase != _CameraPhase.starting
+              onPressed: _cameraConsent && _phase != _CameraPhase.starting &&
+                  (!_streamingConsent || _capabilities?.backendLiveAnonymizationEnabled != true || _localOriginalProcessingConsent)
                   ? _startPreview
                   : null,
               icon: _phase == _CameraPhase.starting

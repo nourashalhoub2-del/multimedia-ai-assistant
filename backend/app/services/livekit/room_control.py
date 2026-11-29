@@ -59,7 +59,7 @@ FailureKind = Literal[
 # assist-<uuid4> (generation 0) or assist-<uuid4>-g<n> (n >= 1, no leading zero)
 _ROOM_NAME = re.compile(
     r"^assist-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
-    r"(-g[1-9][0-9]{0,5})?$"
+    r"(-g[1-9][0-9]{0,5})?(-raw|-view)?$"
 )
 _AUTH_CODES = frozenset({"unauthenticated", "permission_denied"})
 _NOT_FOUND = "not_found"

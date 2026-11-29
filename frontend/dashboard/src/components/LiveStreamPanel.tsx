@@ -118,10 +118,13 @@ export function LiveStreamPanel({
 
       const onTrack = (
         track: RemoteTrack,
-        _publication: RemoteTrackPublication,
+        publication: RemoteTrackPublication,
         participant: RemoteParticipant,
       ) => {
         if (participant.isLocal) return;
+        if (bundle.roomName.endsWith("-view") &&
+            (participant.identity !== "privacy-worker" ||
+             (track.kind === Track.Kind.Video && publication.trackName !== "viewsense-anonymized"))) return;
         setPublisherIdentity(participant.identity);
         if (track.kind === Track.Kind.Video) {
           attachVideo(track, videoRef.current);
@@ -139,6 +142,14 @@ export function LiveStreamPanel({
 
       room.on(RoomEvent.TrackSubscribed, onTrack);
       room.on(RoomEvent.DataReceived, onData);
+      room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
+        track.detach();
+        if (track.kind === Track.Kind.Video && !cancelled) {
+          if (videoRef.current) videoRef.current.srcObject = null;
+          setPhase("disconnected");
+          setDetail("Processed video unavailable. Original video is never used as fallback.");
+        }
+      });
       room.on(RoomEvent.Disconnected, () => {
         if (!cancelled) {
           setPhase("disconnected");

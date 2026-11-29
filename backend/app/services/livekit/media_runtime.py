@@ -70,7 +70,11 @@ def build_livekit_media_runtime(
         require_livekit_rtc_package()
         rtc_ok = True
         event_loop = loop if loop is not None else asyncio.get_running_loop()
-        coordinator = LiveKitRtcCoordinator(
+        coordinator_class = LiveKitRtcCoordinator
+        if settings.backend_live_anonymization_enabled:
+            from app.services.livekit.privacy_relay import BackendPrivacyCoordinator
+            coordinator_class = BackendPrivacyCoordinator
+        coordinator = coordinator_class(
             settings=settings,
             registry=registry,
             consumer=consumer,

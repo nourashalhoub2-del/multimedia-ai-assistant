@@ -79,17 +79,24 @@ def post_livekit_token(
     # With a real room controller, the room is created server-side here, so a LiveKit
     # server running with room.auto_create: false cannot be rejoined after a close.
     try:
-        rooms.ensure_room(token.room_name)
+        if settings.backend_live_anonymization_enabled:
+            from app.services.livekit.privacy_rooms import rooms as privacy_rooms
+            for name in privacy_rooms(snapshot.room_name):
+                rooms.ensure_room(name)
+        else:
+            rooms.ensure_room(token.room_name)
     except RoomControlError as exc:
         raise ServiceUnavailableError(
             "The live session room is not available. Try again later."
         ) from exc
-    _require_room_still_current(registry, rooms, principal.session_id, token.room_name)
+    _require_room_still_current(registry, rooms, principal.session_id, snapshot.room_name)
     if body.role == "publisher":
         coordinator = get_livekit_rtc_coordinator_optional()
+        if settings.backend_live_anonymization_enabled and coordinator is None:
+            raise ServiceUnavailableError("Privacy worker unavailable.")
         if coordinator is not None:
             coordinator.schedule_publisher(  # type: ignore[union-attr]
-                room_name=token.room_name,
+                room_name=snapshot.room_name,
                 publisher_identity=derive_participant_identity(principal),
             )
     return token

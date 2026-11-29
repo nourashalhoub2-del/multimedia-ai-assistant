@@ -121,6 +121,12 @@ def create_session_livekit_token(
 
     # Current consent-generation room from the registry (never caller-selected).
     room = room_name
+    if not settings.backend_live_anonymization_enabled and consent.policy_version == "backend-live-anonymization-v1":
+        raise ServiceUnavailableError("Privacy prototype is disabled; unprotected fallback is forbidden.", error="privacy_unavailable")
+    if settings.backend_live_anonymization_enabled:
+        from app.services.livekit.privacy_rooms import rooms, require_consent
+        require_consent(consent)
+        room = rooms(room_name)[0 if body.role == "publisher" else 1]
     if not room.startswith(f"assist-{principal.session_id}"):
         raise ForbiddenError("Room is not bound to this session.", error="room_not_permitted")
     if body.room_name is not None and body.room_name.strip() not in ("", room):

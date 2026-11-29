@@ -33,6 +33,7 @@ class ComponentState(BaseModel):
 
 
 class CapabilitiesResponse(BaseModel):
+    backend_live_anonymization_enabled: bool = False
     frame_ingestion_enabled: bool
     voice_questions_enabled: bool = False
     media_streaming_enabled: bool
@@ -112,6 +113,7 @@ def get_capabilities(
         else None
     )
     return CapabilitiesResponse(
+        backend_live_anonymization_enabled=settings.backend_live_anonymization_enabled,
         frame_ingestion_enabled=settings.frame_ingestion_enabled,
         media_streaming_enabled=settings.media_streaming_enabled,
         proactive_alerts_enabled=settings.proactive_alerts_enabled,
@@ -155,6 +157,8 @@ def _livekit_status(settings: Settings, request: Request) -> dict:
     status: dict = {"room_control": settings.livekit_room_control, "configured": bool(settings.livekit_url)}
     runtime = getattr(request.app.state, "livekit_media_runtime", None)
     if runtime is not None:
+        if settings.backend_live_anonymization_enabled:
+            status["privacy"] = runtime.rtc_coordinator.metrics()
         status["sampler"] = asdict(runtime.sampler.metrics)
         active = runtime.consumer.active
         source_metrics = getattr(active.source, "metrics", None) if active is not None else None

@@ -62,7 +62,9 @@ def derive_room_name(session_id: UUID, generation: int = 0) -> str:
 
 def media_consent_withdrawn(before: ConsentRecord, after: ConsentRecord) -> bool:
     """True if any media consent flag went from granted to not granted."""
-    return any(getattr(before, f) and not getattr(after, f) for f in MEDIA_CONSENT_FIELDS)
+    return (any(getattr(before, f) and not getattr(after, f) for f in MEDIA_CONSENT_FIELDS)
+            or (before.policy_version == "backend-live-anonymization-v1"
+                and after.policy_version != before.policy_version))
 
 
 def _hash_token(token: str) -> str:

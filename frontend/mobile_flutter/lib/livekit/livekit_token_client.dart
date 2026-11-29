@@ -74,7 +74,11 @@ class LiveKitTokenClient {
         'role': 'publisher',
       },
     );
-    return _parse(response);
+    final token = _parse(response);
+    if (kBackendPrivacyPrototype && !token.roomName.endsWith('-raw')) {
+      throw const LiveKitTokenException(LiveKitTokenFailure.forbidden);
+    }
+    return token;
   }
 
   Future<JsonHttpResponse> _send(

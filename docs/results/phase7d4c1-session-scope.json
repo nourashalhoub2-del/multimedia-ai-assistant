@@ -1,0 +1,14 @@
+{
+  "readOnly": true,
+  "registryBackend": "memory",
+  "windowStart": "2026-11-29T12:25:29.863068+00:00",
+  "windowEnd": "2026-11-29T12:34:25.772826+00:00",
+  "candidates": [],
+  "loggedTrials": [
+    {
+      "sessionId": "31fc180d-d19f-474b-987f-5527274ebf2e",
+      "evidence": "isolated relay disconnect log",
+      "associatedRooms": []
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "cpuPercent": 7,
+  "freeRamGiB": 1.82,
+  "pipeline": {
+    "initializing": 1757,
+    "opaque": 2036,
+    "processed": 87,
+    "faces_detected": 0,
+    "max_faces": 0,
+    "no_faces": 15,
+    "replaced_latest": 119,
+    "worker_rejected": 72,
+    "stale": 10,
+    "meanProcessingMs": 270.7931034493758,
+    "protectedFps": 0.0,
+    "outputFps": 9.02382271468144,
+    "meanQuestionMs": 0.0
+  }
+}

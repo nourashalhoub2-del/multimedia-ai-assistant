@@ -39,7 +39,11 @@ def create_room_controller(settings: Settings) -> RoomController:
     secret = settings.livekit_api_secret.strip()
     timeout = settings.livekit_room_control_timeout_seconds
 
-    return LiveKitRoomController(
+    controller = LiveKitRoomController
+    if settings.backend_live_anonymization_enabled:
+        from app.services.livekit.privacy_rooms import PrivacyRoomController
+        controller = PrivacyRoomController
+    return controller(
         lambda: LiveKitApiRoomService(url, key, secret, timeout_seconds=timeout),
         timeout_seconds=timeout,
         max_pending=settings.livekit_room_control_max_pending,
