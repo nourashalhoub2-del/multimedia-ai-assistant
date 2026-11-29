@@ -1496,6 +1496,24 @@ abstract class AppLocalizations {
   /// **'Answer: {text}'**
   String historyAnswerLabel(String text);
 
+  /// No description provided for @liveFacePrivacyActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Live video: detected faces are pixelated before sharing. Faces may be missed; anonymity is not guaranteed.'**
+  String get liveFacePrivacyActive;
+
+  /// No description provided for @liveFacePrivacyShielded.
+  ///
+  /// In en, this message translates to:
+  /// **'Live video privacy: video is blocked or opaque until face processing is ready. Anonymity is not guaranteed.'**
+  String get liveFacePrivacyShielded;
+
+  /// No description provided for @localFacePrivacyUnprotected.
+  ///
+  /// In en, this message translates to:
+  /// **'Local preview only: faces are not anonymized. No live video is being shared.'**
+  String get localFacePrivacyUnprotected;
+
   /// No description provided for @imageStorageConsent.
   ///
   /// In en, this message translates to:

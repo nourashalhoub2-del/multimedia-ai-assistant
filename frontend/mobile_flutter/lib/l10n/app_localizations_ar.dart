@@ -824,6 +824,18 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get liveFacePrivacyActive =>
+      'الفيديو المباشر: تُطمس الوجوه المكتشفة قبل المشاركة. قد لا تُكتشف بعض الوجوه، ولا يُضمن إخفاء الهوية بالكامل.';
+
+  @override
+  String get liveFacePrivacyShielded =>
+      'خصوصية الفيديو المباشر: يُحجب الفيديو أو تظهر صورة معتمة حتى تصبح معالجة الوجوه جاهزة. لا يُضمن إخفاء الهوية بالكامل.';
+
+  @override
+  String get localFacePrivacyUnprotected =>
+      'معاينة محلية فقط: لا تُطمس الوجوه. لا تتم مشاركة فيديو مباشر.';
+
+  @override
   String get imageStorageConsent => 'حفظ صور مختارة (اختياري)';
 
   @override

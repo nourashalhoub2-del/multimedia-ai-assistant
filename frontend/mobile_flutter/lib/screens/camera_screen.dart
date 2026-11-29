@@ -10,6 +10,7 @@ import '../camera/local_camera.dart';
 import '../l10n/app_localizations.dart';
 import '../localization/detector_label_localizer.dart';
 import '../livekit/livekit_publisher.dart';
+import '../livekit/live_face_protection.dart';
 import '../livekit/livekit_token_client.dart';
 import '../livekit/operator_messages.dart';
 import '../livekit/publisher_consent.dart';
@@ -1048,6 +1049,20 @@ class _CameraScreenState extends State<CameraScreen>
 
     final controls = <Widget>[
       stopButton,
+      ValueListenableBuilder<LiveFacePrivacyState>(
+        valueListenable: _liveKitPublisher.privacyNotifier,
+        builder: (context, privacy, _) => Semantics(
+          liveRegion: true,
+          child: Text(
+            localPreview && !streaming
+                ? l10n.localFacePrivacyUnprotected
+                : streaming && privacy == LiveFacePrivacyState.active
+                ? l10n.liveFacePrivacyActive
+                : l10n.liveFacePrivacyShielded,
+            key: const Key('camera-face-privacy-status'),
+          ),
+        ),
+      ),
       const SizedBox(height: 4),
       Text(l10n.assistStopHint, style: Theme.of(context).textTheme.bodySmall),
       const SizedBox(height: 12),

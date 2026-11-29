@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:viewsense_flutter/livekit/livekit_publisher.dart';
 import 'package:viewsense_flutter/livekit/livekit_room_port.dart';
@@ -8,11 +9,31 @@ import 'package:viewsense_flutter/session/owner_session.dart';
 import 'livekit_token_client_test.dart';
 
 void main() {
+  test('stop during token acquisition cannot open or publish a late camera', () async {
+    final transport = _DelayedTokenTransport();
+    final room = FakeLiveKitRoomPort();
+    final publisher = LiveKitPublisherController(
+      tokenClient: LiveKitTokenClient(baseUrl: 'https://backend.example/api/v1/', transport: transport),
+      roomPort: room,
+    );
+    final starting = publisher.start(sessionId: 's', sessionBearer: 'synthetic',
+      consent: const SessionConsent(camera: true, microphone: false, liveStream: true));
+    await publisher.stop();
+    transport.response.complete(const JsonHttpResponse(statusCode: 200, body: {
+      'token': 'synthetic', 'livekit_url': 'wss://lk.example', 'room_name': 'assist',
+    }));
+    await starting;
+    expect(room.connectCalls, 0);
+    expect(room.cameraEnabled, isFalse);
+    expect(publisher.phase, LiveKitPublisherPhase.idle);
+    publisher.dispose();
+  });
   test('CPU streaming uses one 540p layer at 12 fps', () {
     expect(kPublisherRoomOptions.defaultCameraCaptureOptions.params.dimensions.width, 960);
     expect(kPublisherRoomOptions.defaultCameraCaptureOptions.params.dimensions.height, 540);
     expect(kPublisherRoomOptions.defaultCameraCaptureOptions.maxFrameRate, 12);
     expect(kPublisherRoomOptions.defaultVideoPublishOptions.simulcast, isFalse);
+    expect(kPublisherRoomOptions.defaultVideoPublishOptions.videoEncoding?.maxBitrate, 1500000);
     expect(kPublisherRoomOptions.defaultVideoPublishOptions.backupVideoCodec.enabled, isFalse);
   });
   const consentAll = SessionConsent(
@@ -161,4 +182,12 @@ void main() {
     expect(request.body['session_id'], isNotEmpty);
     expect(request.body.containsKey('room_name'), isFalse);
   });
+}
+
+class _DelayedTokenTransport implements JsonHttpTransport {
+  final response = Completer<JsonHttpResponse>();
+  @override
+  Future<JsonHttpResponse> send({required String method, required Uri uri,
+    required Map<String, String> headers, Map<String, Object>? body,
+    Map<String, String>? queryParameters}) => response.future;
 }

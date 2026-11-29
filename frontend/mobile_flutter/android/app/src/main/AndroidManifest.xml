@@ -10,6 +10,8 @@
         android:label="ViewSense Dev"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <service android:name=".FaceDetectorService" android:exported="false"
+            android:process=":face_privacy" android:stopWithTask="true" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

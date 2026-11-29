@@ -837,6 +837,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get liveFacePrivacyActive =>
+      'Live video: detected faces are pixelated before sharing. Faces may be missed; anonymity is not guaranteed.';
+
+  @override
+  String get liveFacePrivacyShielded =>
+      'Live video privacy: video is blocked or opaque until face processing is ready. Anonymity is not guaranteed.';
+
+  @override
+  String get localFacePrivacyUnprotected =>
+      'Local preview only: faces are not anonymized. No live video is being shared.';
+
+  @override
   String get imageStorageConsent => 'Store selected images (optional)';
 
   @override

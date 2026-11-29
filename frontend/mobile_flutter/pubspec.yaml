@@ -16,6 +16,8 @@ dependencies:
   flutter_tts: ^4.2.0
   http: ^1.2.2
   livekit_client: ^2.6.5
+  # Expose the already installed native track types; keep the resolved version.
+  flutter_webrtc: 1.6.3
   record: ^5.2.0
   flutter_localizations:
     sdk: flutter

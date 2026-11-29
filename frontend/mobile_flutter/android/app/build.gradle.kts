@@ -47,3 +47,11 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    implementation("com.google.mlkit:face-detection:16.1.7") // Bundled offline model.
+    implementation(project(":flutter_webrtc"))
+    // Exactly the version already used by flutter_webrtc 1.6.3; no upgrade.
+    implementation("io.github.webrtc-sdk:android:150.7871.04")
+    testImplementation("junit:junit:4.13.2")
+}

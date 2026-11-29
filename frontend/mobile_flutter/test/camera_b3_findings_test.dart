@@ -11,6 +11,7 @@ import 'package:viewsense_flutter/api/session_data_client.dart';
 import 'package:viewsense_flutter/l10n/app_localizations.dart';
 import 'package:viewsense_flutter/localization/detector_label_localizer.dart';
 import 'package:viewsense_flutter/livekit/livekit_publisher.dart';
+import 'package:viewsense_flutter/livekit/live_face_protection.dart';
 import 'package:viewsense_flutter/livekit/livekit_room_port.dart';
 import 'package:viewsense_flutter/livekit/livekit_token_client.dart';
 import 'package:viewsense_flutter/platform/screen_wake_lock.dart';
@@ -310,6 +311,28 @@ Future<void> _startStreaming(WidgetTester tester) async {
 }
 
 void main() {
+  for (final locale in [const Locale('en'), const Locale('ar')]) {
+    testWidgets('live privacy status is accessible and updates ${locale.languageCode}', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final h = _Harness(streaming: true);
+      await _pump(tester, h, locale: locale);
+      await _startStreaming(tester);
+      final status = find.byKey(const Key('camera-face-privacy-status'));
+      await tester.ensureVisible(status);
+      await _settle(tester);
+      final l10n = AppLocalizations.of(tester.element(status));
+      expect(tester.getSemantics(status).label, contains(l10n.liveFacePrivacyShielded));
+      final region = tester.widget<Semantics>(find.ancestor(of: status, matching: find.byType(Semantics)).first);
+      expect(region.properties.liveRegion, isTrue);
+      h.publisher.privacyNotifier.value = LiveFacePrivacyState.active;
+      await _settle(tester);
+      expect(tester.getSemantics(status).label, contains(l10n.liveFacePrivacyActive));
+      h.publisher.privacyNotifier.value = LiveFacePrivacyState.shielded;
+      await _settle(tester);
+      expect(tester.getSemantics(status).label, contains(l10n.liveFacePrivacyShielded));
+      semantics.dispose();
+    });
+  }
   test('LiveKit publishes the BACK camera at 540p / 12 fps', () {
     final capture = kPublisherRoomOptions.defaultCameraCaptureOptions;
     expect(capture.cameraPosition, CameraPosition.back);

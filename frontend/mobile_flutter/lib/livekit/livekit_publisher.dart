@@ -9,6 +9,7 @@ import 'livekit_token_client.dart';
 import 'operator_message_receiver.dart';
 import 'operator_messages.dart';
 import 'publisher_consent.dart';
+import 'live_face_protection.dart';
 
 /// The LiveKit room/signalling connection failed (network, wrong URL, server down).
 ///
@@ -53,10 +54,13 @@ class LiveKitPublisherController {
   OperatorMessageReceiver? _operatorInbox;
   Future<void>? _automaticReconnect;
   bool _intentionalDisconnect = false;
+  bool _disposed = false;
+  int _startGeneration = 0;
   final ValueNotifier<OperatorMessage?> operatorInboxMessage =
       ValueNotifier<OperatorMessage?>(null);
   final ValueNotifier<LiveKitPublisherPhase> phaseNotifier =
       ValueNotifier<LiveKitPublisherPhase>(LiveKitPublisherPhase.idle);
+  final privacyNotifier = ValueNotifier<LiveFacePrivacyState>(LiveFacePrivacyState.shielded);
 
   LiveKitPublisherPhase get phase => _phase;
   String? get lastError => _lastError;
@@ -82,6 +86,7 @@ class LiveKitPublisherController {
     if (!LiveKitPublishPlan.shouldStream(consent)) {
       return;
     }
+    final generation = ++_startGeneration;
     _boundSessionId = sessionId;
     _boundBearer = sessionBearer;
     _setPhase(LiveKitPublisherPhase.fetchingToken);
@@ -90,10 +95,13 @@ class LiveKitPublisherController {
       sessionId: sessionId,
       sessionBearer: sessionBearer,
     );
+    if (generation != _startGeneration) return;
     _setPhase(LiveKitPublisherPhase.connecting);
     final publishVideo = LiveKitPublishPlan.publishVideo(consent);
     final publishAudio = LiveKitPublishPlan.publishAudio(consent);
-    final port = _roomPort ?? _NativeRoomAdapter(_roomFactory());
+    final port = _roomPort ?? _NativeRoomAdapter(_roomFactory(), (state) {
+      if (!_disposed) privacyNotifier.value = state;
+    });
     _activePort = port;
     _bindConnectionHandlers(port);
     try {
@@ -102,9 +110,11 @@ class LiveKitPublisherController {
       } on Object {
         throw const LiveKitConnectionException();
       }
+      if (generation != _startGeneration) { await port.disconnect(); return; }
       if (publishVideo) {
         await port.setCameraEnabled(true);
       }
+      if (generation != _startGeneration) { await port.disconnect(); return; }
       if (publishAudio) {
         await port.setMicrophoneEnabled(true);
       }
@@ -112,6 +122,7 @@ class LiveKitPublisherController {
       _setPhase(LiveKitPublisherPhase.connected);
       _bindOperatorInbox(sessionId, port);
     } on Object catch (error) {
+      if (generation != _startGeneration) return;
       _setPhase(LiveKitPublisherPhase.error);
       // Type name only: error text may contain the signalling URL/token.
       _lastError = error.runtimeType.toString();
@@ -231,6 +242,7 @@ class LiveKitPublisherController {
     bool preserveBinding = false,
     bool preserveRecoveringPhase = false,
   }) async {
+    ++_startGeneration;
     if (_phase == LiveKitPublisherPhase.idle ||
         _phase == LiveKitPublisherPhase.disconnecting) {
       return;
@@ -268,10 +280,12 @@ class LiveKitPublisherController {
   }
 
   void dispose() {
+    _disposed = true;
     unawaited(
       stop().whenComplete(() {
         operatorInboxMessage.dispose();
         phaseNotifier.dispose();
+        privacyNotifier.dispose();
       }),
     );
   }
@@ -307,9 +321,11 @@ const RoomOptions kPublisherRoomOptions = RoomOptions(
 Room _defaultRoom() => Room(roomOptions: kPublisherRoomOptions);
 
 class _NativeRoomAdapter implements LiveKitRoomPort {
-  _NativeRoomAdapter(this._room);
+  _NativeRoomAdapter(this._room, this._onPrivacyState);
 
   final Room _room;
+  final void Function(LiveFacePrivacyState) _onPrivacyState;
+  bool _closed = false;
   LocalVideoTrack? _cameraTrack;
   EventsListener<RoomEvent>? _listener;
   void Function(List<int> payload)? _dataHandler;
@@ -351,16 +367,33 @@ class _NativeRoomAdapter implements LiveKitRoomPort {
   @override
   Future<void> setCameraEnabled(bool enabled) async {
     final participant = _room.localParticipant;
-    if (participant == null) return;
-    await participant.setCameraEnabled(enabled);
+    if (participant == null) throw StateError('No local participant');
     if (enabled) {
-      for (final pub in participant.videoTrackPublications) {
-        if (pub.source == TrackSource.camera) {
-          _cameraTrack = pub.track;
-        }
+      if (_closed) throw StateError('Video publication cancelled');
+      if (_cameraTrack != null) return;
+      final track = await ProtectedCameraTrack.create(
+        kPublisherRoomOptions.defaultCameraCaptureOptions,
+        LiveFaceProtection(_onPrivacyState),
+      );
+      try {
+        if (_closed) throw StateError('Video publication cancelled');
+        _cameraTrack = track;
+        await participant.publishVideoTrack(track,
+          publishOptions: kPublisherRoomOptions.defaultVideoPublishOptions);
+        if (_closed) throw StateError('Video publication cancelled');
+      } on Object {
+        await track.stop();
+        _cameraTrack = null;
+        rethrow;
       }
     } else {
+      // Stop native capture before unpublishing; never unmute a raw replacement.
+      await _cameraTrack?.stop();
       _cameraTrack = null;
+      for (final pub in participant.videoTrackPublications.toList()) {
+        if (pub.source == TrackSource.camera) await participant.removePublishedTrack(pub.sid);
+      }
+      _onPrivacyState(LiveFacePrivacyState.shielded);
     }
   }
 
@@ -378,11 +411,13 @@ class _NativeRoomAdapter implements LiveKitRoomPort {
 
   @override
   Future<void> disconnect() async {
+    if (_closed) return;
+    _closed = true;
     _dataHandler = null;
     setConnectionHandlers();
     _listener?.dispose();
     _listener = null;
-    await _room.localParticipant?.setCameraEnabled(false);
+    await _cameraTrack?.stop();
     await _room.localParticipant?.setMicrophoneEnabled(false);
     await _room.disconnect();
     await _room.dispose();

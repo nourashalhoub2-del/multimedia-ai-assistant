@@ -4,14 +4,18 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 
 class MainActivity : FlutterActivity() {
+    private var facePrivacy: LiveFacePrivacyChannel? = null
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        FacePrivacyBenchmark.configure(intent, applicationInfo.flags)
+        facePrivacy = LiveFacePrivacyChannel(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "viewsense/warning_haptics")
             .setMethodCallHandler { call, result ->
                 val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
@@ -45,5 +49,16 @@ class MainActivity : FlutterActivity() {
                     result.error("vibration_failed", error.javaClass.simpleName, null)
                 }
             }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        facePrivacy?.close()
+        facePrivacy = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        FacePrivacyBenchmark.configure(intent, applicationInfo.flags)
     }
 }
