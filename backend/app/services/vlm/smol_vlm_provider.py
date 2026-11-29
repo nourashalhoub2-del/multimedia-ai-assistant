@@ -31,6 +31,7 @@ from app.services.inference_gate import InferenceBusy, heavy_inference
 from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
 from app.services.vlm.grounded_provider import GroundedTemplateProvider
 from app.services.vlm.smol_vlm_format import format_answer
+from app.services.vlm.contextual_grounding import build_visual_claims, verify_contextual_description, verified_enrichment
 from app.services.vlm.smol_vlm_grounding import (
     DEFAULT_GATE_POLICY,
     GatePolicy,
@@ -39,6 +40,7 @@ from app.services.vlm.smol_vlm_grounding import (
 )
 from app.services.vlm.smol_vlm_runtime import (
     LoadedSmolVlm,
+    scoped_generation_threads,
     SmolVlmCheckpointError,
     load_smol_vlm,
     resolve_checkpoint_dir,
@@ -154,6 +156,7 @@ class SmolVlmProvider:
         format_answers: bool = True,
         grounded_arabic: bool = False,
         gate_wait_seconds: float = 2.0,
+        four_thread_scope: bool = False,
     ) -> None:
         if not _SMOL_VLM_TIMEOUT_SECONDS_MIN <= timeout_seconds <= _SMOL_VLM_TIMEOUT_SECONDS_MAX:
             raise ValueError(
@@ -162,6 +165,7 @@ class SmolVlmProvider:
             )
         if max_new_tokens < 16 or max_new_tokens > 256:
             raise ValueError("max_new_tokens must be between 16 and 256")
+        self._four_thread_scope = four_thread_scope
         self._model_path = model_path
         self._timeout = timeout_seconds
         self._max_new_tokens = max_new_tokens
@@ -176,6 +180,9 @@ class SmolVlmProvider:
         self._grounded_arabic = grounded_arabic
         self._templates = GroundedTemplateProvider(policy=policy, clock=clock)
         self._loaded: LoadedSmolVlm | None = None
+        self._readiness = "not_loaded"
+        self._load_reason = None
+        self._worker_busy = False
         self._lock = threading.Lock()
         self._request_slot = threading.BoundedSemaphore(1)
         self._gate_wait = max(0.0, min(gate_wait_seconds, 2.0))
@@ -184,12 +191,20 @@ class SmolVlmProvider:
         with self._lock:
             unload_smol_vlm(self._loaded)
             self._loaded = None
+            self._readiness = "not_loaded"
+            self._load_reason = None
+
+    def readiness(self) -> dict:
+        """Non-loading, content-free state of the actual singleton, not config."""
+        return {"provider": self.provider_name,
+                "state": "ready" if self._loaded is not None else self._readiness,
+                "reason": self._load_reason, "worker_busy": self._worker_busy}
 
     def warmup(self) -> None:
         """Load once before RTC sessions start; never run generation here."""
         try:
             self._ensure_runtime()
-        except (VlmInferenceUnavailable, SmolVlmCheckpointError, RuntimeError, ValueError) as exc:
+        except (VlmInferenceUnavailable, SmolVlmCheckpointError, RuntimeError, ValueError, OSError, MemoryError, InferenceBusy) as exc:
             logger.warning("SmolVLM warmup unavailable: %s", type(exc).__name__)
 
     def _ensure_runtime(self) -> None:
@@ -200,20 +215,71 @@ class SmolVlmProvider:
         with self._lock:
             if self._loaded is not None or self._inferencer is not None:
                 return
-            directory = validate_smol_vlm_checkpoint(resolve_checkpoint_dir(self._model_path))
+            self._readiness, self._load_reason = "loading", None
             try:
+                directory = validate_smol_vlm_checkpoint(resolve_checkpoint_dir(self._model_path))
                 with heavy_inference("vlm_load", blocking=self._gate_wait > 0, timeout_seconds=self._gate_wait):
                     self._loaded = load_smol_vlm(directory, device=self._device)
+                self._readiness = "ready"
             except SmolVlmCheckpointError as exc:
+                self._readiness, self._load_reason = "unavailable", "model_load_failed"
                 raise VlmInferenceUnavailable(str(exc), detail="model_load_failed") from exc
+            except InferenceBusy:
+                self._readiness, self._load_reason = "not_loaded", "model_load_gate_busy"
+                raise
+            except (OSError, ValueError, RuntimeError, MemoryError):
+                self._readiness, self._load_reason = "unavailable", "model_load_failed"
+                raise
 
     def _primary_frame_image(self, session_id: UUID, frame: EvidenceFrame):
         if self._image_cache is None:
+            return None
+        floor = self._image_cache.scene_floor(session_id)
+        if floor is not None and frame.captured_at < floor:
             return None
         image = self._image_cache.get(session_id, frame.frame_id, frame.captured_at)
         if image is not None and image.evidence is not None and image.evidence.captured_at != frame.captured_at:
             return None  # reused id, but pixels belong to a different capture
         return image
+
+    def _select_scene_pair(self, context, selection):
+        """Newest reliable completed capture with its own exact RGB/evidence."""
+        reason = "no_current_evidence"
+        for frame in selection.current:
+            if frame.quality_issues:
+                reason = "evidence_gate:poor_image_quality"
+                continue
+            if (self._clock()-frame.captured_at).total_seconds() > self._policy.current_window.total_seconds()-7:
+                reason = "insufficient_freshness_budget"
+                continue
+            single = replace(selection, current=[frame], historical=[],
+                             detection_observed=frame.detection_status == "ok",
+                             ocr_observed=frame.ocr_status == "ok")
+            gate = evidence_gate(single, target=None, policy=self.gate_policy)
+            if gate:
+                reason = "evidence_gate:"+gate
+                continue
+            if self._inferencer is None:
+                image = self._primary_frame_image(context.session_id, frame)
+                if image is None or image.evidence is None:
+                    floor = self._image_cache.scene_floor(context.session_id) if self._image_cache else None
+                    other = self._image_cache.get(context.session_id, frame.frame_id) if self._image_cache else None
+                    reason = ("capture_before_scene_change" if floor is not None and frame.captured_at < floor
+                              else "frame_image_mismatch" if other else "frame_image_missing")
+                    continue
+                provenance = image.evidence.provenance
+                if provenance is None or (image.width, image.height) != (provenance.processed_width, provenance.processed_height):
+                    reason = "frame_image_dimensions_mismatch"
+                    continue
+                original = next(f for f in context.evidence_frames
+                                if f.frame_id == frame.frame_id and f.captured_at == frame.captured_at)
+                cached = EvidenceFrame.from_frame_evidence(image.evidence)
+                if (image.evidence.session_id != context.session_id
+                        or cached.model_dump(exclude={"relevance_score"}) != original.model_dump(exclude={"relevance_score"})):
+                    reason = "frame_image_evidence_mismatch"
+                    continue
+            return single, None
+        return selection, reason
 
     def _run_model(
         self,
@@ -226,7 +292,8 @@ class SmolVlmProvider:
             from app.services.questions.diagnostics import add_time
             started = time.perf_counter()
             try:
-                return self._run_model_locked(context, selection)
+                with scoped_generation_threads(self._four_thread_scope):
+                    return self._run_model_locked(context, selection)
             finally:
                 add_time("model_generation_ms", time.perf_counter() - started)
 
@@ -262,6 +329,10 @@ class SmolVlmProvider:
                 detail="frame_image_mismatch" if any_image else "frame_image_missing")
         ocr = [line.text for line in frame.ocr_lines if line.text.strip()]
         labels = sorted({d.label for d in frame.detections})
+        claims = (build_visual_claims(frame, rgb=preview.rgb, width=preview.width, height=preview.height,
+                                     min_confidence=self.gate_policy.min_confidence)
+                  if selection.intent == "scene" and context.language == "en" else None)
+        record(generation_outcome="attempted")
         answer, level = run_smol_vlm_inference(
             self._loaded,
             rgb=preview.rgb,
@@ -273,7 +344,11 @@ class SmolVlmProvider:
             max_new_tokens=min(self._max_new_tokens, 32),
             language=context.language,
             timeout_seconds=budget,
+            visual_claims=claims.prompt_facts() if claims is not None else None,
         )
+        if self._primary_frame_image(context.session_id, frame) is not preview:
+            raise VlmInferenceUnavailable("selected preview invalidated during generation",
+                                          detail="frame_image_invalidated")
         return answer, [frame.frame_id], level
 
     def _template(
@@ -308,6 +383,10 @@ class SmolVlmProvider:
     def _runtime_fallback(self, context, selection, *, target, window, reason):
         # Inference/load/gate delays can outlive the original snapshot. Re-read
         # completed captures, never re-date them or borrow unrelated pixels.
+        if reason == "frame_image_invalidated" and selection.current:
+            invalid = {(f.frame_id, f.captured_at) for f in selection.current}
+            context = context.model_copy(update={"evidence_frames": [f for f in context.evidence_frames
+                if (f.frame_id, f.captured_at) not in invalid]})
         if self._image_cache is not None and selection.intent not in ("history", "similar", "change"):
             versions = {(f.frame_id, f.captured_at): f for f in context.evidence_frames}
             for frame in self._image_cache.current_evidence(context.session_id):
@@ -331,7 +410,9 @@ class SmolVlmProvider:
             answer = "Limited answer, the local vision model did not answer. " + answer
         return draft.model_copy(update={
             "answer_text": answer,
-            "uncertainty": draft.uncertainty.model_copy(update={"level": "high", "message": message}),
+            "uncertainty": draft.uncertainty.model_copy(update={
+                "level": draft.uncertainty.level if draft.evidence_refs and selection.intent == "scene" and context.language == "en" else "high", "message": message,
+                "reason_code": "no_current_evidence" if reason == "frame_image_invalidated" and not draft.evidence_refs else reason}),
         })
 
     def generate_answer(self, context: QuestionContext) -> VlmAnswerDraft:
@@ -343,15 +424,21 @@ class SmolVlmProvider:
             record(smolvlm_detail="request_in_flight")
             draft = self._runtime_fallback(context, selection, target=target, window=None, reason="inference_busy")
         else:
+            self._worker_busy = True
             try:
                 draft = self._generate_answer(context)
             finally:
+                self._worker_busy = False
                 self._request_slot.release()
         reason = draft.uncertainty.reason_code or "other"
         status = {"model_answer": "success", "inference_busy": "busy", "inference_timeout": "timeout",
                   "vlm_unavailable": "unavailable", "inference_failed": "failed"}.get(reason, reason)
         record(smolvlm_status=status)
         return draft
+
+    def generate_historical_scene(self, context, *, images, authorize, memory):
+        from app.services.vlm.historical_scene import generate_historical_scene
+        return generate_historical_scene(self, context, images=images, authorize=authorize, memory=memory)
 
     def _generate_answer(self, context: QuestionContext) -> VlmAnswerDraft:
         try:
@@ -374,7 +461,14 @@ class SmolVlmProvider:
             pinned=frozenset(context.retrieved_frame_ids),
             window=window,
         )
-        if selection.current and intent not in ("history", "change", "similar"):
+        if selection.current and intent == "scene" and context.language == "en":
+            selection, pair_reason = self._select_scene_pair(context, selection)
+            if pair_reason:
+                from app.services.questions.diagnostics import record
+                record(smolvlm_detail=pair_reason)
+                return self._runtime_fallback(context, selection, target=target, window=window,
+                    reason=pair_reason if pair_reason.startswith("evidence_gate:") else "vlm_unavailable")
+        elif selection.current and intent not in ("history", "change", "similar"):
             # The model sees one image. Its gate and verifier must use exactly
             # that image's detections/text, never another frame's stronger labels.
             primary = selection.current[0]
@@ -397,6 +491,9 @@ class SmolVlmProvider:
                 message=_SAFETY_MESSAGE.get(context.language, _SAFETY_MESSAGE["en"]),
             )
         if not selection.frames:
+            if intent == "scene" and context.language == "en":
+                return self._runtime_fallback(context, selection, target=target, window=window,
+                                              reason="no_current_evidence")
             return _unavailable_draft(
                 context,
                 reason="no_evidence",
@@ -404,6 +501,9 @@ class SmolVlmProvider:
             )
         gate = evidence_gate(selection, target=target, policy=self.gate_policy)
         if gate is not None:
+            if intent == "scene" and context.language == "en":
+                return self._runtime_fallback(context, selection, target=target, window=window,
+                                              reason=f"evidence_gate:{gate}")
             return self._template(
                 context, selection, target=target, window=window,
                 reason=f"evidence_gate:{gate}", used_fallback=False,
@@ -414,8 +514,12 @@ class SmolVlmProvider:
             return self._runtime_fallback(context, selection, target=target, window=window, reason="vlm_unavailable")
         try:
             self._ensure_runtime()
+            selected_preview = (self._primary_frame_image(context.session_id, selection.current[0])
+                                if intent == "scene" and self._inferencer is None else None)
             answer, cited, level = self._run_model(context, selection)
         except InferenceBusy:
+            from app.services.questions.diagnostics import record
+            record(smolvlm_detail="inference_gate_busy")
             return self._runtime_fallback(
                 context, selection, target=target, window=window, reason="inference_busy",
             )
@@ -424,10 +528,11 @@ class SmolVlmProvider:
             record(smolvlm_detail=exc.detail)
             logger.warning("local_smol unavailable: %s", exc)
             return self._runtime_fallback(
-                context, selection, target=target, window=window, reason="vlm_unavailable",
+                context, selection, target=target, window=window,
+                reason="frame_image_invalidated" if exc.detail == "frame_image_invalidated" else "vlm_unavailable",
             )
         except TimeoutError:
-            logger.warning("local_smol inference exceeded %.0f s", self._timeout)
+            logger.warning("local_smol inference exceeded %.0f s", min(self._timeout, 6.0))
             return self._runtime_fallback(
                 context, selection, target=target, window=window, reason="inference_timeout",
             )
@@ -435,9 +540,10 @@ class SmolVlmProvider:
             from app.services.questions.diagnostics import record
             record(smolvlm_detail="memory_pressure")
             return self._runtime_fallback(context, selection, target=target, window=window, reason="memory_pressure")
-        except (SmolVlmCheckpointError, ValueError, RuntimeError) as exc:
+        except (SmolVlmCheckpointError, ValueError, RuntimeError, OSError) as exc:
             from app.services.questions.diagnostics import record
-            record(smolvlm_detail="invalid_model_input" if isinstance(exc, ValueError) else "model_runtime_error",
+            record(smolvlm_detail=("model_load_failed" if self._readiness == "unavailable" else
+                                  "invalid_model_input" if isinstance(exc, ValueError) else "model_runtime_error"),
                    smolvlm_exception_type=type(exc).__name__)
             logger.warning("local_smol inference failed: %s", type(exc).__name__)
             return self._runtime_fallback(
@@ -467,25 +573,59 @@ class SmolVlmProvider:
             answer, selection, target=target, language=context.language, policy=self.gate_policy,
             accept_bare_yes=self.format_answers,
         )
-        if rejected is not None:
+        contextual = intent == "scene" and context.language == "en"
+        partial = None
+        if contextual:
+            frame = selection.current[0]
+            image = self._primary_frame_image(context.session_id, frame)
+            claims = build_visual_claims(frame, rgb=image.rgb if image else None,
+                width=image.width if image else 0, height=image.height if image else 0,
+                min_confidence=self.gate_policy.min_confidence)
+            rejected = verify_contextual_description(answer, selection, self.gate_policy, claims)
+            if level == "high" or not cited:
+                rejected = rejected or "model_uncertain"
+            elif rejected:
+                partial = verified_enrichment(answer, selection, self.gate_policy, claims)
+        if rejected is not None and partial is None:
             # Never surface model text that failed verification; log only the reason.
             logger.info("local_smol answer rejected: %s", rejected)
+            from app.services.questions.diagnostics import record
+            record(generation_outcome="rejected", generation_rejection=rejected, answer_source="template")
             return self._runtime_fallback(context, selection, target=target, window=window,
                                           reason=f"model_rejected:{rejected}")
         if not cited and level != "high":
             level = "high"
-        if self.format_answers and level != "high":
+        if contextual and self._clock()-selection.current[0].captured_at > self._policy.current_window:
+            return self._runtime_fallback(context, selection, target=target, window=window,
+                                          reason="capture_expired_during_generation")
+        if contextual and self._inferencer is None and self._primary_frame_image(context.session_id, selection.current[0]) is not selected_preview:
+            from app.services.questions.diagnostics import record
+            record(smolvlm_detail="frame_image_invalidated")
+            return self._runtime_fallback(context, selection, target=target, window=window,
+                                          reason="frame_image_invalidated")
+        if partial:
+            baseline = self._templates.answer_from_selection(
+                context, selection, used_fallback=False, target=target, window=window)
+            answer = baseline.answer_text + " " + partial
+            level = "medium"
+        if self.format_answers and level != "high" and not contextual:
             # Speak a complete sentence built from the cited evidence, not the terse model text.
             answer = format_answer(
                 answer, selection, target=target, language=context.language,
                 min_confidence=self.gate_policy.min_confidence,
             )
+        from app.services.questions.diagnostics import record
+        record(generation_outcome="partial_verified" if partial else "accepted", answer_source=(
+            "verified_enrichment" if partial else
+            "formatted_generation" if self.format_answers and level != "high" and not contextual else "generation"))
+        if partial:
+            record(generation_rejection=rejected)
         return VlmAnswerDraft(
             answer_text=answer,
             language=context.language,
             uncertainty=Uncertainty(
                 level=level,  # type: ignore[arg-type]
-                reason_code="model_answer",
+                reason_code="verified_enrichment" if partial else "model_answer",
                 message=answer,
             ),
             evidence_refs=_refs_for_frames(selection.frames, cited),

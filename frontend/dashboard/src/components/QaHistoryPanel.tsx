@@ -39,6 +39,10 @@ export function QaHistoryPanel({ items, filtered, hasMore, loadingMore, onLoadMo
                 </p>
                 <p className="qa-a">{item.answer_text}</p>
                 <p className="qa-meta">
+                  <span className="chip">Source: {item.answer_source?.replaceAll("_", " ") ?? "unrecorded"}</span>
+                  <span className="chip">Generation: {item.generation_status?.replaceAll("_", " ") ?? "unrecorded"}</span>
+                  {item.fallback_reason && <span className="chip">Fallback: {item.fallback_reason}</span>}
+                  {item.generation_eligibility_reason && <span className="chip">Generation route: {item.generation_eligibility_reason.replaceAll("_", " ")}</span>}
                   <span className="chip" title={why || undefined}>Uncertainty: {item.uncertainty.level}</span>
                   <span className="chip" title={formatEvidenceRefSummary(item.evidence_refs)}>
                     Evidence: {item.evidence_refs.length}

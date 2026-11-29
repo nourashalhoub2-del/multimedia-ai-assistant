@@ -32,9 +32,11 @@ from app.services.storage.memory_store import SessionStore
 from app.services.vlm.grounded_provider import GroundedTemplateProvider
 from app.services.vlm.protocol import VlmProvider
 from app.services.questions.vlm_degradation import generate_answer_with_degradation
-from app.services.questions.diagnostics import record, request_trace, diagnostic_logger
+from app.services.questions.diagnostics import record, request_trace, diagnostic_logger, trace
+from app.services.vlm.historical_scene import is_current_scene_question
 from app.services.grounding.evidence import SelectionPolicy, select_evidence
 from app.services.questions import history_trace
+from app.services.vlm.historical_scene import is_historical_scene_question
 
 _EVIDENCE_LIMIT = 20
 _RETRIEVAL_LIMIT = 5  # extra full-session matches per question (bounded context)
@@ -59,6 +61,8 @@ class QuestionService:
         current_frames: Callable[[object], list[FrameEvidence]] | None = None,
         filter_current_scene: Callable | None = None,
         diagnostics: Callable | None = None,
+        historical_images=None,
+        authorize_historical_images: Callable | None = None,
     ) -> None:
         self._store = store
         self._vlm = vlm
@@ -71,6 +75,8 @@ class QuestionService:
         self._current_frames = current_frames
         self._filter_current_scene = filter_current_scene
         self._diagnostics = diagnostics
+        self._historical_images = historical_images
+        self._authorize_historical_images = authorize_historical_images
 
     def _retrieve(self, body: QuestionCreate, recent: list[FrameEvidence]) -> tuple[list[FrameEvidence], bool]:
         """Full-session memory search for object/time questions (bounded, session-scoped).
@@ -82,6 +88,18 @@ class QuestionService:
         if self._memory is None:
             history_trace.emit("retrieval_unavailable", reason="visual_memory_not_configured")
             return [], False
+        if self._historical_scene_enabled(body):
+            from datetime import timedelta
+            from app.services.memory.query import ObservationQuery
+            now = self._clock()
+            window = min(parse_time_window(body.question_text) or timedelta(seconds=180), timedelta(seconds=180))
+            try:
+                page = self._memory.query(body.session_id, ObservationQuery(
+                    since=now-window, until=now-SelectionPolicy().current_window,
+                    limit=_RETRIEVAL_LIMIT, stored_images_only=True))
+                return list(page.observations), False
+            except Exception:
+                return [], True
         vocabulary = frozenset(d.label for e in recent for d in e.detections)
         plan = plan_question_retrieval(
             body.question_text,
@@ -114,7 +132,7 @@ class QuestionService:
         Honors natural-language time windows (``parse_time_window``) via ``search_similar``
         ``since`` bound. Best-effort: failures leave answers to recent store evidence only.
         """
-        if self._memory is None:
+        if self._memory is None or self._historical_scene_enabled(body):
             return [], {}, False
         vocabulary = frozenset(d.label for e in recent for d in e.detections)
         time_window = parse_time_window(body.question_text)
@@ -164,6 +182,11 @@ class QuestionService:
         frames = [f for f in frames if f.session_id == body.session_id]
         return frames, scores, False
 
+    def _historical_scene_enabled(self, body):
+        return (self._settings.smol_vlm_historical_scenes_enabled
+                and self._settings.vlm_provider == "local_smol"
+                and is_historical_scene_question(body.question_text, body.language))
+
     def answer_question(self, body: QuestionCreate) -> QuestionResponse:
         with request_trace(body.session_id) as values:
             response = self._answer_question(body)
@@ -186,10 +209,20 @@ class QuestionService:
     def _answer_question(self, body: QuestionCreate) -> QuestionResponse:
         selection_started = time.perf_counter()
         ensure_answer_language_allowed(self._settings, body.language)
+        route_reason = self._generation_route_reason(body)
+        record(generation_eligibility_reason=route_reason,
+               configured_answer_provider=self._settings.vlm_provider,
+               active_answer_provider=getattr(self._vlm, "provider_name", type(self._vlm).__name__),
+               selective_scenes_enabled=self._settings.smol_vlm_selective_scenes_enabled,
+               historical_scenes_enabled=self._settings.smol_vlm_historical_scenes_enabled,
+               scoped_four_threads_enabled=getattr(self._vlm, "_four_thread_scope", False))
 
         if classify(body.question_text) == "historical_text":
             from app.services.questions.historical_text import answer_historical_text
             response = answer_historical_text(body, self._memory, self._clock())
+            response.answer_source = "template"
+            response.generation_status = "not_requested"
+            response.generation_eligibility_reason = route_reason
             self._store.add_question_answer(response)
             return response
 
@@ -206,6 +239,8 @@ class QuestionService:
                 frame_id, captured_at, appearance = analyzed
                 level = "medium" if appearance.mixed else "low"
                 response = QuestionResponse(
+                    answer_source="template", generation_status="not_requested",
+                    generation_eligibility_reason=route_reason,
                     answer_id=uuid4(),
                     session_id=body.session_id,
                     question_text=body.question_text,
@@ -318,7 +353,19 @@ class QuestionService:
         primary = selection.current[0] if selection.current else None
         sufficient = (primary is not None and primary.detection_status == "ok" and not primary.quality_issues
                       and (not primary.detections or max(d.confidence for d in primary.detections) >= .6))
-        if simple and selection.intent in ("scene", "find") and sufficient and self._settings.vlm_provider != "mock":
+        if self._historical_scene_enabled(body):
+            draft = self._vlm.generate_historical_scene(
+                context, images=self._historical_images,
+                authorize=self._authorize_historical_images,
+                memory=self._memory,
+            )
+        elif (self._settings.vlm_provider == "local_smol"
+              and (intent != "scene" or not is_current_scene_question(body.question_text, body.language))):
+            # Protected intents never reach generation, including when the
+            # selective-scene opt-in is off. The shared classifier owns routing.
+            draft = grounded.generate_answer(context)
+            record(smolvlm_status="not_requested_deterministic_route")
+        elif simple and selection.intent in ("scene", "find") and sufficient and self._settings.vlm_provider not in ("mock", "local_smol"):
             draft = grounded.generate_answer(context)
             record(smolvlm_status="not_requested_simple_detection", answer_path="grounded_detection")
         else:
@@ -328,7 +375,20 @@ class QuestionService:
                 grounded=grounded,
                 fail_closed=self._settings.questions_vlm_fail_closed,
             )
-        record(fallback_reason=draft.uncertainty.reason_code if draft.used_fallback else None)
+        status = trace.get() or {}
+        outcome = status.get("generation_outcome", "not_requested")
+        if draft.used_fallback and outcome != "rejected":
+            outcome = "fallback"
+        source = status.get("answer_source", "template") if not draft.used_fallback else "template"
+        eligibility = (status.get("smolvlm_detail") or status.get("historical_image_detail")
+                       or status.get("generation_eligibility_reason") or route_reason)
+        if outcome == "not_requested" and route_reason.startswith("eligible_"):
+            eligibility = draft.uncertainty.reason_code or "provider_did_not_request_generation"
+        record(generation_eligibility_reason=eligibility)
+        if source in ("generation", "formatted_generation") and self._authorize_historical_images is not None:
+            self._authorize_historical_images(body.session_id)
+        record(answer_source=source, generation_outcome=outcome,
+               fallback_reason=draft.uncertainty.reason_code if draft.used_fallback else None)
         history_trace.emit("answer", reason=draft.uncertainty.reason_code,
             provider=draft.provider_name, used_fallback=draft.used_fallback,
             refs=[{"frame_id": r.frame_id, "captured_at": r.captured_at} for r in draft.evidence_refs])
@@ -346,6 +406,9 @@ class QuestionService:
             session_id=body.session_id,
             question_text=body.question_text,
             answer_text=draft.answer_text,
+            answer_source=source, generation_status=outcome,
+            fallback_reason=draft.uncertainty.reason_code if draft.used_fallback else None,
+            generation_eligibility_reason=eligibility,
             language=draft.language,
             uncertainty=draft.uncertainty,
             evidence_refs=draft.evidence_refs,
@@ -353,4 +416,16 @@ class QuestionService:
         )
         self._store.add_question_answer(response)
         return response
+
+    def _generation_route_reason(self, body):
+        if self._settings.vlm_provider != "local_smol":
+            return "provider_not_local_smol"
+        if body.language != "en":
+            return "deterministic_language"
+        if is_historical_scene_question(body.question_text, body.language):
+            return "eligible_historical_scene" if self._settings.smol_vlm_historical_scenes_enabled else "historical_generation_disabled"
+        if is_current_scene_question(body.question_text, body.language):
+            return "eligible_current_scene"
+        intent = classify(body.question_text)
+        return "unsupported_scene_phrase" if intent == "scene" else "deterministic_" + intent
 

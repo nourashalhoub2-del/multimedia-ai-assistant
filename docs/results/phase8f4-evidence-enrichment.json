@@ -1,0 +1,254 @@
+{
+  "model_readiness": {
+    "provider": "local_smol",
+    "state": "ready",
+    "reason": null,
+    "worker_busy": false
+  },
+  "baseline_threads": 1,
+  "scope_threads": 4,
+  "deadline_seconds": 6,
+  "max_new_tokens": 32,
+  "scope": "offline synthetic public fixtures; real YOLO and SmolVLM; no STT/OCR/embedding contention",
+  "rows": [
+    {
+      "fixture": "office_clean",
+      "route": "current",
+      "quality": [],
+      "detections": [
+        {
+          "label": "chair",
+          "confidence": 0.8083239793777466
+        },
+        {
+          "label": "door",
+          "confidence": 0.7140740156173706
+        },
+        {
+          "label": "window",
+          "confidence": 0.5255754590034485
+        },
+        {
+          "label": "door handle",
+          "confidence": 0.5035712122917175
+        }
+      ],
+      "native_ms": 3131.94,
+      "native_generated_text": "In the image, there is a chair to the left of a door. To the right of the door, there is a door handle. The door is grey",
+      "generated_tokens": 32,
+      "baseline": "I can see a chair on the left, a door on the right, a window on the left and a door handle on the right (camera view from 0 seconds ago).",
+      "answer": "I can see a chair on the left, a door on the right, a window on the left and a door handle on the right (camera view from 3 seconds ago). In the image, there is a chair to the left of a door.",
+      "accepted": true,
+      "additional_context": true,
+      "outcome": "partial_verified",
+      "source": "verified_enrichment",
+      "decision": "verified_enrichment",
+      "detail": null,
+      "eligibility": "eligible_current_scene",
+      "facts": [
+        "door: grey inner box region",
+        "chair left of door in the image",
+        "door right of chair in the image"
+      ],
+      "elapsed_ms": 3289.74,
+      "threads_restored": 1
+    },
+    {
+      "fixture": "office_clean",
+      "route": "historical",
+      "quality": [],
+      "detections": [
+        {
+          "label": "chair",
+          "confidence": 0.8083239793777466
+        },
+        {
+          "label": "door",
+          "confidence": 0.7140740156173706
+        },
+        {
+          "label": "window",
+          "confidence": 0.5255754590034485
+        },
+        {
+          "label": "door handle",
+          "confidence": 0.5035712122917175
+        }
+      ],
+      "native_ms": 2479.86,
+      "native_generated_text": "In the image, there is a chair in the foreground. There is a door in the background.",
+      "generated_tokens": 21,
+      "baseline": "Earlier I saw: chair (30 seconds ago), door (30 seconds ago), possibly window (30 seconds ago), possibly door handle (30 seconds ago).",
+      "answer": "Earlier I saw: chair (30 seconds ago), door (30 seconds ago), possibly window (30 seconds ago), possibly door handle (30 seconds ago).",
+      "accepted": false,
+      "additional_context": false,
+      "outcome": "rejected",
+      "source": "template",
+      "decision": "historical_model_rejected:unsupported_description_claim",
+      "detail": null,
+      "eligibility": null,
+      "facts": [
+        "door: grey inner box region",
+        "chair left of door in the image",
+        "door right of chair in the image"
+      ],
+      "elapsed_ms": 5030.83,
+      "threads_restored": 1
+    },
+    {
+      "fixture": "laptop_clean",
+      "route": "current",
+      "quality": [],
+      "detections": [
+        {
+          "label": "laptop",
+          "confidence": 0.7823206186294556
+        },
+        {
+          "label": "desk",
+          "confidence": 0.6925123929977417
+        }
+      ],
+      "native_ms": 2754.63,
+      "native_generated_text": "The desk is in the foreground. There is a laptop in the foreground. There is a window in the background.",
+      "generated_tokens": 24,
+      "baseline": "I can see a laptop in the middle and a desk in the middle (camera view from 0 seconds ago).",
+      "answer": "Limited answer, the local vision model did not answer. I can see a laptop in the middle and a desk in the middle (camera view from 3 seconds ago).",
+      "accepted": false,
+      "additional_context": false,
+      "outcome": "rejected",
+      "source": "template",
+      "decision": "model_rejected:unsupported_description_claim",
+      "detail": null,
+      "eligibility": "eligible_current_scene",
+      "facts": [],
+      "elapsed_ms": 2859.57,
+      "threads_restored": 1
+    },
+    {
+      "fixture": "laptop_clean",
+      "route": "historical",
+      "quality": [],
+      "detections": [
+        {
+          "label": "laptop",
+          "confidence": 0.7823206186294556
+        },
+        {
+          "label": "desk",
+          "confidence": 0.6925123929977417
+        }
+      ],
+      "native_ms": 2641.93,
+      "native_generated_text": "In the image, there is a laptop placed on a table.",
+      "generated_tokens": 14,
+      "baseline": "Earlier I saw: laptop (30 seconds ago), possibly desk (30 seconds ago).",
+      "answer": "Earlier I saw: laptop (30 seconds ago), possibly desk (30 seconds ago).",
+      "accepted": false,
+      "additional_context": false,
+      "outcome": "rejected",
+      "source": "template",
+      "decision": "historical_model_rejected:ungrounded_object",
+      "detail": null,
+      "eligibility": null,
+      "facts": [],
+      "elapsed_ms": 2833.64,
+      "threads_restored": 1
+    },
+    {
+      "fixture": "bottle_cup_clean",
+      "route": "current",
+      "quality": [],
+      "detections": [
+        {
+          "label": "cup",
+          "confidence": 0.8819539546966553
+        },
+        {
+          "label": "bottle",
+          "confidence": 0.6766898036003113
+        }
+      ],
+      "native_ms": 3016.62,
+      "native_generated_text": "The bottle is clear and has a metal handle. It is placed on a table.",
+      "generated_tokens": 18,
+      "baseline": "I can see a cup on the right and a bottle on the left (camera view from 0 seconds ago).",
+      "answer": "Limited answer, the local vision model did not answer. I can see a cup on the right and a bottle on the left (camera view from 3 seconds ago).",
+      "accepted": false,
+      "additional_context": false,
+      "outcome": "rejected",
+      "source": "template",
+      "decision": "model_rejected:weak_object_cited",
+      "detail": null,
+      "eligibility": "eligible_current_scene",
+      "facts": [],
+      "elapsed_ms": 3112.45,
+      "threads_restored": 1
+    },
+    {
+      "fixture": "bottle_cup_clean",
+      "route": "historical",
+      "quality": [],
+      "detections": [
+        {
+          "label": "cup",
+          "confidence": 0.8819539546966553
+        },
+        {
+          "label": "bottle",
+          "confidence": 0.6766898036003113
+        }
+      ],
+      "native_ms": 2827.84,
+      "native_generated_text": "In the image there is a cup and a saucer on a table.",
+      "generated_tokens": 16,
+      "baseline": "Earlier I saw: cup (30 seconds ago), possibly bottle (30 seconds ago).",
+      "answer": "Earlier I saw: cup (30 seconds ago), possibly bottle (30 seconds ago).",
+      "accepted": false,
+      "additional_context": false,
+      "outcome": "rejected",
+      "source": "template",
+      "decision": "historical_model_rejected:ungrounded_object",
+      "detail": null,
+      "eligibility": null,
+      "facts": [],
+      "elapsed_ms": 3022.54,
+      "threads_restored": 1
+    }
+  ],
+  "accepted": 1,
+  "additional_context": 1,
+  "full_generation": 0,
+  "partial_verified_enrichment": 1,
+  "pure_template_fallback": 5,
+  "stable_launcher_sha256": "cce803d68d273874f82adfa3a16bc540665f0f032901d79a9e4ded815f387244",
+  "verified_claim_observed": true,
+  "measurement_note": "Explicit verified facts are counted; semantic gain over baseline requires review.",
+  "review": {
+    "commits_or_pushes": false,
+    "tests": {
+      "postgresql_real_model_deselected": 1,
+      "postgresql_passed": 51,
+      "targeted_note": "Includes two additional missing/stale-context retrieval cases; other cases overlap regression suite.",
+      "dashboard_typecheck": "passed",
+      "broader_run": "321 passed, 1 failed: blocked embedding current-view critical-path test; failed again in isolation (5 passed, 1 failed). Unresolved; pre-existing status not established.",
+      "targeted_passed": 25,
+      "regression_passed": 316
+    },
+    "meaningful_gain_demonstrated": false,
+    "stable_launcher_unchanged": true,
+    "confirmed_mechanisms": [
+      "Generation delays can expire the 15-second current evidence window.",
+      "Preview invalidation bypassed bounded evidence reselection.",
+      "Whole-answer validation rejected supported sentences alongside weak or unsupported claims.",
+      "Scene generation requires reliable detected objects; no-object and weak-object evidence cannot support generation."
+    ],
+    "limitations": [
+      "Three public fixtures, current and anonymized retained JPEG routes; historical clock simulated.",
+      "No new physical Samsung or concurrent STT/OCR run.",
+      "Partial salvage uses complete independently parsed sentences only.",
+      "Pixel colour verifier measures inner box regions, not intrinsic object colour."
+    ],
+    "assessment": "The only retained sentence states chair left of door, already implied by baseline left/right positions. No new verified attributes. Recommend stopping this generative approach under existing bounds."
+  }
+}

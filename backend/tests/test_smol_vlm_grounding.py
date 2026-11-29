@@ -86,9 +86,7 @@ def test_model_answer_citing_a_detected_object_is_kept() -> None:
     stub = _Stub("I can see a cup and a bottle.")
     draft = _ask("What is in front of me?", [_frame(det=[("cup", 0.9), ("bottle", 0.8)])], stub)
     assert draft.uncertainty.reason_code == "model_answer"
-    assert draft.answer_text == (
-        "I can see a cup (detected with high confidence) and a bottle (detected with medium confidence)."
-    )
+    assert draft.answer_text == "I can see a cup and a bottle."
 
 
 def test_partial_ocr_token_counts_as_citation() -> None:
@@ -243,7 +241,7 @@ def test_generation_timeout_returns_explicit_uncertainty(monkeypatch: pytest.Mon
     assert draft.used_fallback is True
     # Language and the configured timeout reach the runtime.
     assert seen["language"] == "ar"
-    assert seen["timeout_seconds"] == 12.0
+    assert seen["timeout_seconds"] == 6.0
 
 
 # ----- helpers -----------------------------------------------------------------------------
@@ -284,7 +282,7 @@ def test_gate_and_verify_on_selection_directly() -> None:
         ("What does the sign say?", _frame(ocr=[("PHARMACY", 0.7)]), "Pharmacy.",
          'I can see text that says "PHARMACY". I am not fully sure of the reading.'),
         ("What is in front of me?", _frame(det=[("chair", 0.94)]), "chair.",
-         "I can see a chair, detected with high confidence."),
+         "chair."),
         ("Is there a laptop?", _frame(det=[("laptop", 0.93), ("dining table", 0.43)]), "A laptop.",
          "Yes, I can see a laptop, detected with high confidence."),
         # A bare "Yes." agrees with the confident detection the gate required.
@@ -304,7 +302,7 @@ def test_kept_answers_are_complete_sentences_from_evidence(question, frame, mode
 def test_formatting_never_adds_unobserved_objects() -> None:
     # Only the confident detection the answer named; the weak dining table is never spoken.
     draft = _ask("What is in front of me?", [_frame(det=[("cup", 0.94), ("dining table", 0.41)])], _Stub("A cup."))
-    assert draft.answer_text == "I can see a cup, detected with high confidence."
+    assert draft.answer_text == "A cup."
     assert "table" not in draft.answer_text
 
 

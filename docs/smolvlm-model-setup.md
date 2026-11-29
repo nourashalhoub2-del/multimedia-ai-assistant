@@ -68,6 +68,11 @@ FRAME_INGESTION_ENABLED=true
 
 Ephemeral RGB previews for VLM are captured at frame ingest (not stored in PostgreSQL).
 
+Phase 8C adds a separate, default-off historical JPEG path using only existing
+consented anonymized PostgreSQL images. See [scope, safeguards, measured limits
+and restart instructions](phase8c-historical-smolvlm.md). The stable launcher
+remains grounded; historical generation requires `SMOL_VLM_HISTORICAL_SCENES_ENABLED=true`.
+
 The separate local demo launcher `C:\viewsense-models\backend-demo312\start-viewsense-smolvlm.cmd`
 was created and real offline inference validated on 2026-11-25. See
 [measured answers, limitations and rollback](results/smolvlm-activation-2026-11-25.md).
@@ -109,3 +114,52 @@ It writes `docs/results/real-vlm-baseline-<date>.md/.json`, with accuracy on the
 time and peak RSS. Without weights it reports `NOT RUN: <reason>`. The real-vision
 evidence (`benchmarks/data/real_vision_evidence.json`) is regenerated in the vision
 environment with `python -m benchmarks.vision_evidence --dataset fixtures/real --out benchmarks/data/real_vision_evidence.json`.
+
+## Complete Phase 8 experimental checkpoint (2026-11-29)
+
+Branch: `feature/generative-vlm-integration`. This checkpoint preserves the
+experiments, not a validated generative product. The stable grounded launcher
+`scripts/start-viewsense-postgres.cmd` remains the recommended default. The
+separate `scripts/start-viewsense-generative-demo.cmd` is optional and experimental.
+
+Preserved capabilities include actual offline SmolVLM inference, authorized
+retained anonymized JPEG integration, scoped four-thread execution with restoration,
+scene-intent routing, exact image/evidence association, contextual claim verification,
+partial verified enrichment, grounded fallback preservation, and model-readiness
+and answer-source diagnostics. Existing safeguards and inference bounds remain.
+
+Measured results must be distinguished:
+
+- Controlled Phase 8E: **2/4 accepted generations**: one current answer accepted
+  then deterministically formatted, and one raw historical answer. Two rejected
+  laptop answers were templates. See [investigation](phase8e-final-discrepancy.md)
+  and [measurements](results/phase8e-current-historical.json).
+- Phase 8F.3: **0/6 accepted**, including two timeouts. See
+  [report](phase8f3-contextual-integration.md) and
+  [measurements](results/phase8f3-contextual-generation.json).
+- Phase 8F.4: **0/6 full generation, 1/6 partial verified enrichment, 5/6 templates**.
+  The retained chair-left-of-door sentence was already implied by baseline object
+  positions; no new verified attributes or meaningful additional descriptive
+  value were demonstrated. See [paired results](results/phase8f4-evidence-enrichment.json)
+  and `scripts/validate_phase8f4.py`.
+
+No accepted physical Samsung generation has been demonstrated. Arabic generation
+is unsuitable; deterministic Arabic draft answers are not Arabic generation.
+Historical physical validation remains incomplete. Public-fixture offline results
+and simulated historical timing do not establish physical-device acceptance.
+Recommend stopping this generative approach under the existing constraints.
+
+Outstanding regression: the blocked-embedding case in
+`test_current_view_critical_path.py::test_preview_and_completed_stages_remain_available_during_slow_inference[embedding]`
+failed in a broader run and again in isolation. Its pre-existing status was not
+established; it remains unresolved. Phase 8F.4 recorded 316 regression passes,
+25 targeted passes (overlapping coverage, including two additional retrieval
+cases), 51 PostgreSQL privacy/retention passes with one native-model test deselected,
+and a passing dashboard typecheck. Earlier broader wording failures are recorded
+in the Phase 8F.3 report. This checkpoint does not rerun experiments or resolve
+these failures.
+
+Credentials, actual environment files, private media, model weights, logs, scratch
+files and unrelated reports are excluded from this checkpoint. Local model paths
+are configuration references, not bundled models. Defaults remain grounded; this
+checkpoint makes no further functionality changes or performance adjustments.

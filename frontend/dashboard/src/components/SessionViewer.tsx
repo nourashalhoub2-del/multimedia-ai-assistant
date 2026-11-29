@@ -87,6 +87,7 @@ const AUTO_REFRESH_MS = assertPollIntervalMs(DEFAULT_SESSION_POLL_MS);
 const STATE_TEXT: Record<ComponentState["state"], string> = {
   not_configured: "Off",
   not_loaded: "Not loaded",
+  loading: "Loading",
   ready: "Ready",
   unavailable: "Unavailable",
 };
@@ -539,6 +540,12 @@ export default function SessionViewer() {
                       <Fact label="Frame analysis">{caps.frame_ingestion_enabled ? "On (development)" : "Off"}</Fact>
                       <Fact label="Streaming">{caps.media_streaming_enabled ? "On" : "Off"}</Fact>
                       <Fact label="Answers">{caps.answer_provider} ({caps.answer_languages.join(", ")})</Fact>
+                      {caps.vision_language_model && (
+                        <Fact label="Vision language model">
+                          {describeComponent(caps.vision_language_model)}
+                          {caps.generation_worker_busy ? " — request in progress" : " — idle"}
+                        </Fact>
+                      )}
                       {caps.answer_language_certification && (
                         <Fact label="Certification">
                           {Object.entries(caps.answer_language_certification)

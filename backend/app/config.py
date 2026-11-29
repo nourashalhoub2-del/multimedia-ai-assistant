@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     # VLM_PROVIDER=local_smol (Task 42): local SmolVLM-256M weights; never auto-downloaded.
     smol_vlm_model_path: str = Field(default="", alias="SMOL_VLM_MODEL_PATH")
     smol_vlm_max_new_tokens: int = Field(default=96, alias="SMOL_VLM_MAX_NEW_TOKENS", ge=16, le=256)
+    smol_vlm_four_thread_scope_enabled: bool = Field(default=False, alias="SMOL_VLM_FOUR_THREAD_SCOPE_ENABLED")
+    smol_vlm_selective_scenes_enabled: bool = Field(default=False, alias="SMOL_VLM_SELECTIVE_SCENES_ENABLED")
+    smol_vlm_historical_scenes_enabled: bool = Field(
+        default=False, alias="SMOL_VLM_HISTORICAL_SCENES_ENABLED"
+    )
     mock_ocr_confidence_threshold: float = Field(
         default=0.75,
         alias="MOCK_OCR_CONFIDENCE_THRESHOLD",

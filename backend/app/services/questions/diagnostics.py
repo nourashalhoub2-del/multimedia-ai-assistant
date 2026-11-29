@@ -35,6 +35,7 @@ def request_trace(session_id, *, received_at=None, started_at=None):
               "transcription_ms": 0.0, "evidence_selection_ms": 0.0,
               "queue_wait_ms": None, "inference_gate_wait_ms": 0.0,
               "model_generation_ms": 0.0, "smolvlm_status": "not_called", "fallback_reason": None}
+    values.update(generation_outcome="not_requested", generation_rejection=None, answer_source="template")
     values.update({"detection_ready": None, "ocr_ready": None, "selected_detection_status": None,
                    "selected_ocr_status": None, "selected_image_available": None, "smolvlm_detail": None})
     token = trace.set(values)

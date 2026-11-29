@@ -380,6 +380,14 @@ class GroundedTemplateProvider:
                 return draft(t["history_window_none"].format(window=span), "medium", "no_history_in_window", [])
             if not frames:
                 return draft(t["history_none"], "high", "no_history", [])
+            if lang == "en":
+                from app.services.grounding.history_summary import summarize_history
+                items, cited, uncertain = summarize_history(frames, name=name, age=age, item_ago=t["item_ago"])
+                if not items:
+                    return draft(t["history_uncertain"], "high", "historical_presence_uncertain", [])
+                return draft(t["history"].format(items=t["sep"].join(items)),
+                    "high" if uncertain else "medium",
+                    "historical_evidence_uncertain" if uncertain else "historical_evidence", cited, True, True)
             items = []
             for f in frames:
                 labels_here = [d.label for d in f.detections if target is None or d.label == target]

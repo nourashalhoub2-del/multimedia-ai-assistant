@@ -58,6 +58,10 @@ export interface HistoryItem {
   session_id: string;
   question_text: string;
   answer_text: string;
+  answer_source?: "template" | "generation" | "formatted_generation" | "verified_enrichment" | null;
+  generation_status?: "not_requested" | "attempted" | "accepted" | "partial_verified" | "rejected" | "fallback" | null;
+  fallback_reason?: string | null;
+  generation_eligibility_reason?: string | null;
   language: string;
   uncertainty: { level: UncertaintyLevel; reason_code: string | null; message: string };
   evidence_refs: EvidenceRef[];
@@ -158,7 +162,7 @@ export interface ObservationFilter {
 
 export interface Health { status: string; service: string; version: string; environment: string }
 
-export type ComponentStateName = "not_configured" | "not_loaded" | "ready" | "unavailable";
+export type ComponentStateName = "not_configured" | "not_loaded" | "loading" | "ready" | "unavailable";
 
 export interface ComponentState {
   provider: string;
@@ -172,6 +176,8 @@ export interface Capabilities {
   media_streaming_enabled: boolean;
   proactive_alerts_enabled?: boolean;
   answer_provider: string;
+  vision_language_model?: ComponentState | null;
+  generation_worker_busy?: boolean;
   answer_languages: string[];
   answer_language_certification?: Record<string, string>;
   text_to_speech_arabic?: {

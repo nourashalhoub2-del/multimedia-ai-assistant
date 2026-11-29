@@ -78,6 +78,7 @@ def create_vlm_provider(
             max_new_tokens=settings.smol_vlm_max_new_tokens,
             image_cache=image_cache,
             grounded_arabic=settings.arabic_answer_draft_enabled,
+            four_thread_scope=settings.smol_vlm_four_thread_scope_enabled,
         )
     raise AppError(
         f"VLM provider '{settings.vlm_provider}' is not available. "

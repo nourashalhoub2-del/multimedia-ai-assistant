@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from app.api.deps import get_frame_ingestion_optional, get_room_controller, get_speech_runtime_optional
+from app.api.deps import get_vlm_provider_optional
 from app.config import Settings, get_settings
 from app.services.questions.answer_language_policy import (
     answer_language_certification,
@@ -28,7 +29,7 @@ router = APIRouter(tags=["health"])
 
 class ComponentState(BaseModel):
     provider: str
-    state: str  # not_configured | not_loaded | ready | unavailable
+    state: str  # not_configured | not_loaded | loading | ready | unavailable
     reason: str | None = None
 
 
@@ -40,6 +41,9 @@ class CapabilitiesResponse(BaseModel):
     private_image_storage_enabled: bool = False
     storage_metrics: dict | None = None
     answer_provider: str
+    vision_language_model: ComponentState | None = None
+    generation_worker_busy: bool = False
+    generative_scene_config: dict[str, bool] | None = None
     answer_languages: list[str]
     answer_language_certification: dict[str, str]
     ocr_languages: list[str]
@@ -101,6 +105,15 @@ def get_capabilities(
             if emb is not None:
                 embeddings = ComponentState(provider=emb.configured, state=emb.state, reason=emb.reason)
     piper = assess_piper(settings)
+    provider = get_vlm_provider_optional()
+    readiness = (provider.readiness() if effective_vlm_provider_key(settings) == "local_smol"
+                 and getattr(provider, "provider_name", None) == "local_smol"
+                 and callable(getattr(provider, "readiness", None)) else None)
+    vlm_state = None
+    if effective_vlm_provider_key(settings) == "local_smol":
+        vlm_state = (ComponentState(**{k: readiness[k] for k in ("provider", "state", "reason")})
+                     if readiness else ComponentState(provider="local_smol", state="not_loaded",
+                                                     reason="runtime_not_initialized"))
     tts_ar = (
         {
             "demo_status": piper.arabic_demo_status,
@@ -121,6 +134,13 @@ def get_capabilities(
         ),
         storage_metrics=_storage_metrics(request),
         answer_provider=effective_vlm_provider_key(settings),
+        vision_language_model=vlm_state,
+        generation_worker_busy=bool(readiness and readiness["worker_busy"]),
+        generative_scene_config={
+            "selective_scenes": settings.smol_vlm_selective_scenes_enabled,
+            "historical_scenes": settings.smol_vlm_historical_scenes_enabled,
+            "scoped_four_threads": settings.smol_vlm_four_thread_scope_enabled,
+        },
         answer_languages=sorted(supported_answer_languages(settings)),
         answer_language_certification=answer_language_certification(settings),
         ocr_languages=sorted(

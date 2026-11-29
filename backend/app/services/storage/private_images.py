@@ -6,6 +6,7 @@ Each operation owns its connection; no inference/session connection is shared.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -13,6 +14,7 @@ from contextlib import contextmanager
 from datetime import timedelta
 
 from app.core.datetime_utils import utc_now
+from app.schemas.evidence import FrameEvidence
 from app.services.vision.image_anonymizer import LocalImageAnonymizer
 
 logger = logging.getLogger(__name__)
@@ -20,6 +22,13 @@ _CONSENT = (
     "SELECT consent_id, recorded_at, camera, image_storage FROM session_consent_records "
     "WHERE session_id = %s ORDER BY recorded_at DESC LIMIT 1"
 )
+
+
+@dataclass(frozen=True)
+class RetainedImageSnapshot:
+    jpeg: bytes
+    evidence: FrameEvidence
+    consent_id: object
 
 
 class PrivateImageStorage:
@@ -121,17 +130,79 @@ class PrivateImageStorage:
             return False
 
     def read(self, session_id, observation_id, captured_at=None):
+        snapshot = self.read_snapshot(session_id, observation_id, captured_at)
+        return snapshot.jpeg if snapshot is not None else None
+
+    def read_snapshot(self, session_id, observation_id, captured_at):
+        """Same authorized read policy, including the exact persisted metadata.
+
+        Callers enforce credential/role authorization before this session-scoped
+        operation. Re-reading and comparing this snapshot detects consent and
+        evidence changes without holding a SQL transaction across inference.
+        """
         with self._transaction() as db:
-            if self._consent(db, session_id) is None:
+            consent = self._consent(db, session_id)
+            if consent is None:
                 return None
             now = self._clock()
             rows = db.execute(
-                "SELECT anonymized_jpeg FROM visual_observations "
+                "SELECT anonymized_jpeg, evidence_json FROM visual_observations "
                 "WHERE session_id = %s AND observation_id = %s AND purge_after > %s "
                 "AND captured_at > %s AND NOT image_storage_blocked AND anonymized_jpeg IS NOT NULL "
-                "AND (%s::timestamptz IS NULL OR captured_at = %s)",
-                (session_id, observation_id, now, now-timedelta(seconds=180), captured_at, captured_at))
-            return bytes(rows[0][0]) if rows else None
+                "AND captured_at <= %s AND (%s::timestamptz IS NULL OR captured_at = %s)",
+                (session_id, observation_id, now, now-timedelta(seconds=180), now, captured_at, captured_at))
+            if not rows:
+                return None
+            payload = rows[0][1]
+            evidence = (FrameEvidence.model_validate_json(payload) if isinstance(payload, str)
+                        else FrameEvidence.model_validate(payload))
+            if (evidence.session_id != session_id or evidence.frame_id != observation_id
+                    or (captured_at is not None and evidence.captured_at != captured_at)):
+                return None
+            return RetainedImageSnapshot(bytes(rows[0][0]), evidence, consent[0])
+
+    def diagnose_unavailable(self, session_id, *, observation_id=None, captured_at=None, since=None, until=None):
+        """Authorized caller only; metadata reason tokens, never JPEGs or OCR.
+
+        Does not make an unavailable image eligible or select another capture.
+        Missing purged rows cannot retrospectively distinguish deletion/expiry.
+        """
+        with self._transaction() as db:
+            if self._consent(db, session_id) is None:
+                session = db.execute("SELECT expires_at, ended_at FROM assistant_sessions WHERE session_id = %s", (session_id,))
+                if not session or session[0][1] is not None or session[0][0] <= self._clock():
+                    return "historical_session_unavailable"
+                consent = db.execute(_CONSENT, (session_id,))
+                if not consent or not consent[0][2]:
+                    return "historical_camera_consent_required"
+                return "historical_image_consent_required"
+            rows = db.execute(
+                "SELECT captured_at, purge_after, image_storage_blocked, anonymized_jpeg IS NOT NULL, "
+                "evidence_json#>'{provenance,quality_issues}', detection_status "
+                "FROM visual_observations WHERE session_id = %s "
+                "AND (%s::uuid IS NULL OR observation_id = %s) "
+                "AND (%s::uuid IS NOT NULL OR captured_at < %s) "
+                "ORDER BY captured_at DESC, observation_id DESC LIMIT 1",
+                (session_id, observation_id, observation_id, observation_id, until or self._clock()))
+        if not rows:
+            return "historical_no_retained_observation"
+        capture, expiry, blocked, has_jpeg, quality, detection_status = rows[0]
+        now = self._clock()
+        if expiry <= now or capture <= now-timedelta(seconds=180):
+            return "historical_image_expired"
+        if captured_at is not None and capture != captured_at:
+            return "historical_capture_mismatch"
+        if since is not None and capture < since:
+            return "historical_outside_requested_window"
+        if blocked:
+            return "historical_image_deleted_or_blocked"
+        if quality:
+            return "historical_capture_quality_rejected"
+        if detection_status != "ok":
+            return "historical_detection_not_ok"
+        if not has_jpeg:
+            return "historical_jpeg_not_stored"
+        return "historical_snapshot_unavailable"
 
     def delete(self, session_id, observation_id):
         with self._transaction() as db:

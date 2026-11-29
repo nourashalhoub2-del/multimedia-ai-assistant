@@ -73,7 +73,7 @@ def test_without_runtime_returns_honest_high_uncertainty(tmp_path: Path) -> None
     assert draft.used_fallback is True
     assert isinstance(MockVlmProvider().generate_answer(_context("What does the sign say?", frames=[frame])), object)
     assert "EXIT" in draft.answer_text
-    assert draft.uncertainty.reason_code == "inference_failed"
+    assert draft.uncertainty.reason_code == "vlm_unavailable"
     assert "Limited answer" in draft.answer_text
 
 

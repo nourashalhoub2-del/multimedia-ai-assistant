@@ -36,6 +36,11 @@ class QuestionResponse(BaseModel):
     language: SupportedLanguage
     uncertainty: Uncertainty
     evidence_refs: list[EvidenceRef]
+    # None denotes legacy records with unrecorded provenance.
+    answer_source: Literal["template", "generation", "formatted_generation", "verified_enrichment"] | None = None
+    generation_status: Literal["not_requested", "attempted", "accepted", "partial_verified", "rejected", "fallback"] | None = None
+    fallback_reason: str | None = None
+    generation_eligibility_reason: str | None = None
     created_at: datetime
 
     @field_validator("answer_id", "session_id", mode="after")

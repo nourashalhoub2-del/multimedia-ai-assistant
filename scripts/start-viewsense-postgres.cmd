@@ -39,6 +39,7 @@ set "EMBEDDING_DIMENSIONS=512"
 rem Cold local OpenCLIP initialization exceeded the default 10-second step deadline.
 set "VISION_STEP_TIMEOUT_SECONDS=30"
 set "VLM_PROVIDER=grounded"
+set "SMOL_VLM_HISTORICAL_SCENES_ENABLED=false"
 set "ARABIC_ANSWER_DRAFT_ENABLED=true"
 set "PROACTIVE_ALERTS_ENABLED=true"
 set "ALERT_PROXIMITY_ONLY=true"
