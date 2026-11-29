@@ -101,7 +101,7 @@ class SemanticSearchMatch(BaseModel):
     captured_at: datetime
     objects: list[str]
     text: list[str]
-    similarity: float = Field(ge=0.0, le=1.0)
+    similarity: float = Field(ge=0.0, le=1.0, description="Positive cosine similarity; not confidence.")
 
 
 class SemanticSearchResponse(BaseModel):

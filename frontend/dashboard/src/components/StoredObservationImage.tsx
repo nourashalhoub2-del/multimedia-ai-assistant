@@ -46,7 +46,7 @@ export function StoredImageDisplay({ state, timestamp, enlarge, close, reject, h
 
 export default function StoredObservationImage({ client, observation, enabled, sessionExpiresAt, onAuthError, hideUnavailable = false, onStatus }: {
   onStatus?: (id: string, capturedAt: string, status: StoredImageState["status"]) => void;
-  hideUnavailable?: boolean; client: ViewerClient; observation: Observation; enabled: boolean;
+  hideUnavailable?: boolean; client: ViewerClient; observation: Pick<Observation, "observation_id" | "captured_at">; enabled: boolean;
   sessionExpiresAt: string; onAuthError: (kind: ApiErrorKind) => void;
 }) {
   const authHandler = useRef(onAuthError);

@@ -116,6 +116,7 @@ export interface SemanticFrameMatch {
   captured_at: string;
   objects: string[];
   text: string[];
+  /** Positive cosine similarity, not confidence. */
   similarity: number;
 }
 

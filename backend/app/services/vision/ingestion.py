@@ -40,6 +40,7 @@ from app.core.exceptions import (
 )
 from app.schemas.evidence import FrameEvidence, OcrLine
 from app.services.memory.visual_memory import VisualMemory, VisualMemoryRefused
+from app.services.memory.semantic_search import SemanticFrameHit, search as semantic_search
 from app.services.sessions.rate_limit import SlidingWindowRateLimiter
 from app.services.sessions.registry import SessionRegistry
 from app.services.storage.memory_store import SessionStore
@@ -80,12 +81,6 @@ class ReadTextOutcome:
     refreshed: bool = False
     processed_at: datetime | None = None
     reason_code: str | None = None
-
-
-@dataclass(frozen=True)
-class SemanticFrameHit:
-    evidence: FrameEvidence
-    similarity: float
 
 
 @dataclass
@@ -579,24 +574,21 @@ class FrameIngestionService:
         query = text.strip()
         if not query or len(query) > 200:
             raise ValueError("search text must contain 1 to 200 characters")
-        embed_text = getattr(self._runtime.pipeline().embedder, "embed_text", None)
+        self._require_camera_consent(session_id)
+        embedder = self._runtime.pipeline().embedder
+        embed_text = getattr(embedder, "embed_text", None)
         if not callable(embed_text):
             raise RuntimeError("text-to-image search is unavailable")
-        vector = embed_text(query)
-        hits = self._memory.search_similar(session_id, vector, limit=max(1, min(limit, 20)))
-        evidence_by_id = {
-            item.frame_id: item
-            for item in self._memory.fetch_observations(session_id, [hit.frame_id for hit in hits])
-            if item.session_id == session_id
-        }
-        return [
-            SemanticFrameHit(
-                evidence=evidence_by_id[hit.frame_id],
-                similarity=max(0.0, min(1.0, 1.0 - hit.distance / 2.0)),
-            )
-            for hit in hits
-            if hit.frame_id in evidence_by_id
-        ]
+        results = semantic_search(self._memory, embedder, session_id, query,
+                                  now=self._clock(), retention=self._retention, limit=limit)
+        self._require_camera_consent(session_id)
+        # Re-fetch after inference so expiration/deletion during encoding cannot
+        # return stale evidence. Reads remain session scoped in both stores.
+        now = self._clock()
+        retained = {(f.frame_id, f.captured_at) for f in self._memory.fetch_observations(
+            session_id, [h.evidence.frame_id for h in results])
+            if now-self._retention < f.captured_at <= now}
+        return [h for h in results if (h.evidence.frame_id, h.evidence.captured_at) in retained]
 
     def sweep(self) -> int:
         """Forget sessions that are no longer active; purge expired visual memory.
