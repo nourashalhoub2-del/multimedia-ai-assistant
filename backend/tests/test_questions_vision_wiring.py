@@ -8,14 +8,19 @@ they are NOT evidence of YOLO/OCR/VLM quality on real scenes.
 
 from __future__ import annotations
 
-pytest_plugins = ("tests.test_frame_ingestion_api",)
-
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.test_frame_ingestion_api import frame_client, send, start  # noqa: F401
+from tests.test_frame_ingestion_api import (  # noqa: F401
+    detector,
+    frame_client,
+    ingestion,
+    monotonic,
+    send,
+    start,
+)
 
 
 def _ask(client: TestClient, session_id: str, token: str, question: str) -> dict:

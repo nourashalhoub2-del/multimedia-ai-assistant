@@ -8,6 +8,7 @@ Each cross-session attempt must return 403 and must not change session B.
 from __future__ import annotations
 
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi.routing import APIRoute
@@ -53,6 +54,8 @@ ROUTE_MATRIX: list[tuple[str, str]] = sorted(
         ("POST", "/api/v1/sessions/{session_id}/end"),
         ("DELETE", "/api/v1/sessions/{session_id}"),
         ("GET", "/api/v1/sessions/{session_id}/observations"),
+        ("GET", "/api/v1/sessions/{session_id}/observations/{observation_id}/image"),
+        ("DELETE", "/api/v1/sessions/{session_id}/observations/{observation_id}/image"),
         ("POST", "/api/v1/sessions/{session_id}/read-text"),
         ("GET", "/api/v1/sessions/{session_id}/appearance"),
         ("POST", "/api/v1/sessions/{session_id}/semantic-search"),
@@ -77,7 +80,7 @@ def test_matrix_covers_every_session_route(secure_client: TestClient) -> None:
 
 
 def _request(client: TestClient, method: str, template: str, session_id: str, token: str):
-    path = template.replace("{session_id}", session_id)
+    path = template.replace("{session_id}", session_id).replace("{observation_id}", str(uuid4()))
     return client.request(method, path, headers=_auth(token), **_kwargs(method, template, session_id))
 
 
@@ -111,6 +114,6 @@ def test_viewer_of_other_session_gets_403(secure_client: TestClient, method: str
 @pytest.mark.parametrize(("method", "template"), ROUTE_MATRIX, ids=[f"{m} {p}" for m, p in ROUTE_MATRIX])
 def test_missing_credentials_are_rejected(secure_client: TestClient, method: str, template: str) -> None:
     session_b, _ = _create_session(secure_client)
-    path = template.replace("{session_id}", session_b)
+    path = template.replace("{session_id}", session_b).replace("{observation_id}", str(uuid4()))
     response = secure_client.request(method, path, **_kwargs(method, template, session_b))
     assert response.status_code == 401, (method, template, response.text)

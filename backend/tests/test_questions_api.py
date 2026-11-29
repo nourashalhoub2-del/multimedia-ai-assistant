@@ -74,7 +74,7 @@ def test_post_question_empty_evidence_high_uncertainty(
     ("language", "fragment"),
     [
         ("fr", "en"),
-        ("ar", "not certified"),
+        ("ar", "غير متاحة"),
     ],
 )
 def test_post_question_unsupported_language_mock_returns_422(

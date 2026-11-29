@@ -15,8 +15,13 @@ from app.services.vlm.smol_vlm_provider import SmolVlmProvider
 from tests.test_livekit_frame_sampler import _live, _p, detector, sampler_stack  # noqa: F401
 
 
-@pytest.mark.parametrize("text", ["What is in front of me?", "What do you see in front of me?", "Is there a door?"])
-def test_simple_completed_detection_does_not_call_vlm(sampler_stack, memory_store, text):
+@pytest.mark.parametrize(("provider", "text"), [
+    ("grounded", "What is in front of me?"),
+    ("grounded", "What do you see in front of me?"),
+    ("grounded", "Is there a door?"),
+    ("local_smol", "Is there a door?"),
+])
+def test_simple_completed_detection_does_not_call_vlm(sampler_stack, memory_store, provider, text):
     sampler, _, _, registry, clock = sampler_stack
     sid, _, _ = _live(registry); packet = _p(clock)
     sampler._ingestion.ingest(session_id=sid, image_bytes=packet.image_bytes,
@@ -25,7 +30,7 @@ def test_simple_completed_detection_does_not_call_vlm(sampler_stack, memory_stor
         def generate_answer(self, _):
             pytest.fail("Simple grounded detection must not wait for generation")
     service = QuestionService(store=memory_store, vlm=ExpensiveModel(), clock=clock,
-                              settings=Settings(_env_file=None, VLM_PROVIDER="local_smol"))
+                              settings=Settings(_env_file=None, VLM_PROVIDER=provider))
     answer = service.answer_question(QuestionCreate(session_id=sid, question_text=text, language="en"))
     assert "door" in answer.answer_text.lower()
 

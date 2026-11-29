@@ -7,8 +7,6 @@ from uuid import uuid4
 
 import pytest
 
-pytest_plugins = ["tests.integration.postgresql.conftest"]
-
 from app.schemas.questions import QuestionResponse
 from app.schemas.evidence import Uncertainty
 from app.services.storage.memory_store import MemoryStore, SessionStore
@@ -23,6 +21,7 @@ from tests.fixtures.evidence import (
     T2,
     sample_evidence,
 )
+from tests.integration.postgresql.conftest import pg_available, pg_conn, pg_migrated  # noqa: F401
 
 SESSION_TTL = 3600
 

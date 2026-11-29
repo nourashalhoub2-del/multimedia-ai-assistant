@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart'
-    show CameraPosition, VideoParametersPresets;
+    show CameraPosition;
 import 'package:viewsense_flutter/camera/local_camera.dart';
 import 'package:viewsense_flutter/api/live_detections.dart';
 import 'package:viewsense_flutter/api/session_data_client.dart';

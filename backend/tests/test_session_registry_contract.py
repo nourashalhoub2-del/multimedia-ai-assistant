@@ -12,8 +12,6 @@ from uuid import uuid4
 
 import pytest
 
-pytest_plugins = ["tests.integration.postgresql.conftest"]
-
 from app.config import Settings
 from app.core.exceptions import ConflictError, UnauthorizedError
 from app.schemas.sessions import ConsentInput
@@ -28,6 +26,7 @@ from app.services.sessions.registry import (
     purge_after,
 )
 from tests.conftest import FakeClock
+from tests.integration.postgresql.conftest import pg_available, pg_conn, pg_migrated  # noqa: F401
 
 SESSION_TTL = 3600
 VIEWER_TTL = 600
