@@ -17,6 +17,7 @@ import 'package:viewsense_flutter/platform/screen_wake_lock.dart';
 import 'package:viewsense_flutter/screens/camera_screen.dart';
 import 'package:viewsense_flutter/session/capabilities.dart';
 import 'package:viewsense_flutter/session/owner_session.dart';
+import 'package:viewsense_flutter/session/scene_description.dart';
 import 'package:viewsense_flutter/settings/app_preferences.dart';
 import 'package:viewsense_flutter/speech/answer_playback_port.dart';
 
@@ -248,7 +249,10 @@ class _Harness {
     roomPort: room,
   );
 
+  SceneDescriber? describer;
+
   Widget screen({bool isActive = true}) => CameraScreen(
+    sceneDescriber: describer,
     gateway: gateway,
     sessionGateway: sessions,
     liveKitPublisher: publisher,
@@ -720,5 +724,239 @@ void main() {
       expect(find.byKey(const Key('fake-camera-preview')), findsOneWidget);
       expect(h.wakeLock.calls, isEmpty);
     });
+  });
+  group('redesigned Assist screen', () {
+    final asked = <String>[];
+    SceneDescriber fakeDescriber({bool fail = false}) => SceneDescriber(
+      ask: (session, question, language) async {
+        asked.add('$language:$question');
+        if (fail) throw const SessionDataException(SessionDataFailure.unavailable);
+        return 'I can see a bottle on the left';
+      },
+      readText: (session) async {
+        if (fail) throw const SessionDataException(SessionDataFailure.unavailable);
+        return const [
+          LiveOcrLine(
+            text: 'EXIT',
+            confidence: 0.9,
+            bbox: DetectionBoundingBox(xMin: 0, yMin: 0, xMax: 1, yMax: 1),
+          ),
+        ];
+      },
+      appearance: (session) async {
+        if (fail) throw const SessionDataException(SessionDataFailure.unavailable);
+        return const SceneAppearance(
+          primaryColour: 'red',
+          secondaryColour: 'white',
+        );
+      },
+    );
+    const description =
+        'I can see a bottle on the left. Text: EXIT. Main colours: red and white.';
+
+    setUp(asked.clear);
+
+    testWidgets('the camera fills the screen with one floating control bar', (
+      tester,
+    ) async {
+      final h = _Harness(streaming: true);
+      await _pump(tester, h);
+      await _startStreaming(tester);
+      final viewfinder = tester.getRect(find.byKey(const Key('camera-viewfinder')));
+      expect(viewfinder, Offset.zero & const Size(390, 844));
+      for (final key in [
+        'camera-read-text',
+        'voice-hold-to-ask',
+        'camera-describe',
+        'camera-stop',
+        'assist-help',
+      ]) {
+        expect(find.byKey(Key(key)), findsOneWidget, reason: key);
+        final rect = tester.getRect(find.byKey(Key(key)));
+        expect(rect.height, greaterThanOrEqualTo(48), reason: key);
+      }
+      expect(find.byKey(const Key('camera-live-indicator')), findsOneWidget);
+      // No long paragraphs on the live screen.
+      expect(find.textContaining('180 seconds'), findsNothing);
+      expect(find.textContaining('protected session room'), findsNothing);
+    });
+
+    testWidgets('Describe shows one full description, speaks it, repeats and closes', (
+      tester,
+    ) async {
+      final h = _Harness(streaming: true)..describer = fakeDescriber();
+      await _pump(tester, h);
+      await _startStreaming(tester);
+      h.playback.spoken.clear();
+
+      await _tap(tester, const Key('camera-describe'));
+      expect(asked, ['en:Describe what is in front of me.']);
+      expect(find.byKey(const Key('assist-answer-card')), findsOneWidget);
+      expect(find.text('Scene description'), findsOneWidget);
+      expect(find.text(description), findsOneWidget);
+      expect(h.playback.spoken, ['en:$description']);
+
+      await _tap(tester, const Key('answer-repeat'));
+      expect(h.playback.spoken, ['en:$description', 'en:$description']);
+
+      await _tap(tester, const Key('answer-close'));
+      expect(find.byKey(const Key('assist-answer-card')), findsNothing);
+    });
+
+    testWidgets('the answer card hides itself after about 8 seconds', (
+      tester,
+    ) async {
+      final h = _Harness(streaming: true)..describer = fakeDescriber();
+      await _pump(tester, h);
+      await _startStreaming(tester);
+      await _tap(tester, const Key('camera-describe'));
+      expect(find.byKey(const Key('assist-answer-card')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 7));
+      expect(find.byKey(const Key('assist-answer-card')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      await _settle(tester);
+      expect(find.byKey(const Key('assist-answer-card')), findsNothing);
+    });
+
+    testWidgets('with TalkBack the answer stays until it is closed', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final h = _Harness(streaming: true)..describer = fakeDescriber();
+      await _pump(tester, h);
+      await _startStreaming(tester);
+      await _tap(tester, const Key('camera-describe'));
+      await tester.pump(const Duration(seconds: 20));
+      expect(find.byKey(const Key('assist-answer-card')), findsOneWidget);
+    });
+
+    testWidgets('Describe failure says so instead of inventing a scene', (
+      tester,
+    ) async {
+      final h = _Harness(streaming: true)..describer = fakeDescriber(fail: true);
+      await _pump(tester, h);
+      await _startStreaming(tester);
+      await _tap(tester, const Key('camera-describe'));
+      expect(
+        find.text("I can't describe the scene right now. Try again."),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Describe without the live stream explains what is needed', (
+      tester,
+    ) async {
+      final h = _Harness(streaming: false)..describer = fakeDescriber();
+      await _pump(tester, h);
+      await _start(tester);
+      await _tap(tester, const Key('camera-describe'));
+      expect(asked, isEmpty, reason: 'no backend call without frames');
+      expect(find.textContaining('Describe needs the live stream'), findsOneWidget);
+    });
+
+    testWidgets('Show boxes setting hides and shows detection boxes', (
+      tester,
+    ) async {
+      final h = _Harness(streaming: true);
+      await _pump(tester, h);
+      await _startStreaming(tester);
+      await tester.pump(const Duration(seconds: 2));
+      await _settle(tester);
+      expect(find.byKey(const Key('camera-detection-boxes')), findsOneWidget);
+
+      h.preferences.setShowBoxes(false);
+      await _settle(tester);
+      expect(find.byKey(const Key('camera-detection-boxes')), findsNothing);
+
+      h.preferences.setShowBoxes(true);
+      await _settle(tester);
+      expect(find.byKey(const Key('camera-detection-boxes')), findsOneWidget);
+    });
+
+    testWidgets('every control has a TalkBack label and hint', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final h = _Harness(streaming: true)..describer = fakeDescriber();
+      await _pump(tester, h);
+      await _startStreaming(tester);
+      for (final (key, label, hint) in [
+        ('camera-read-text', 'Read text', 'Reads all text the camera sees, out loud.'),
+        ('camera-describe', 'Describe', 'Describes the scene in one answer: objects, text and colours.'),
+        ('voice-hold-to-ask', 'Hold to ask', 'Hold while speaking, then release to send. Double tap to start or stop with TalkBack.'),
+      ]) {
+        final node = tester.getSemantics(find.byKey(Key(key)));
+        expect(node.label, label, reason: key);
+        expect(node.hint, hint, reason: key);
+      }
+      expect(
+        tester.getSemantics(find.byKey(const Key('camera-stop'))),
+        isSemantics(
+          label: 'Stop',
+          hint: 'Stops the camera and ends this session.',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      await _tap(tester, const Key('camera-describe'));
+      final liveRegion = find.ancestor(
+        of: find.text(description),
+        matching: find.byWidgetPredicate(
+          (w) => w is Semantics && (w.properties.liveRegion ?? false),
+        ),
+      );
+      expect(liveRegion, findsWidgets);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      semantics.dispose();
+    });
+
+    testWidgets('Arabic mirrors the control bar', (tester) async {
+      final h = _Harness(streaming: true);
+      await _pump(tester, h, locale: const Locale('ar'));
+      await _startStreaming(tester);
+      final read = tester.getCenter(find.byKey(const Key('camera-read-text')));
+      final ask = tester.getCenter(find.byKey(const Key('voice-hold-to-ask')));
+      final describe = tester.getCenter(find.byKey(const Key('camera-describe')));
+      expect(read.dx, greaterThan(ask.dx), reason: 'Read text is on the right in RTL');
+      expect(describe.dx, lessThan(ask.dx));
+      expect(find.text('قراءة النص'), findsOneWidget);
+      expect(find.text('وصف'), findsOneWidget);
+    });
+
+    for (final (name, size, scale) in [
+      ('phone', const Size(390, 844), 1.0),
+      ('small phone large text', const Size(320, 568), 2.0),
+      ('landscape', const Size(844, 390), 1.0),
+    ]) {
+      testWidgets('easy mode on a $name: huge Ask, large labelled controls', (
+        tester,
+      ) async {
+        final h = _Harness(streaming: true);
+        h.preferences.setEasyMode(true);
+        await _pump(tester, h, size: size, textScale: scale);
+        await _startStreaming(tester);
+        expect(tester.takeException(), isNull, reason: 'no layout overflow');
+        final ask = tester.getRect(find.byKey(const Key('voice-hold-to-ask')));
+        expect(ask.height, greaterThanOrEqualTo(140));
+        for (final key in ['camera-read-text', 'camera-describe', 'camera-stop']) {
+          expect(
+            tester.getRect(find.byKey(Key(key))).height,
+            greaterThanOrEqualTo(64),
+            reason: key,
+          );
+        }
+        // No icon-only controls: Help shows its name.
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('assist-help')),
+            matching: find.text('How to use'),
+          ),
+          findsOneWidget,
+        );
+        final stop = tester.getRect(find.byKey(const Key('camera-stop')));
+        expect(stop.bottom, lessThanOrEqualTo(size.height));
+      });
+    }
   });
 }
