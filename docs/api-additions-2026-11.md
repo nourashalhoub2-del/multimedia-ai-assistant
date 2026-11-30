@@ -135,7 +135,7 @@ Response:
 
 ## 7. Proactive change alerts — bonus B-01 (**PROPOSED, not approved**; added 2026-11-18)
 
-**Not mounted** unless `PROACTIVE_ALERTS_ENABLED=true` (default `false`). Alerts are produced only from frames the ingestion pipeline stores, so they also need frame ingestion. Clients poll; there is no push (BONUS-06 polling variant). Needs team approval before clients depend on it.
+**Not mounted** unless `PROACTIVE_ALERTS_ENABLED=true` (default `false`). Alerts require frame ingestion. Detector warnings can be produced from progressive analyzed frames before OCR/storage completes; completed frames, semantic duplicates and explicit OCR reads also evaluate warnings. Clients poll; there is no push (BONUS-06 polling variant).
 
 ### `GET /sessions/{session_id}/alerts?after_seq=0&limit=50` (owner or viewer of this session)
 
@@ -177,6 +177,19 @@ Body `{"enabled": false}` turns alerts off for this session; a viewer gets `403`
 | `ALERT_SCENE_CHANGE_THRESHOLD` | 0.35 | 16×16 thumbnail + histogram change score (0–1) |
 | `ALERT_SIGN_KEYWORDS` | EXIT, STOP, … | Comma-separated keywords eligible for announcement, including configured Arabic equivalents |
 | `ALERT_OBSTACLE_CLASSES` | person, chair, … | Comma-separated detector classes eligible for announcement |
+| `ALERT_DOOR_MIN_CONFIDENCE` | 0.35 | Both detector labels `door` and `closed door`; supersedes `ALERT_DETECTOR_CLOSED_DOOR_MIN_CONFIDENCE` |
+| `ALERT_DOOR_MIN_AREA` / `ALERT_DOOR_MIN_HEIGHT` | 0 / 0 | Door box size OR gate; stable launcher uses 0.25 / 0.7 |
+| `ALERT_WALL_MIN_AREA` | 0.40 | Wall occupancy gate, also requiring `ALERT_MIN_CONFIDENCE` |
+
+In full warning mode, the existing `closed_door` event type also carries plain
+doors with `value: "door"`, message/spoken message `Door ahead.`. Only
+`value: "closed door"` describes closure. Both share one door cooldown. A door
+seen in the last 3 seconds can bridge label loss when a large wall is detected;
+an already-close door can bridge an absent detection. Far doors alone do not
+cause a warning on an empty frame. The memory is per session and expires from
+the last genuine door capture; session teardown removes it. CLIP door guessing
+is disabled by the stable launcher's probability threshold of 1.0. A sign keyword
+is eligible once per cooldown, including when continuously visible.
 
 ### Local conservative image-occupancy warnings
 
@@ -204,7 +217,8 @@ queued for later interruption. Stop, session expiry and warning-disable cancel
 polling/output; an already-delivered native haptic pulse cannot be undone.
 The old area-dependent repeating parking-tone path is no longer used by Assist.
 
-- The first frame of a session is a silent baseline.
+- The first frame initializes the generic change baseline; eligible door, wall,
+  sign and occupancy warnings can fire immediately.
 - Messages only describe evidence. They never judge safety, never say a path is clear and never give directions. OCR text is quoted as read.
 - Privacy: no images are kept; only the last 16×16 grayscale signature per session plus the event list. Both are deleted with the session's derived evidence (`DELETE /sessions/{id}`, `POST /sessions/{id}/end`, expiry sweep).
 - Evidence: `backend/tests/test_proactive_alerts.py` (static scene → 0 alerts; sign A then B → exactly 1; repeats suppressed; low confidence "Possibly"; cross-session 403; viewer read-only; purge on delete). Not verified with real detector/OCR output or on a phone.

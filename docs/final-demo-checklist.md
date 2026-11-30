@@ -11,10 +11,11 @@ visual heuristic and does not measure physical distance or provide directions.
 |---|---|---|
 | Live stream / البث المباشر | Consented phone stream reaches laptop; end session disconnects / يظهر بث الهاتف بعد الموافقة وينقطع عند إنهاء الجلسة | — |
 | Boxes / مربعات الكشف | Visible objects have current labels; Arabic labels in AR mode / تسميات حديثة للأجسام وبالعربية في الوضع العربي | — |
-| Large closed-door box / مربع باب مغلق كبير | Door area ≥25% OR height ≥70% triggers ding-dong, vibration and spoken door description / صوت واهتزاز ووصف لباب مغلق عند تحقق حجم المربع | — |
-| Small closed-door box / مربع باب مغلق صغير | Below both thresholds: no closed-door announcement or repeating door tone / لا إعلان عن الباب ولا نغمة متكررة تحت العتبتين | — |
-| Wall / الحائط | Large wall produces tick; backend wall event requires ≥60% area; repeating phone tone starts at 40% / نقرة للحائط الكبير وفق عتبات المساحة | — |
-| Sign / اللافتة | EXIT/STOP or خروج/توقف produces sign event, sound, vibration and speech; recognized text retained / تنبيه ونطق النص المقروء | — |
+| Large door box / مربع باب كبير | `door` or `closed door`, confidence ≥0.35, area ≥25% OR height ≥70%: ding-dong, vibration, “Door ahead.” / “باب أمامك.” for plain door; “Closed door ahead.” / “باب مغلق أمامك.” only for closed-door label. Shared 20 s cooldown / صوت واهتزاز ووصف حسب التسمية | — |
+| Small door box / مربع باب صغير | Below both size gates: no door warning; confidence <0.35: no door warning / لا تنبيه تحت عتبات الحجم أو الثقة | — |
+| Door label loss / اختفاء تسمية الباب | Within 3 s of a door detection, a large wall can preserve “Door ahead.”; an absent door after a close-door box can also bridge briefly. No repeated warning inside cooldown; memory expires and ends with session / ذاكرة قصيرة دون الجزم بأن الباب مغلق | — |
+| Wall / الحائط | Confidence ≥0.6 and area ≥40% produces wall event, tick, vibration, “Wall close ahead.” / “حائط قريب أمامك”; area 39% does not. Same-type cooldown 20 s / تنبيه عند عتبة الحجم والثقة | — |
+| Sign / اللافتة | EXIT/STOP or خروج/توقف, OCR confidence ≥0.6: automatic cadence OCR and explicit Read text feed sign events. Sound, vibration and speech when idle; vibration only while an answer is busy. Same keyword may repeat after 20 s / تنبيه بالكلمة المقروءة مع احترام انشغال الصوت | — |
 | Answer overlap / تداخل الإجابة | Trigger warning during answer: answer continues; warning audio/speech suppressed while busy; vibration can still occur / تستمر الإجابة دون مقاطعة صوتية مع إمكان الاهتزاز | — |
 | Proximity cue / تنبيه حجم الجسم | Confident large supported object gives fresh cue; continuous box does not repeat after cooldown / تنبيه حديث لجسم كبير دون تكرار للمربع المستمر | — |
 | Enhancement / تحسين الصورة | Restart with VIEWSENSE_DEMO_ENHANCEMENT=1; dark/blurry frame exposes `enhanced: ...` dashboard tag; original preview retained; quality limitations remain / تظهر علامة التحسين وتبقى قيود الجودة | — |
