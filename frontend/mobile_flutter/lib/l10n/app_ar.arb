@@ -350,7 +350,7 @@
   "settingsReviewPermissionsHint": "يعرض نافذة الأذونات عند الضغط على ابدأ في المرة القادمة.",
   "settingsSessionLabel": "أذونات الجلسة",
   "settingsConnectionSection": "الاتصال",
-  "settingsHelpTitle": "المساعدة",
+  "settingsHelpTitle": "الإرشادات",
   "settingsKeptInMemory": "تُحفظ هذه الإعدادات حتى إغلاق التطبيق.",
   "shareNeedsSession": "ابدأ جلسة في المساعدة لمشاركتها مع لوحة المتابعة."
 }

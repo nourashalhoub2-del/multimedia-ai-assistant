@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../settings/session_permissions.dart';
 import '../theme/app_colors.dart';
+import 'assist_controls.dart';
 
 /// One-time permission sheet shown before the first Start.
 ///
@@ -57,7 +58,10 @@ class _ConsentSheetState extends State<_ConsentSheet> {
         children: [
           Semantics(
             header: true,
-            child: Text(l10n.assistPermissions, style: theme.textTheme.titleLarge),
+            child: Text(
+              l10n.assistPermissions,
+              style: theme.textTheme.titleLarge,
+            ),
           ),
           const SizedBox(height: AppSpace.s),
           Text(l10n.consentSheetIntro, style: theme.textTheme.bodyMedium),
@@ -110,7 +114,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
             ),
           ),
           const SizedBox(height: AppSpace.m),
-          Semantics(
+          WithHint(
             hint: l10n.consentSheetStartHint,
             child: FilledButton.icon(
               key: const Key('consent-sheet-start'),

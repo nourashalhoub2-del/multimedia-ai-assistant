@@ -1127,7 +1127,7 @@ class _CameraScreenState extends State<CameraScreen>
                   ),
                   const SizedBox(height: AppSpace.m),
                 ],
-                Semantics(
+                WithHint(
                   hint: l10n.assistStartHint,
                   child: FilledButton.icon(
                     key: const Key('camera-start'),
@@ -1300,16 +1300,38 @@ class _CameraScreenState extends State<CameraScreen>
     final configurationError = owner == null
         ? null
         : _voiceConfigurationError(l10n);
+    final topBar = _preferences.easyMode
+        // Labelled buttons are wide: let them wrap on narrow screens.
+        ? LayoutBuilder(
+            builder: (context, constraints) => Wrap(
+              spacing: AppSpace.s,
+              runSpacing: AppSpace.s,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final item in [
+                  _buildStatusChip(l10n),
+                  if (owner != null) _shareMenu(l10n),
+                  _helpButton(l10n, onCamera: true),
+                ])
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+                    child: item,
+                  ),
+              ],
+            ),
+          )
+        : Row(
+            children: [
+              Flexible(child: _buildStatusChip(l10n)),
+              const Spacer(),
+              if (owner != null) _shareMenu(l10n),
+              const SizedBox(width: AppSpace.s),
+              _helpButton(l10n, onCamera: true),
+            ],
+          );
     return [
-      Row(
-        children: [
-          Flexible(child: _buildStatusChip(l10n)),
-          const Spacer(),
-          if (owner != null) _shareMenu(l10n),
-          const SizedBox(width: AppSpace.s),
-          _helpButton(l10n, onCamera: true),
-        ],
-      ),
+      topBar,
       if (_latestAlert case final alert?) ...[
         const SizedBox(height: AppSpace.s),
         ProactiveAlertBanner(alert: alert),
@@ -1423,7 +1445,7 @@ class _CameraScreenState extends State<CameraScreen>
       backgroundColor: onCamera ? kOverlayScrim : null,
       shape: const StadiumBorder(),
     );
-    return Semantics(
+    return WithHint(
       hint: l10n.helpButtonHint,
       child: easy
           ? TextButton.icon(
@@ -1479,9 +1501,11 @@ class _CameraScreenState extends State<CameraScreen>
                 children: [
                   const Icon(Icons.qr_code_2, color: Colors.white),
                   const SizedBox(width: AppSpace.s),
-                  Text(
-                    l10n.assistMoreOptions,
-                    style: const TextStyle(color: Colors.white),
+                  Flexible(
+                    child: Text(
+                      l10n.assistMoreOptions,
+                      style: const TextStyle(color: Colors.white),
+                    ),
                   ),
                 ],
               ),
@@ -1559,7 +1583,7 @@ class _CameraScreenState extends State<CameraScreen>
             easy: easy,
             easyHeight: (size.height * 0.26).clamp(140.0, 260.0),
           );
-    final stop = Semantics(
+    final stop = WithHint(
       hint: l10n.assistStopHint,
       child: FilledButton.icon(
         key: const Key('camera-stop'),

@@ -12,6 +12,20 @@ void assistTick(bool enabled) {
   if (enabled) HapticFeedback.selectionClick();
 }
 
+/// Adds a TalkBack hint to a button, merged into the button's own node so it
+/// is read together with the button's label.
+class WithHint extends StatelessWidget {
+  const WithHint({super.key, required this.hint, required this.child});
+
+  final String hint;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(hint: hint, child: child),
+  );
+}
+
 /// The "Hold to ask" voice button. Shows Listening / Thinking on itself.
 ///
 /// Hold to record and release to send; a tap (or a TalkBack double tap)
@@ -122,10 +136,8 @@ class AskButton extends StatelessWidget {
               child: Text(
                 label,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: foreground,
-                  fontWeight: FontWeight.w800,
-                ),
+                style: Theme.of(context).textTheme.headlineSmall
+                    ?.copyWith(color: foreground, fontWeight: FontWeight.w800),
               ),
             ),
             if (level != null) ...[const SizedBox(height: AppSpace.s), level],
@@ -256,13 +268,14 @@ class AssistActionButton extends StatelessWidget {
       textAlign: TextAlign.center,
       maxLines: easy ? 2 : 1,
       overflow: TextOverflow.ellipsis,
-      style: (easy
-              ? Theme.of(context).textTheme.titleLarge
-              : Theme.of(context).textTheme.labelLarge)
-          ?.copyWith(
-            color: ink.withValues(alpha: enabled ? 1 : 0.6),
-            fontWeight: FontWeight.w700,
-          ),
+      style:
+          (easy
+                  ? Theme.of(context).textTheme.titleLarge
+                  : Theme.of(context).textTheme.labelLarge)
+              ?.copyWith(
+                color: ink.withValues(alpha: enabled ? 1 : 0.6),
+                fontWeight: FontWeight.w700,
+              ),
     );
 
     return Semantics(
@@ -487,10 +500,11 @@ class AnswerCard extends StatelessWidget {
                 answer,
                 textDirection: answerDirection,
                 textAlign: TextAlign.start,
-                style: (easy
-                        ? theme.textTheme.headlineSmall
-                        : theme.textTheme.titleMedium)
-                    ?.copyWith(color: theme.colorScheme.onSurface),
+                style:
+                    (easy
+                            ? theme.textTheme.headlineSmall
+                            : theme.textTheme.titleMedium)
+                        ?.copyWith(color: theme.colorScheme.onSurface),
               ),
               if (error != null) ...[
                 const SizedBox(height: AppSpace.s),
@@ -501,7 +515,7 @@ class AnswerCard extends StatelessWidget {
                 Row(
                   children: [
                     if (onRepeat != null)
-                      Semantics(
+                      WithHint(
                         hint: l10n.answerRepeatHint,
                         child: TextButton.icon(
                           key: const Key('answer-repeat'),
@@ -515,7 +529,7 @@ class AnswerCard extends StatelessWidget {
                       ),
                     const Spacer(),
                     if (onClose != null)
-                      Semantics(
+                      WithHint(
                         hint: l10n.answerCloseHint,
                         child: TextButton.icon(
                           key: const Key('answer-close'),

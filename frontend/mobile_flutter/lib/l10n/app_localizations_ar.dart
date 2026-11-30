@@ -1023,7 +1023,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsConnectionSection => 'الاتصال';
 
   @override
-  String get settingsHelpTitle => 'المساعدة';
+  String get settingsHelpTitle => 'الإرشادات';
 
   @override
   String get settingsKeptInMemory => 'تُحفظ هذه الإعدادات حتى إغلاق التطبيق.';

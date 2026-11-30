@@ -49,10 +49,9 @@ class AppPreferences extends ChangeNotifier {
   bool get showBoxes => _showBoxes;
 
   /// Effective multiplier on the system text scale (easy mode is at least Large).
-  double get textScaleFactor =>
-      _easyMode && _textSize == AppTextSize.normal
-          ? AppTextSize.large.factor
-          : _textSize.factor;
+  double get textScaleFactor => _easyMode && _textSize == AppTextSize.normal
+      ? AppTextSize.large.factor
+      : _textSize.factor;
 
   void _set<T>(T current, T next, void Function() assign) {
     if (current == next) return;

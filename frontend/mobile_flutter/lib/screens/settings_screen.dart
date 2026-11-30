@@ -12,6 +12,7 @@ import '../session/capabilities.dart';
 import '../settings/app_preferences.dart';
 import '../settings/session_permissions.dart';
 import '../theme/app_colors.dart';
+import '../widgets/assist_controls.dart';
 import '../widgets/screen_layout.dart';
 import '../widgets/viewer_grant_dialog.dart';
 import '../speech/answer_playback.dart';
@@ -133,7 +134,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _Section(
           title: l10n.settingsHelpTitle,
           children: [
-            Semantics(
+            WithHint(
               hint: l10n.helpButtonHint,
               child: ListTile(
                 key: const Key('settings-help-row'),
@@ -410,7 +411,7 @@ class _PrivacySection extends StatelessWidget {
             const Divider(),
             Text(l10n.cameraNoTransfer, style: theme.textTheme.bodyMedium),
             if (p.confirmed)
-              Semantics(
+              WithHint(
                 hint: l10n.settingsReviewPermissionsHint,
                 child: TextButton.icon(
                   key: const Key('settings-review-permissions'),
@@ -470,7 +471,7 @@ class _ShareDashboardTileState extends State<_ShareDashboardTile> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
+        WithHint(
           hint: l10n.shareDashboardButtonHint,
           child: OutlinedButton.icon(
             key: const Key('settings-share-dashboard'),
