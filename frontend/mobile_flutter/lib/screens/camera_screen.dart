@@ -1079,64 +1079,90 @@ class _CameraScreenState extends State<CameraScreen>
       _ => null,
     };
 
+    // Start (and the Easy mode switch) stay pinned above the navigation bar
+    // at every text size; only the logo, title and explanation scroll.
     return SafeArea(
       key: const Key('assist-start-screen'),
       bottom: false,
       child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsetsDirectional.all(AppSpace.l),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              AppSpace.l,
+              AppSpace.s,
+              AppSpace.l,
+              AppSpace.m,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: _helpButton(l10n, onCamera: false),
-                ),
-                const Center(child: ViewSenseLogoMark(width: 96)),
-                const SizedBox(height: AppSpace.m),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.cameraTitle,
-                    key: const Key('assist-title'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                ),
-                const SizedBox(height: AppSpace.s),
-                Text(
-                  l10n.startLine,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: AppSpace.l),
-                if (errorMessage != null) ...[
-                  Semantics(
-                    liveRegion: true,
-                    child: _StatusMessage(
-                      icon: Icons.info_outline,
-                      title: _phase == _CameraPhase.streamConnectError
-                          ? l10n.cameraStreamConnectErrorTitle
-                          : l10n.cameraCouldNotStart,
-                      body: errorMessage,
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: _helpButton(l10n, onCamera: false),
+                            ),
+                            const Center(child: ViewSenseLogoMark(width: 96)),
+                            const SizedBox(height: AppSpace.m),
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                l10n.cameraTitle,
+                                key: const Key('assist-title'),
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.headlineMedium,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpace.s),
+                            Text(
+                              l10n.startLine,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpace.l),
+                            if (errorMessage != null) ...[
+                              Semantics(
+                                liveRegion: true,
+                                child: _StatusMessage(
+                                  icon: Icons.info_outline,
+                                  title:
+                                      _phase == _CameraPhase.streamConnectError
+                                      ? l10n.cameraStreamConnectErrorTitle
+                                      : l10n.cameraCouldNotStart,
+                                  body: errorMessage,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpace.m),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: AppSpace.m),
-                ],
+                ),
                 WithHint(
                   hint: l10n.assistStartHint,
                   child: FilledButton.icon(
                     key: const Key('camera-start'),
                     style: FilledButton.styleFrom(
                       minimumSize: Size.fromHeight(easy ? 96 : 72),
-                      textStyle: (easy
-                              ? theme.textTheme.headlineSmall
-                              : theme.textTheme.titleLarge)
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                      textStyle:
+                          (easy
+                                  ? theme.textTheme.headlineSmall
+                                  : theme.textTheme.titleLarge)
+                              ?.copyWith(fontWeight: FontWeight.w800),
                     ),
                     onPressed: starting ? null : _onStartPressed,
                     icon: starting
@@ -1160,7 +1186,11 @@ class _CameraScreenState extends State<CameraScreen>
                       _preferences.setEasyMode(value);
                     },
                     title: Text(l10n.easyModeTitle),
-                    subtitle: Text(l10n.startEasyModeHint),
+                    subtitle: Text(
+                      l10n.startEasyModeHint,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(kCardRadius),
                     ),
@@ -1746,6 +1776,8 @@ class _DetectedObjectsChip extends StatelessWidget {
           ),
           child: Text(
             text,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.labelLarge
                 ?.copyWith(color: Colors.white),
           ),
