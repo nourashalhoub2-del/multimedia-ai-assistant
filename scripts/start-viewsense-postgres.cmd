@@ -57,8 +57,9 @@ if not defined SMOL_VLM_HISTORICAL_SCENES_ENABLED set "SMOL_VLM_HISTORICAL_SCENE
 set "ARABIC_ANSWER_DRAFT_ENABLED=true"
 set "PROACTIVE_ALERTS_ENABLED=true"
 set "ALERT_PROXIMITY_ONLY=false"
-set "ALERT_DOOR_MIN_AREA=0.25"
-set "ALERT_DOOR_MIN_HEIGHT=0.7"
+if not defined ALERT_DOOR_MIN_AREA set "ALERT_DOOR_MIN_AREA=0.35"
+rem Legacy height setting is parsed for compatibility but never triggers a door warning.
+set "ALERT_DOOR_MIN_HEIGHT=0"
 set "ALERT_DOOR_MIN_CONFIDENCE=0.2"
 set "ALERT_WALL_MIN_AREA=0.40"
 set "ALERT_WALL_MIN_CONFIDENCE=0.35"

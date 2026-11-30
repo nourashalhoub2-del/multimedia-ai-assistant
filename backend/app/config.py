@@ -295,7 +295,7 @@ class Settings(BaseSettings):
     alert_door_info_min_area: float = Field(default=0.08, alias="ALERT_DOOR_INFO_MIN_AREA", ge=0.0, le=1.0)
     # "Close" door: either detector door label must cover this fraction of the frame
     # (area) or this fraction of its height. 0 disables the size check.
-    alert_door_min_area: float = Field(default=0.25, alias="ALERT_DOOR_MIN_AREA", ge=0.0, le=1.0)
+    alert_door_min_area: float = Field(default=0.35, alias="ALERT_DOOR_MIN_AREA", ge=0.0, le=1.0)
     alert_door_min_height: float = Field(default=0.7, alias="ALERT_DOOR_MIN_HEIGHT", ge=0.0, le=1.0)
     alert_sign_keywords: str = Field(
         default="EXIT,STOP,DANGER,CAUTION,WARNING,PUSH,PULL,NO ENTRY,TOILET,WC,ELEVATOR,STAIRS,خروج,توقف,خطر,تحذير,احذر,ادفع,اسحب,ممنوع الدخول,مرحاض,دورة مياه,مصعد,درج,سلالم",

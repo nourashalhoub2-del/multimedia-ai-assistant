@@ -137,7 +137,7 @@ class AlertPolicy:
     detector_closed_door_min_confidence: float = 0.35
     # Only warn about a door that is close: its box must cover at least this
     # fraction of the frame, or this fraction of the frame height (0 = no size check).
-    door_min_area: float = 0.25
+    door_min_area: float = 0.35
     door_min_height: float = 0.7
     wall_min_area: float = 0.40
     wall_min_confidence: float = 0.35
@@ -484,14 +484,9 @@ class ProactiveAlertService:
         return max(candidates, default=None)
 
     def _door_is_close(self, bbox) -> bool:
-        p = self._policy
-        if p.door_min_area <= 0 and p.door_min_height <= 0:
-            return True
         width = bbox.x_max - bbox.x_min
         height = bbox.y_max - bbox.y_min
-        if p.door_min_area > 0 and width * height >= p.door_min_area:
-            return True
-        return p.door_min_height > 0 and height >= p.door_min_height
+        return width * height >= self._policy.door_min_area
 
     def _emit(
         self,

@@ -128,7 +128,7 @@ def test_launcher_exports_effective_alert_flags_to_python_child(tmp_path, class_
     result = subprocess.run(["cmd.exe", "/d", "/c", str(launcher)], env=env,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, "Launcher dry run failed (output omitted to protect local configuration)"
-    for expected in ["proactive_alerts_enabled= True", "proximity_only= False", "door_area= 0.25",
-                     "door_height= 0.7", "door_confidence= 0.2", "wall_area= 0.4",
+    for expected in ["proactive_alerts_enabled= True", "proximity_only= False", "door_area= 0.35",
+                     "door_height= 0.0", "door_confidence= 0.2", "wall_area= 0.4",
                      "detector_class_min_confidence= " + (class_thresholds or "door:0.2,closed door:0.2,open door:0.25")]:
         assert expected in result.stdout

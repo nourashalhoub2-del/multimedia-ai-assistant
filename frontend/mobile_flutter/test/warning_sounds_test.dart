@@ -40,8 +40,8 @@ void main() {
       label: 'closed door', confidence: 0.9,
       bbox: DetectionBoundingBox(xMin: 0.4, yMin: 0.1, xMax: 0.5, yMax: 0.9),
     );
-    expect(selectParkingTone([tallDoor])!.interval, const Duration(milliseconds: 1600));
-    expect(selectParkingTone([detection('closed door', 0.25)])!.interval, const Duration(milliseconds: 900));
+    expect(selectParkingTone([tallDoor]), isNull);
+    expect(selectParkingTone([detection('closed door', 0.25)]), isNull);
     expect(selectParkingTone([detection('closed door', 0.50)])!.interval, const Duration(milliseconds: 450));
   });
 
@@ -53,7 +53,7 @@ void main() {
 
   test('larger eligible box selects the tone when both labels are visible', () {
     expect(
-      selectParkingTone([detection('closed door', 0.30), detection('wall', 0.55)])!.tone,
+      selectParkingTone([detection('closed door', 0.40), detection('wall', 0.55)])!.tone,
       WarningTone.wall,
     );
   });
