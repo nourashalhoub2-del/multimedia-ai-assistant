@@ -44,3 +44,36 @@ visual heuristic and does not measure physical distance or provide directions.
 
 Stored-image blurring does not anonymize the live video stream. No face identity
 recognition is used. Do not attach private captures or recordings to this report.
+
+## Door questions, blur and OCR follow-up — needs physical test
+
+Stable launcher: `VISION_BLUR_MIN_SHARPNESS=0.04` is **provisional**, used only
+when the caller has not defined it. Code default remains 0.08. No SM A515F
+DEBUG min/median/max/sample lines were available; the user will physically test
+0.04 and supply results. `ALERT_DEBUG=1` now enables those numeric statistics.
+
+| Door question case | English expected prefix | Arabic expected prefix | Physical result |
+|---|---|---|---|
+| Closed crop above margin | The door looks closed. | يبدو أن الباب مغلق. | needs physical test |
+| Open crop above margin | The door looks open. | يبدو أن الباب مفتوح. | needs physical test |
+| Below margin or classifier unavailable | I can see a door, but I can't tell if it is open or closed. | أرى باباً، لكن لا أستطيع معرفة إن كان مفتوحاً أم مغلقاً. | needs physical test |
+| No door detection within 3 s | I don't see a door right now. | لا أرى باباً الآن. | needs physical test |
+| Blurry candidate at confidence 0.31–0.41 | State/uncertainty answer plus The image is a bit blurry. | إجابة الحالة ثم الصورة غير واضحة قليلاً. | needs physical test |
+| Box disappears for up to 3 s | Reuse candidate's original image position and crop result; no additional door warning | استخدام دليل الباب الحديث وموقعه في الصورة دون تحذير باب إضافي | needs physical test |
+| Candidate expires after 3 s | I don't see a door right now. | لا أرى باباً الآن. | needs physical test |
+| OCR single digit/symbol | Hidden from overlay, new_text and sign checks; retained by Read text and explicit read_text | إخفاء الرمز المفرد من العرض والتنبيهات مع إبقائه عند طلب القراءة | needs physical test |
+
+Ask all supported EN phrases: “is the door open”, “is the door closed”,
+“is the door open or closed”, “is the door shut”, “is there a door”.
+Ask all supported AR phrases: “هل الباب مفتوح”, “هل الباب مغلق”, “هل الباب مسكر”,
+“الباب مفتوح أو مسكر”, “في باب”, “هل يوجد باب”.
+For detections, check image-relative left/centre/right wording. State uses the
+same local crop classifier and configured margin as warnings, never the detector's
+open/closed label. Model accuracy and phone outputs remain needs physical test.
+
+Retest procedure and automated results: [door question follow-up report](door-question-followup-report.md).
+
+Automated follow-up validation: backend **2535 passed, 201 skipped**; Flutter
+**274 passed**; dashboard **141 passed (21 files)**. Flutter analysis: **0 errors,
+0 warnings, 38 existing infos** (exit 1). These results do not establish physical
+phone behavior; all follow-up phone rows above remain needs physical test.
