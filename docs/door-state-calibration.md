@@ -3,7 +3,7 @@
 The default works without calibration photos. Leave `ALERT_DOOR_CALIBRATION_DIR`
 unset: the local OpenCLIP provider compares averaged closed/open text-prompt scores
 on each detected door crop. Detector label wording is ignored. A score difference
-below `ALERT_DOOR_STATE_MIN_MARGIN` (default 0.03) produces the generic door description.
+below `ALERT_DOOR_STATE_MIN_MARGIN` (provisional default 0.03) produces the generic door description.
 The crop vote must also agree with a coarse visual vote. A large connected region
 with contrasting colour/texture inside the crop or beside it votes open; a crop
 with at least 85% in its dominant RGB bin votes closed. Ambiguous or conflicting
