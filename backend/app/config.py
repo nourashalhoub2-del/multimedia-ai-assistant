@@ -288,6 +288,7 @@ class Settings(BaseSettings):
         default=0.5, alias="ALERT_DETECTOR_CLOSED_DOOR_MIN_CONFIDENCE", ge=0.0, le=1.0
     )
     alert_door_min_confidence: float = Field(default=0.35, alias="ALERT_DOOR_MIN_CONFIDENCE", ge=0.0, le=1.0)
+    alert_wall_min_area: float = Field(default=0.40, alias="ALERT_WALL_MIN_AREA", ge=0.0, le=1.0)
     # "Close" door: the closed-door box must cover at least this fraction of the frame
     # (area) or this fraction of its height. 0 disables the size check.
     alert_door_min_area: float = Field(default=0.0, alias="ALERT_DOOR_MIN_AREA", ge=0.0, le=1.0)

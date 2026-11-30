@@ -173,7 +173,7 @@ def test_object_spoken_phrases_are_short_and_reflect_confidence(service: Proacti
     assert unsure.spoken_message == "Maybe a bench."
 
 
-def test_wall_speaks_only_at_sixty_percent_and_respects_cooldown(
+def test_wall_speaks_at_forty_percent_and_respects_cooldown(
     service: ProactiveAlertService, clock: Clock
 ) -> None:
     def wall_frame(area_box: BoundingBox) -> FrameEvidence:
@@ -182,8 +182,8 @@ def test_wall_speaks_only_at_sixty_percent_and_respects_cooldown(
             "detections": [ObjectDetection(label="wall", confidence=0.9, bbox=area_box)]
         })
 
-    below = BoundingBox(x_min=0.0, y_min=0.0, x_max=0.59, y_max=1.0)
-    threshold = BoundingBox(x_min=0.0, y_min=0.0, x_max=0.60, y_max=1.0)
+    below = BoundingBox(x_min=0.0, y_min=0.0, x_max=0.39, y_max=1.0)
+    threshold = BoundingBox(x_min=0.0, y_min=0.0, x_max=0.40, y_max=1.0)
     assert service.observe(wall_frame(below)) == []
     clock.advance(1)
     first = service.observe(wall_frame(threshold))
