@@ -3,16 +3,29 @@ import 'package:flutter/foundation.dart';
 /// Theme chosen in Settings (mapped to Material's ThemeMode in app.dart).
 enum AppThemeMode { system, light, dark }
 
-/// Text size chosen in Settings. It multiplies the system text scale, so a
-/// user's Android font size is always respected.
+/// Text size chosen in Settings. It multiplies the phone's own text scale,
+/// so the Android font size is always respected:
+/// Normal = phone scale, Large = ×1.25, Extra large = ×1.5.
 enum AppTextSize {
   normal(1.0),
-  large(1.2),
-  extraLarge(1.4);
+  large(1.25),
+  extraLarge(1.5);
 
   const AppTextSize(this.factor);
 
   final double factor;
+}
+
+/// The app never enlarges text past this total scale, so layouts stay usable.
+/// (A phone setting above it is left as it is.)
+const double kMaxAppTextScale = 2.0;
+
+/// Total text scale for [size] on a phone whose own text scale is [system].
+double effectiveTextScale(double system, AppTextSize size) {
+  if (size == AppTextSize.normal) return system;
+  final scaled = system * size.factor;
+  if (scaled <= kMaxAppTextScale) return scaled;
+  return system > kMaxAppTextScale ? system : kMaxAppTextScale;
 }
 
 /// In-memory app preferences.
@@ -48,10 +61,9 @@ class AppPreferences extends ChangeNotifier {
   /// Whether detection boxes are drawn over the camera image.
   bool get showBoxes => _showBoxes;
 
-  /// Effective multiplier on the system text scale (easy mode is at least Large).
-  double get textScaleFactor => _easyMode && _textSize == AppTextSize.normal
-      ? AppTextSize.large.factor
-      : _textSize.factor;
+  /// Multiplier on the system text scale. Easy mode does not change it: the
+  /// chosen text size always applies exactly as selected.
+  double get textScaleFactor => _textSize.factor;
 
   void _set<T>(T current, T next, void Function() assign) {
     if (current == next) return;

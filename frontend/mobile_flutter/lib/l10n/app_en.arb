@@ -317,9 +317,9 @@
   "settingsHighContrast": "High contrast",
   "settingsHighContrastHint": "Stronger colours and borders.",
   "settingsTextSize": "Text size",
-  "textSizeNormal": "Normal",
-  "textSizeLarge": "Large",
-  "textSizeExtraLarge": "Extra large",
+  "textSizeNormal": "Normal (phone setting)",
+  "textSizeLarge": "Large (125%)",
+  "textSizeExtraLarge": "Extra large (150%)",
   "settingsShowBoxes": "Show boxes",
   "settingsShowBoxesHint": "Draws thin boxes around detected objects on the camera image.",
   "settingsSpeechTitle": "Speech",
@@ -333,5 +333,7 @@
   "settingsKeptInMemory": "These settings are kept until the app is closed.",
   "shareNeedsSession": "Start a session in Assist to share it with the dashboard.",
   "helpStepDescribe": "Press Describe to hear one full description of what the camera sees: objects, text and colours.",
-  "helpStepEasyMode": "Turn on Easy mode on the start screen or in Settings for one huge Ask button and larger controls."
+  "helpStepEasyMode": "Turn on Easy mode on the start screen or in Settings for one huge Ask button and larger controls.",
+  "textSizePreview": "Preview: this is how text looks in ViewSense.",
+  "textSizePreviewLabel": "Text size preview"
 }

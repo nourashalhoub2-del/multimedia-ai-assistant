@@ -120,25 +120,29 @@ class AskButton extends StatelessWidget {
 
     final Widget visual;
     if (easy) {
+      // Keeps its huge size at every text size; grows only if a very large
+      // label needs more room (never clips).
       visual = AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        height: easyHeight,
+        constraints: BoxConstraints(minHeight: easyHeight),
+        padding: const EdgeInsets.all(AppSpace.m),
         decoration: BoxDecoration(
           color: background,
           borderRadius: BorderRadius.circular(28),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             glyph,
             const SizedBox(height: AppSpace.s),
-            Flexible(
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineSmall
-                    ?.copyWith(color: foreground, fontWeight: FontWeight.w800),
-              ),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(color: foreground, fontWeight: FontWeight.w800),
             ),
             if (level != null) ...[const SizedBox(height: AppSpace.s), level],
           ],
@@ -159,23 +163,23 @@ class AskButton extends StatelessWidget {
             ),
             child: Center(child: glyph),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpace.s),
+          // Wraps onto at most two lines, then ellipsizes; the full label is
+          // in the Semantics node below.
           SizedBox(
             width: 104,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: onDark ? Colors.white : colors.onSurface,
-                  fontWeight: FontWeight.w700,
-                ),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: onDark ? Colors.white : colors.onSurface,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          if (level != null) ...[const SizedBox(height: 4), level],
+          if (level != null) ...[const SizedBox(height: AppSpace.s), level],
         ],
       );
     }
@@ -266,7 +270,7 @@ class AssistActionButton extends StatelessWidget {
     final text = Text(
       label,
       textAlign: TextAlign.center,
-      maxLines: easy ? 2 : 1,
+      maxLines: 2,
       overflow: TextOverflow.ellipsis,
       style:
           (easy
@@ -298,13 +302,11 @@ class AssistActionButton extends StatelessWidget {
               minWidth: kMinTouchTarget + 8,
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.s,
-                vertical: 6,
-              ),
+              padding: const EdgeInsets.all(AppSpace.s),
               child: easy
                   ? Row(
                       mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         iconWidget,
                         const SizedBox(width: AppSpace.s),
@@ -316,8 +318,8 @@ class AssistActionButton extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         iconWidget,
-                        const SizedBox(height: 4),
-                        FittedBox(fit: BoxFit.scaleDown, child: text),
+                        const SizedBox(height: AppSpace.s),
+                        text,
                       ],
                     ),
             ),
@@ -357,18 +359,19 @@ class StatusChip extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsetsDirectional.symmetric(
-            horizontal: 12,
-            vertical: 8,
+            horizontal: AppSpace.m,
+            vertical: AppSpace.s,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Icon(icon, color: dotColor, size: 18),
-              const SizedBox(width: 6),
+              const SizedBox(width: AppSpace.s),
               Flexible(
                 child: Text(
                   text,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                     color: Colors.white,
@@ -407,17 +410,17 @@ class OverlayNotice extends StatelessWidget {
       container: true,
       child: Card(
         child: Padding(
-          padding: const EdgeInsetsDirectional.all(12),
+          padding: const EdgeInsetsDirectional.all(AppSpace.m),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   ExcludeSemantics(
                     child: Icon(icon, color: theme.colorScheme.primary),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppSpace.s),
                   Expanded(
                     child: MergeSemantics(
                       child: Column(
@@ -513,32 +516,45 @@ class AnswerCard extends StatelessWidget {
               if (onRepeat != null || onClose != null) ...[
                 const SizedBox(height: AppSpace.s),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     if (onRepeat != null)
-                      WithHint(
-                        hint: l10n.answerRepeatHint,
-                        child: TextButton.icon(
-                          key: const Key('answer-repeat'),
-                          onPressed: () {
-                            assistTick(easy);
-                            onRepeat!();
-                          },
-                          icon: const Icon(Icons.replay),
-                          label: Text(l10n.answerRepeat),
+                      Flexible(
+                        child: WithHint(
+                          hint: l10n.answerRepeatHint,
+                          child: TextButton.icon(
+                            key: const Key('answer-repeat'),
+                            onPressed: () {
+                              assistTick(easy);
+                              onRepeat!();
+                            },
+                            icon: const Icon(Icons.replay),
+                            label: Text(
+                              l10n.answerRepeat,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ),
                       ),
                     const Spacer(),
                     if (onClose != null)
-                      WithHint(
-                        hint: l10n.answerCloseHint,
-                        child: TextButton.icon(
-                          key: const Key('answer-close'),
-                          onPressed: () {
-                            assistTick(easy);
-                            onClose!();
-                          },
-                          icon: const Icon(Icons.close),
-                          label: Text(l10n.answerClose),
+                      Flexible(
+                        child: WithHint(
+                          hint: l10n.answerCloseHint,
+                          child: TextButton.icon(
+                            key: const Key('answer-close'),
+                            onPressed: () {
+                              assistTick(easy);
+                              onClose!();
+                            },
+                            icon: const Icon(Icons.close),
+                            label: Text(
+                              l10n.answerClose,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ),
                       ),
                   ],

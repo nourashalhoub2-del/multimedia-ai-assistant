@@ -274,6 +274,25 @@ class _DisplaySection extends StatelessWidget {
               ],
             ),
           ),
+          // Live preview: the whole app is already drawn at the chosen size.
+          Semantics(
+            label: l10n.textSizePreviewLabel,
+            container: true,
+            child: Container(
+              key: const Key('text-size-preview'),
+              padding: const EdgeInsetsDirectional.all(AppSpace.m),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(kCardRadius),
+              ),
+              child: Text(
+                l10n.textSizePreview,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onPrimaryContainer,
+                ),
+              ),
+            ),
+          ),
           const Divider(),
           _switch(
             key: const Key('settings-show-boxes'),

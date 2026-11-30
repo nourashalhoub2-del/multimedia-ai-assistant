@@ -144,7 +144,8 @@ void main() {
       ).scale(10);
       expect(scale(), closeTo(15, 0.01));
       await scrollAndTap(tester, find.byKey(const Key('text-size-extraLarge')));
-      expect(scale(), closeTo(21, 0.01));
+      // 1.5 × 1.5 = 2.25 is capped at the 2.0 maximum.
+      expect(scale(), closeTo(20, 0.01));
       await scrollAndTap(tester, find.byKey(const Key('text-size-normal')));
       expect(scale(), closeTo(15, 0.01));
     });
@@ -174,8 +175,8 @@ void main() {
         tester.getSize(find.byKey(const Key('camera-start'))).height,
         greaterThan(before),
       );
-      // Easy mode also makes text at least Large.
-      expect(preferences.textScaleFactor, AppTextSize.large.factor);
+      // Easy mode leaves the chosen text size exactly as selected.
+      expect(preferences.textScaleFactor, AppTextSize.normal.factor);
 
       await _openSettings(tester);
       expect(

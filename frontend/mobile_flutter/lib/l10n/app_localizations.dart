@@ -1793,19 +1793,19 @@ abstract class AppLocalizations {
   /// No description provided for @textSizeNormal.
   ///
   /// In en, this message translates to:
-  /// **'Normal'**
+  /// **'Normal (phone setting)'**
   String get textSizeNormal;
 
   /// No description provided for @textSizeLarge.
   ///
   /// In en, this message translates to:
-  /// **'Large'**
+  /// **'Large (125%)'**
   String get textSizeLarge;
 
   /// No description provided for @textSizeExtraLarge.
   ///
   /// In en, this message translates to:
-  /// **'Extra large'**
+  /// **'Extra large (150%)'**
   String get textSizeExtraLarge;
 
   /// No description provided for @settingsShowBoxes.
@@ -1891,6 +1891,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Turn on Easy mode on the start screen or in Settings for one huge Ask button and larger controls.'**
   String get helpStepEasyMode;
+
+  /// No description provided for @textSizePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview: this is how text looks in ViewSense.'**
+  String get textSizePreview;
+
+  /// No description provided for @textSizePreviewLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Text size preview'**
+  String get textSizePreviewLabel;
 }
 
 class _AppLocalizationsDelegate

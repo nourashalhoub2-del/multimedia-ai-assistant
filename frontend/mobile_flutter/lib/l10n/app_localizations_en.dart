@@ -999,13 +999,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsTextSize => 'Text size';
 
   @override
-  String get textSizeNormal => 'Normal';
+  String get textSizeNormal => 'Normal (phone setting)';
 
   @override
-  String get textSizeLarge => 'Large';
+  String get textSizeLarge => 'Large (125%)';
 
   @override
-  String get textSizeExtraLarge => 'Extra large';
+  String get textSizeExtraLarge => 'Extra large (150%)';
 
   @override
   String get settingsShowBoxes => 'Show boxes';
@@ -1055,4 +1055,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get helpStepEasyMode =>
       'Turn on Easy mode on the start screen or in Settings for one huge Ask button and larger controls.';
+
+  @override
+  String get textSizePreview => 'Preview: this is how text looks in ViewSense.';
+
+  @override
+  String get textSizePreviewLabel => 'Text size preview';
 }
