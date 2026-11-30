@@ -441,7 +441,8 @@ class GroundedTemplateProvider:
             lines = [
                 line
                 for line in frame.ocr_lines
-                if len(line.text.strip()) >= 2 and line.confidence >= self._clear
+                if (line.text.strip() and (intent == "read_text" or len(line.text.strip()) >= 2))
+                and line.confidence >= self._clear
             ]
             if not lines:
                 bad = problem(frame)

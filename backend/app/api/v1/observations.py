@@ -29,6 +29,7 @@ from app.services.memory.query import InvalidCursor, InvalidQuery, ObservationQu
 from app.services.memory.visual_memory import VisualMemory
 from app.services.sessions.rate_limit import SlidingWindowRateLimiter
 from app.services.questions import history_trace
+from app.services.vision.ocr_noise import incidental_ocr_noise
 
 router = APIRouter(tags=["observations"])
 
@@ -54,7 +55,7 @@ class Observation(BaseModel):
             observation_id=ev.frame_id,
             captured_at=ev.captured_at,
             detections=list(ev.detections),
-            ocr_lines=list(ev.ocr_lines),
+            ocr_lines=[line for line in ev.ocr_lines if not incidental_ocr_noise(line.text)],
             quality_score=ev.quality_score,
             quality_issues=list(p.quality_issues) if p else [],
             enhancement=p.enhancement if p else None,

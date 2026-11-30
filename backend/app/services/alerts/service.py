@@ -35,6 +35,7 @@ from app.schemas.evidence import FrameEvidence
 from app.services.alerts.change import FrameSignature, change_score, frame_signature
 from app.services.alerts.door import DoorAssessment, DoorPromptScorer, same_box_position
 from app.services.alerts.signs import normalized_sign, sign_matches
+from app.services.vision.ocr_noise import incidental_ocr_noise
 
 logger = logging.getLogger(__name__)
 
@@ -258,7 +259,8 @@ class ProactiveAlertService:
             return self.observe_proximity(evidence)
         proximity_events = self.observe_proximity(evidence)
         p = self._policy
-        texts = self._usable(((line.text, line.confidence) for line in evidence.ocr_lines)) if not detection_only else {}
+        texts = self._usable(((line.text, line.confidence) for line in evidence.ocr_lines
+            if not incidental_ocr_noise(line.text))) if not detection_only else {}
         labels = self._usable(((d.label, d.confidence) for d in evidence.detections))
         signs = self._signs(evidence) if not detection_only else {}
         signature = None
@@ -484,7 +486,7 @@ class ProactiveAlertService:
     def _signs(self, evidence: FrameEvidence) -> dict[str, tuple[str, float]]:
         found: dict[str, tuple[str, float]] = {}
         for line in evidence.ocr_lines:
-            if line.confidence < self._policy.sign_min_confidence:
+            if incidental_ocr_noise(line.text) or line.confidence < self._policy.sign_min_confidence:
                 continue
             for key, term in self._sign_terms:
                 if sign_matches(line.text, key):
