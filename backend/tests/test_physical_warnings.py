@@ -90,8 +90,8 @@ def test_wall_threshold_is_configurable_and_requires_confidence():
     clock = Clock()
     alerts = ProactiveAlertService(AlertPolicy(wall_min_area=0.5), clock=clock)
     assert alerts.observe(frame(clock, "wall", confidence=0.9, width=0.49, height=1)) == []
-    assert alerts.observe(frame(clock, "wall", confidence=0.59, width=0.5, height=1)) == []
-    assert alerts.observe(frame(clock, "wall", confidence=0.6, width=0.5, height=1))[0].alert_type == "wall"
+    assert alerts.observe(frame(clock, "wall", confidence=0.349, width=0.5, height=1)) == []
+    assert alerts.observe(frame(clock, "wall", confidence=0.35, width=0.5, height=1))[0].alert_type == "wall"
 
 
 @pytest.mark.parametrize("text", ["eXiT", "خروج"])

@@ -135,3 +135,15 @@ def test_random_poor_frames_expired_memory_and_other_sessions_do_not_warn():
     from tests.test_proactive_alerts import SID
     alerts.forget_session(SID)
     assert alerts.observe(poor_frame(clock, ["image_blurry"])) == []
+
+
+def test_wall_specific_threshold_supports_low_detector_scores_and_blocked_memory():
+    clock = Clock()
+    alerts = service(clock)
+    assert alerts.observe(frame(clock, "wall", confidence=.349, width=.4, height=1)) == []
+    assert alerts.observe(frame(clock, "wall", confidence=.35, width=.39, height=1)) == []
+    assert alerts.observe(frame(clock, "wall", confidence=.35, width=.4, height=1))[0].alert_type == "wall"
+    clock.advance(1)
+    assert alerts.observe(poor_frame(clock, ["image_blurry"]))[0].alert_type == "camera_blocked"
+    other = ProactiveAlertService(AlertPolicy(wall_min_confidence=.55), clock=clock)
+    assert other.observe(frame(clock, "wall", confidence=.54)) == []

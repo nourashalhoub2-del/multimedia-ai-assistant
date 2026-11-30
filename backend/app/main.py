@@ -171,6 +171,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 door_min_height=settings.alert_door_min_height,
                 door_info_min_area=settings.alert_door_info_min_area,
                 wall_min_area=settings.alert_wall_min_area,
+                wall_min_confidence=settings.alert_wall_min_confidence,
                 sign_terms=tuple(term.strip() for term in settings.alert_sign_keywords.split(",") if term.strip()),
                 obstacle_labels=tuple(
                     label.strip() for label in settings.alert_obstacle_classes.split(",") if label.strip()

@@ -139,6 +139,7 @@ class AlertPolicy:
     door_min_area: float = 0.25
     door_min_height: float = 0.7
     wall_min_area: float = 0.40
+    wall_min_confidence: float = 0.35
     door_info_min_area: float = 0.08
 
     def __post_init__(self) -> None:
@@ -158,6 +159,8 @@ class AlertPolicy:
             raise ValueError("door size thresholds must be between 0 and 1")
         if not 0 <= self.wall_min_area <= 1:
             raise ValueError("wall area threshold must be between 0 and 1")
+        if not 0 <= self.wall_min_confidence <= 1:
+            raise ValueError("wall confidence threshold must be between 0 and 1")
         if not 0 <= self.door_info_min_area <= 1:
             raise ValueError("door information area must be between 0 and 1")
 
@@ -318,7 +321,7 @@ class ProactiveAlertService:
                     "height": d.bbox.y_max-d.bbox.y_min,
                     "door_confidence_pass": d.confidence >= p.detector_closed_door_min_confidence,
                     "door_size_pass": self._door_is_close(d.bbox),
-                    "wall_confidence_pass": d.confidence >= p.min_confidence,
+                    "wall_confidence_pass": d.confidence >= p.wall_min_confidence,
                     "wall_size_pass": (d.bbox.x_max-d.bbox.x_min)*(d.bbox.y_max-d.bbox.y_min) >= p.wall_min_area,
                     "warning_label": _norm(d.label) in {"door", "closed door", "wall"} | self._obstacle_labels,
                     } for d in evidence.detections],
@@ -473,7 +476,7 @@ class ProactiveAlertService:
             and (detection.bbox.x_max - detection.bbox.x_min)
             * (detection.bbox.y_max - detection.bbox.y_min)
             >= self._policy.wall_min_area
-            and detection.confidence >= self._policy.min_confidence
+            and detection.confidence >= self._policy.wall_min_confidence
         ]
         return max(candidates, default=None)
 
