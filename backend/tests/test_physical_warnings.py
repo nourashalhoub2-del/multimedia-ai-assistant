@@ -1,6 +1,10 @@
 """Synthetic regression evidence; real phone delivery still needs physical testing."""
 import json
 import logging
+import os
+from pathlib import Path
+import subprocess
+import sys
 from uuid import uuid4
 
 import pytest
@@ -101,3 +105,26 @@ def test_sign_repeats_once_per_keyword_cooldown(text):
     clock.advance(1)
     assert alerts.observe(evidence)[0].alert_type == "sign"
     assert not any(e.announce for e in alerts.observe(_frame(SID, texts=[("STOP", 0.599)])))
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows stable launcher")
+def test_launcher_exports_effective_alert_flags_to_python_child(tmp_path):
+    # Existence-only dry run; no providers load these empty model placeholders.
+    for name in ["yolo-world/yolo-world-s.onnx", "openclip/open_clip_pytorch_model.bin"]:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    for name in ["PP-OCRv5_mobile_det", "en_PP-OCRv5_mobile_rec", "PP-LCNet_x1_0_textline_ori",
+                 "arabic_PP-OCRv5_mobile_rec"]:
+        (tmp_path / "ocr/paddlex-cache/official_models" / name).mkdir(parents=True)
+    (tmp_path / "speech/faster-whisper-tiny").mkdir(parents=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("VISION_", "EMBEDDING_", "STT_", "VLM_", "VIEWSENSE_", "ALERT_"))}
+    env.update(VIEWSENSE_DEMO_LAN_IP="127.0.0.1", VIEWSENSE_DEMO_MODEL_ROOT=str(tmp_path),
+               VIEWSENSE_DEMO_PYTHON=sys.executable, VIEWSENSE_DEMO_CHECK_ONLY="1")
+    launcher = Path(__file__).resolve().parents[2] / "scripts/start-viewsense-postgres.cmd"
+    result = subprocess.run(["cmd.exe", "/d", "/c", str(launcher)], env=env,
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, "Launcher dry run failed (output omitted to protect local configuration)"
+    for expected in ["proactive_alerts_enabled= True", "proximity_only= False", "door_area= 0.25",
+                     "door_height= 0.7", "door_confidence= 0.35", "wall_area= 0.4"]:
+        assert expected in result.stdout

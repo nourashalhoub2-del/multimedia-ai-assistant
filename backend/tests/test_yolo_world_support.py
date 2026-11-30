@@ -191,7 +191,10 @@ def test_low_confidence_or_plain_door_box_does_not_claim_closed() -> None:
     svc = ProactiveAlertService(AlertPolicy())
     assert svc.observe(_frame([("closed door", 0.3)])) == []
     other = ProactiveAlertService(AlertPolicy())
-    assert [e.alert_type for e in other.observe(_frame([("door", 0.9), ("window", 0.9)]))] == []
+    events = other.observe(_frame([("door", 0.9), ("window", 0.9)]))
+    assert [e.alert_type for e in events] == ["closed_door"]
+    assert events[0].value == "door"
+    assert events[0].message == events[0].spoken_message == "Door ahead."
 
 
 def test_door_and_window_boxes_surface_as_new_objects_after_baseline() -> None:

@@ -128,10 +128,9 @@ class AlertPolicy:
     closed_door_min_margin: float = -0.02
     sign_terms: tuple[str, ...] = DEFAULT_SIGN_TERMS
     obstacle_labels: tuple[str, ...] = DEFAULT_OBSTACLE_LABELS
-    # Open-vocabulary detectors (YOLO-World) can box a "closed door" directly; such a
-    # box at/above this confidence also triggers the closed-door alert (CLIP stays as is).
+    # Internal legacy name; applies to both "door" and "closed door" detector boxes.
     detector_closed_door_min_confidence: float = 0.35
-    # Only warn about a closed door that is close: its box must cover at least this
+    # Only warn about a door that is close: its box must cover at least this
     # fraction of the frame, or this fraction of the frame height (0 = no size check).
     door_min_area: float = 0.0
     door_min_height: float = 0.0
@@ -247,7 +246,7 @@ class ProactiveAlertService:
 
         with self._lock:
             state = self._state(evidence.session_id)
-            candidates: list[tuple[AlertType, str, str, float, bool]] = []
+            candidates: list[tuple[AlertType, str, str, float, bool, bool]] = []
             for key, (display, conf) in signs.items():
                 candidates.append(("sign", key, display, conf, True, conf >= p.min_confidence))
             detected_door = self._detected_door(evidence, state, now)
@@ -287,6 +286,9 @@ class ProactiveAlertService:
             emitted = self._emit(state, evidence, candidates, now) if state.enabled else []
             trace = {
                 "frame_id": str(evidence.frame_id), "enabled": state.enabled,
+                "captured_at": evidence.captured_at.isoformat(),
+                "capture_age_seconds": (now-evidence.captured_at).total_seconds(),
+                "detection_status": evidence.provenance.detection.status if evidence.provenance else None,
                 "detections": [{"label": d.label, "confidence": d.confidence,
                     "area": (d.bbox.x_max-d.bbox.x_min)*(d.bbox.y_max-d.bbox.y_min),
                     "height": d.bbox.y_max-d.bbox.y_min,
@@ -297,6 +299,12 @@ class ProactiveAlertService:
                     "warning_label": _norm(d.label) in {"door", "closed door", "wall"} | self._obstacle_labels,
                     } for d in evidence.detections],
                 "sign_keywords": list(signs),
+                "sign_checks": [{"keyword": term, "confidence": line.confidence,
+                    "confidence_pass": line.confidence >= p.min_confidence}
+                    for line in evidence.ocr_lines for key, term in self._sign_terms
+                    if key in _norm(line.text)],
+                "door_memory_age_seconds": (evidence.captured_at-state.door_seen_at).total_seconds()
+                    if state.door_seen_at is not None else None,
                 "candidates": [{"type": c[0], "confidence": c[3],
                     "decision": "emitted" if any(e.dedup_key == f"{c[0]}:{c[1]}" for e in emitted)
                     else "cooldown" if state.enabled else "disabled"} for c in candidates],
@@ -475,9 +483,8 @@ class ProactiveAlertService:
                 dedup_key=dedup_key,
                 announce=announce,
             )
-            if alert_type == "closed_door" and display:
-                phrase = "Door ahead." if display == "door" else "Closed door ahead."
-                event = event.model_copy(update={"message": phrase, "spoken_message": phrase})
+            if alert_type == "closed_door" and display == "door":
+                event = event.model_copy(update={"message": "Door ahead.", "spoken_message": "Door ahead."})
             state.events.append(event)
             while len(state.events) > self._policy.max_events_per_session:
                 state.events.popleft()

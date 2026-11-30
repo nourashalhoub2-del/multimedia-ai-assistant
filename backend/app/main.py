@@ -143,12 +143,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from app.services.vision.factory import VisionRuntime
 
         vision_runtime = VisionRuntime(settings)
-    logger.info(
+    logger.warning(
         "Effective alert settings: proactive_alerts_enabled=%s alert_proximity_only=%s "
         "frame_ingestion_enabled=%s door_min_area=%s door_min_height=%s "
-        "min_confidence=%s cooldown_seconds=%s closed_door_min_probability=%s",
+        "door_min_confidence=%s wall_min_area=%s min_confidence=%s "
+        "cooldown_seconds=%s closed_door_min_probability=%s",
         settings.proactive_alerts_enabled, settings.alert_proximity_only,
         settings.frame_ingestion_enabled, settings.alert_door_min_area, settings.alert_door_min_height,
+        settings.alert_door_min_confidence, settings.alert_wall_min_area,
         settings.alert_min_confidence, settings.alert_cooldown_seconds, settings.alert_closed_door_min_probability,
     )
     alert_service = None

@@ -92,7 +92,11 @@ set "OMP_NUM_THREADS=1"
 set "MKL_NUM_THREADS=1"
 rem Dry-run validates paths/settings without starting another backend or printing credentials.
 if /I "%VIEWSENSE_DEMO_CHECK_ONLY%"=="1" (
-  "%VIEWSENSE_DEMO_PYTHON%" -B -c "from app.config import Settings; s=Settings(); print('Demo settings valid; threads=', s.vision_threads, 'enhancement=', s.image_enhancement_enabled, 'proximity_only=', s.alert_proximity_only, 'door_area=', s.alert_door_min_area, 'door_height=', s.alert_door_min_height)"
+  "%VIEWSENSE_DEMO_PYTHON%" -B -c "from app.config import Settings; s=Settings(_env_file=None); print('Demo settings valid; threads=', s.vision_threads, 'enhancement=', s.image_enhancement_enabled, 'proactive_alerts_enabled=', s.proactive_alerts_enabled, 'proximity_only=', s.alert_proximity_only, 'door_area=', s.alert_door_min_area, 'door_height=', s.alert_door_min_height, 'door_confidence=', s.alert_door_min_confidence, 'wall_area=', s.alert_wall_min_area)"
+  exit /b
+)
+if /I "%VIEWSENSE_DEMO_ALERT_DEBUG%"=="1" (
+  "%VIEWSENSE_DEMO_PYTHON%" -B -c "import logging,uvicorn; logging.basicConfig(level=logging.INFO); logging.getLogger('app.services.alerts.service').setLevel(logging.DEBUG); uvicorn.run('app.main:app', host='0.0.0.0', port=8000, proxy_headers=False)"
   exit /b
 )
 "%VIEWSENSE_DEMO_PYTHON%" -B -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-proxy-headers
