@@ -171,6 +171,40 @@ void main() {
       expect(logo.center.dx, greaterThan(screenWidth / 2));
     });
 
+    for (final (locale, tab) in const [
+      (Locale('en'), 'Assist'),
+      (Locale('ar'), 'المساعدة'),
+    ]) {
+      testWidgets(
+        'start screen title is "ViewSense" under the logo, tab stays $tab',
+        (tester) async {
+          await _pumpApp(tester, locale: locale);
+          final title = find.byKey(const Key('assist-title'));
+          expect(tester.widget<Text>(title).data, 'ViewSense');
+          expect(
+            tester.getRect(title).top,
+            greaterThanOrEqualTo(
+              tester
+                  .getRect(
+                    find.descendant(
+                      of: assistStartScreen,
+                      matching: find.byType(AppLogo),
+                    ),
+                  )
+                  .bottom,
+            ),
+          );
+          expect(
+            find.descendant(
+              of: find.byType(NavigationBar),
+              matching: find.text(tab),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+    }
+
     for (final locale in const [Locale('en'), Locale('ar')]) {
       for (final entry in const {
         'small phone': Size(320, 640),

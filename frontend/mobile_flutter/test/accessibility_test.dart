@@ -34,7 +34,8 @@ void main() {
     await pumpApp(tester);
 
     for (final (tab, title) in [
-      ('nav-assist', 'Assist'),
+      // Assist's start screen is titled with the app name.
+      ('nav-assist', 'ViewSense'),
       ('nav-history', 'History'),
       ('nav-settings', 'Settings'),
     ]) {

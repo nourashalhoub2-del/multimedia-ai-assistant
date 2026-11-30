@@ -29,7 +29,6 @@
   "homeOpenSettings": "Open Settings",
   "homeOpenSettingsHint": "Shows the Settings screen, including language",
 
-  "cameraTitle": "Assist",
   "assistPermissions": "Session permissions",
   "assistCameraPermission": "Camera",
   "assistMicrophonePermission": "Microphone",

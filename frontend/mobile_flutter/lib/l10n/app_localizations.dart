@@ -218,12 +218,6 @@ abstract class AppLocalizations {
   /// **'Shows the Settings screen, including language'**
   String get homeOpenSettingsHint;
 
-  /// No description provided for @cameraTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Assist'**
-  String get cameraTitle;
-
   /// No description provided for @assistPermissions.
   ///
   /// In en, this message translates to:

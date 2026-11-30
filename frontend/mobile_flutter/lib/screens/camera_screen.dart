@@ -1117,7 +1117,7 @@ class _CameraScreenState extends State<CameraScreen>
                             Semantics(
                               header: true,
                               child: Text(
-                                l10n.cameraTitle,
+                                l10n.appName,
                                 key: const Key('assist-title'),
                                 textAlign: TextAlign.center,
                                 style: theme.textTheme.headlineMedium,

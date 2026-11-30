@@ -73,9 +73,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Shows the Settings screen, including language';
 
   @override
-  String get cameraTitle => 'Assist';
-
-  @override
   String get assistPermissions => 'Session permissions';
 
   @override

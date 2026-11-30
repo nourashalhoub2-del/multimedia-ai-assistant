@@ -72,9 +72,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get homeOpenSettingsHint => 'يعرض شاشة الإعدادات، بما في ذلك اللغة';
 
   @override
-  String get cameraTitle => 'المساعدة';
-
-  @override
   String get assistPermissions => 'أذونات الجلسة';
 
   @override
