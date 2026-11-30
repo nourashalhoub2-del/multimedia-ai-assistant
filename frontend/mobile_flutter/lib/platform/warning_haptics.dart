@@ -12,6 +12,7 @@ WarningVibrationPattern? warningVibrationPattern(ProactiveAlert alert) =>
       'closed_door' => WarningVibrationPattern.doorTwoShort,
       'sign' => WarningVibrationPattern.signOneLong,
       'new_object' => WarningVibrationPattern.obstacleThreeShort,
+      'wall' => WarningVibrationPattern.obstacleThreeShort,
       'proximity' => WarningVibrationPattern.obstacleThreeShort,
       _ => null,
     };

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -15,6 +16,52 @@ import 'package:viewsense_flutter/speech/warning_sounds.dart';
 import 'package:viewsense_flutter/widgets/proactive_alert_banner.dart';
 
 void main() {
+  for (final type in ['closed_door', 'wall', 'sign']) {
+    for (final busy in [false, true]) {
+      test('$type when busy=$busy delivers expected speech sound and vibration', () async {
+        final events = <String>[];
+        final playback = _Playback(events: events, playing: busy);
+        final haptics = _Haptics();
+        final announcer = ProactiveAlertAnnouncer(playback, haptics: haptics, sounds: _Sounds(events));
+        final alert = ProactiveAlert(sequence: 1, type: type, message: 'Warning',
+          spokenMessage: 'Warning', timestamp: DateTime.now(), announce: true);
+        await announcer.announce([alert], enabled: true, languageCode: 'en');
+        expect(haptics.patterns, hasLength(1));
+        expect(playback.spoken, hasLength(busy ? 0 : 1));
+        expect(events.where((event) => event.startsWith('tone:')), hasLength(busy ? 0 : 1));
+      });
+    }
+  }
+  test('plain door speaks Arabic without claiming closed', () async {
+    final playback = _Playback();
+    await ProactiveAlertAnnouncer(playback).announce([
+      ProactiveAlert(sequence: 1, type: 'closed_door', value: 'door', message: 'Door ahead.',
+        spokenMessage: 'Door ahead.', timestamp: DateTime.now(), announce: true),
+    ], enabled: true, languageCode: 'ar');
+    expect(playback.spoken, ['ar:باب أمامك.']);
+  });
+  test('hung warning speech resets dispatch and playback for the next warning', () async {
+    final playback = _HungPlayback();
+    final announcer = ProactiveAlertAnnouncer(playback, speechTimeout: const Duration(milliseconds: 20));
+    final alert = ProactiveAlert(sequence: 1, type: 'wall', message: 'Wall close ahead.',
+      timestamp: DateTime.now(), announce: true);
+    await expectLater(announcer.announce([alert], enabled: true, languageCode: 'en'),
+      throwsA(isA<TimeoutException>()));
+    expect(playback.isPlaying, isFalse);
+    expect(announcer.isAnnouncing, isFalse);
+    playback.hang = false;
+    await announcer.announce([alert], enabled: true, languageCode: 'en');
+    expect(playback.spoken, ['en:Wall close ahead.']);
+  });
+  test('failed tone stop still permits warning speech', () async {
+    final playback = _Playback();
+    final announcer = ProactiveAlertAnnouncer(playback, sounds: _FailedStopSounds([]));
+    await announcer.announce([
+      ProactiveAlert(sequence: 1, type: 'wall', message: 'Wall close ahead.',
+        timestamp: DateTime.now(), announce: true),
+    ], enabled: true, languageCode: 'en');
+    expect(playback.spoken, ['en:Wall close ahead.']);
+  });
   test('warning reserves speech output through beep and releases focus before TTS', () async {
     final events = <String>[];
     final now = DateTime.utc(2026, 11, 26);
@@ -319,6 +366,28 @@ class _Playback implements AnswerPlaybackPort {
 
   @override
   Future<void> stop() async {}
+}
+
+class _HungPlayback extends _Playback {
+  bool hang = true;
+  bool active = false;
+  @override
+  bool get isPlaying => active;
+  @override
+  Future<void> speakText(String text, {required String languageCode}) async {
+    active = true;
+    if (hang) await Completer<void>().future;
+    await super.speakText(text, languageCode: languageCode);
+    active = false;
+  }
+  @override
+  Future<void> stop() async => active = false;
+}
+
+class _FailedStopSounds extends _Sounds {
+  _FailedStopSounds(super.events);
+  @override
+  Future<void> stop() async => throw StateError('stop failed');
 }
 
 class _Sounds implements WarningSoundOutput {

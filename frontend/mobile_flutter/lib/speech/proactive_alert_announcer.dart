@@ -19,6 +19,7 @@ class ProactiveAlertAnnouncer {
     this.translateLabel,
     DateTime Function()? clock,
     this.audioBusy,
+    this.speechTimeout = const Duration(seconds: 95),
   }) : _clock = clock ?? DateTime.now;
 
   final AnswerPlaybackPort _playback;
@@ -27,6 +28,7 @@ class ProactiveAlertAnnouncer {
   final String Function(String label, String languageCode)? translateLabel;
   final DateTime Function() _clock;
   final bool Function()? audioBusy;
+  final Duration speechTimeout;
   final Set<String> _seen = {};
   int _generation = 0;
   bool _announcing = false;
@@ -100,12 +102,12 @@ class ProactiveAlertAnnouncer {
               warningDiagnostic('sound_complete');
             } catch (error) {
               warningDiagnostic('sound_failed ${error.runtimeType}');
-              await sounds!.stop();
+              await _stopSounds();
             }
           }
         }
         // Release the beep player's Android audio focus before starting TTS.
-        await sounds!.stop();
+        await _stopSounds();
       }
       final spoken = announced
           .where((alert) => freshProactiveAlert(alert, _clock()))
@@ -115,16 +117,23 @@ class ProactiveAlertAnnouncer {
       if (spoken.isNotEmpty && active() && !busy()) {
         warningDiagnostic('speech_start');
         try {
-          await _playback.speakText(spoken, languageCode: languageCode);
+          await _playback.speakText(spoken, languageCode: languageCode).timeout(speechTimeout);
           warningDiagnostic('speech_complete');
         } catch (error) {
           warningDiagnostic('speech_failed ${error.runtimeType}');
+          try { await _playback.stop().timeout(const Duration(seconds: 1)); }
+          on Object { /* Keep future warning dispatch available. */ }
           rethrow;
         }
       }
     } finally {
       if (generation == _generation) _announcing = false;
     }
+  }
+
+  Future<void> _stopSounds() async {
+    try { await sounds?.stop().timeout(const Duration(seconds: 1)); }
+    on Object catch (error) { warningDiagnostic('sound_stop_failed ${error.runtimeType}'); }
   }
 
   String? _spokenMessage(ProactiveAlert alert, String languageCode) {
