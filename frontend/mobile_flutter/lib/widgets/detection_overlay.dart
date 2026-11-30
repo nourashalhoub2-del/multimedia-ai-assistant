@@ -64,7 +64,7 @@ class _DetectionPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final outline = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
+      ..strokeWidth = 2
       ..color = const Color(0xff35e0c1);
     final labelBackground = Paint()..color = const Color(0xee35e0c1);
     for (final detection in detections) {
@@ -141,7 +141,7 @@ class _DetectionPainter extends CustomPainter {
     );
     final outline = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
+      ..strokeWidth = 2
       ..color = color;
     canvas.drawRect(rect, outline);
     final text = TextPainter(
