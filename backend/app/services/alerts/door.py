@@ -7,7 +7,9 @@ the active state classifier only uses the crop and never detector state wording.
 from __future__ import annotations
 
 import math
+import logging
 import threading
+from collections import Counter
 from dataclasses import dataclass
 
 from app.services.vision.embeddings.similarity import cosine_distance
@@ -24,9 +26,49 @@ COMPETING_PROMPTS = (
     "a hallway",
 )
 
-STATE_CLOSED_PROMPTS = ("a photo of a closed door", "a shut interior door", "a door fully closed in its frame")
-STATE_OPEN_PROMPTS = ("a photo of an open doorway showing the next room", "an open door with a visible opening",
-                      "a doorway opening into another room")
+STATE_CLOSED_PROMPTS = ("a closed door", "a shut wooden door", "a door that is closed")
+STATE_OPEN_PROMPTS = ("an open door", "an open doorway showing another room", "a door standing open")
+logger = logging.getLogger(__name__)
+
+
+def visual_door_vote(crop, surroundings) -> tuple[int, float]:
+    """Coarse connected contrast region: +1 uniform, -1 opening, 0 ambiguous.
+
+    This is a second vote, never a state claim on its own. Work on tiny RGB grids
+    in memory; neither pixels nor derived images are retained or logged.
+    """
+    def region(image):
+        pixels = list(image.resize((24, 24)).getdata())
+        bins = [tuple(v // 32 for v in p) for p in pixels]
+        dominant = Counter(bins).most_common(1)[0][0]
+        base = tuple(v * 32 + 16 for v in dominant)
+        different = {i for i, p in enumerate(pixels) if max(abs(a-b) for a, b in zip(p, base)) >= 64}
+        largest = 0
+        while different:
+            seed = different.pop()
+            pending, component = [seed], [seed]
+            while pending:
+                i = pending.pop()
+                x, y = i % 24, i // 24
+                for nx, ny in ((x-1,y), (x+1,y), (x,y-1), (x,y+1)):
+                    j = ny * 24 + nx
+                    if 0 <= nx < 24 and 0 <= ny < 24 and j in different:
+                        different.remove(j)
+                        pending.append(j)
+                        component.append(j)
+            if max(i//24 for i in component)-min(i//24 for i in component) >= 10:
+                largest = max(largest, len(component))
+        uniform = sum(b == dominant for b in bins) / len(bins)
+        return largest / len(pixels), uniform
+
+    inside, uniform = region(crop)
+    adjacent, _ = region(surroundings)
+    opening = max(inside, adjacent)
+    if opening >= .20:
+        return -1, opening
+    if uniform >= .85:
+        return 1, opening
+    return 0, opening
 
 
 @dataclass(frozen=True)
@@ -52,7 +94,7 @@ def detector_door_state(label: str) -> DoorAssessment:
 class DoorPromptScorer:
     """Scores an existing image vector against fixed, local text prompts."""
 
-    def __init__(self, text_encoder: object, *, temperature: float = 100.0, min_margin: float = 0.08,
+    def __init__(self, text_encoder: object, *, temperature: float = 100.0, min_margin: float = 0.03,
                  calibration_dir: str | None = None) -> None:
         if temperature <= 0:
             raise ValueError("temperature must be positive")
@@ -107,9 +149,15 @@ class DoorPromptScorer:
             scores = [1.0 - cosine_distance(vector, prompt) for prompt in self._state_vectors]
             closed, opened = sum(scores[:3]) / 3, sum(scores[3:]) / 3
         margin = closed - opened
-        if abs(margin) < self._min_margin or abs(margin) < 1e-9:
-            return DoorAssessment("unsure", False, margin)
-        state = "closed" if margin > 0 else "open"
+        clip_vote = (1 if margin > 0 else -1) if abs(margin) >= max(self._min_margin, 1e-9) else 0
+        padding = max(1, (right-left)//4)
+        surroundings = image.crop((max(0, left-padding), top, min(width, right+padding), bottom))
+        visual_vote, region_fraction = visual_door_vote(crop, surroundings)
+        logger.debug("door_votes %.6f %.6f %.6f %d %d %.6f",
+            closed, opened, margin, clip_vote, visual_vote, region_fraction)
+        state = "unsure"
+        if clip_vote == visual_vote and clip_vote != 0:
+            state = "closed" if clip_vote > 0 else "open"
         return DoorAssessment(state, False, margin)
 
     def _prompt_vectors(self) -> list[list[float]]:

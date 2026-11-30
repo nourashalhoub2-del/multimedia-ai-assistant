@@ -147,7 +147,7 @@ class AlertPolicy:
     wall_min_confidence: float = 0.35
     door_info_min_area: float = 0.08
     sign_min_confidence: float = 0.5
-    door_state_min_margin: float = 0.08
+    door_state_min_margin: float = 0.03
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.possible_min_confidence <= self.min_confidence <= 1.0:

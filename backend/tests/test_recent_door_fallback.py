@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 from PIL import Image
+from tests.fixtures.door_crops import door_image
 
 from app.config import Settings
 from app.schemas.evidence import BoundingBox
@@ -21,7 +22,7 @@ def test_recent_candidate_survives_missing_box_without_new_door_warning(memory_s
     alerts = ProactiveAlertService(AlertPolicy(detector_closed_door_min_confidence=.2),
         clock=clock, clip_text_encoder=CropEncoder())
     source = frame(clock, "door", confidence=.31)
-    image = Image.new("RGB", (10,10), (0,255,0))
+    image = door_image((0,255,0))
     alerts.observe(source, preview_rgb=(image.tobytes(),10,10))
     memory_store.add_frame(source)
     clock.advance(age)
@@ -46,7 +47,7 @@ def test_crop_state_is_scoped_to_position_session_and_lifecycle():
     clock = Clock()
     alerts = ProactiveAlertService(clock=clock, clip_text_encoder=CropEncoder())
     source = frame(clock, "door", width=.1, height=.4)
-    image = Image.new("RGB", (10,10), (0,255,0))
+    image = door_image((0,255,0), box=(0,0,.1,.4))
     assert not any(e.alert_type == "closed_door" for e in alerts.observe(source, preview_rgb=(image.tobytes(),10,10)))
     box = source.detections[0].bbox
     assert alerts.door_assessment(source.session_id, source.captured_at, box).state == "open"

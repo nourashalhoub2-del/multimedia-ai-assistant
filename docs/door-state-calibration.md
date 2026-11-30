@@ -3,7 +3,21 @@
 The default works without calibration photos. Leave `ALERT_DOOR_CALIBRATION_DIR`
 unset: the local OpenCLIP provider compares averaged closed/open text-prompt scores
 on each detected door crop. Detector label wording is ignored. A score difference
-below `ALERT_DOOR_STATE_MIN_MARGIN` (default 0.08) produces the generic door description.
+below `ALERT_DOOR_STATE_MIN_MARGIN` (default 0.03) produces the generic door description.
+The crop vote must also agree with a coarse visual vote. A large connected region
+with contrasting colour/texture inside the crop or beside it votes open; a crop
+with at least 85% in its dominant RGB bin votes closed. Ambiguous or conflicting
+votes produce uncertainty. These heuristics require physical evaluation.
+The exact state prompts are `a closed door`, `a shut wooden door`, `a door that is
+closed`; and `an open door`, `an open doorway showing another room`, `a door
+standing open`.
+
+With `ALERT_DEBUG=1`, the stable launcher enables `app.services.alerts.door`.
+`door_votes` contains only six numbers: closed similarity, open similarity,
+signed margin, embedding vote, visual vote, connected contrast area fraction.
+Votes are +1 closed, -1 open, 0 uncertain. No pixels, OCR, or identifiers enter
+these lines. The existing 3-second crop cache can reuse a vote; question evidence
+now lasts 5 seconds and gives uncertainty after the crop vote expires.
 SmolVLM is not involved. Results still need physical test on each phone/demo scene.
 
 For a later prototype experiment, take five photos with the door closed and five

@@ -1,6 +1,7 @@
 """Synthetic crop fixtures and rule regressions, with no device claims."""
 import pytest
 from PIL import Image
+from tests.fixtures.door_crops import door_image
 
 from app.services.alerts import AlertPolicy, ProactiveAlertService
 from app.services.alerts.door import DoorPromptScorer
@@ -32,13 +33,14 @@ def service(clock, encoder=None):
 @pytest.mark.parametrize("color,state", [((255, 0, 0), "closed"), ((0, 255, 0), "open"), ((0, 0, 255), "unsure")])
 def test_door_classifier_encodes_only_the_crop(color, state):
     from app.schemas.evidence import BoundingBox
-    image = Image.new("RGB", (8, 8), (0, 0, 255))
-    image.paste(color, (2, 2, 6, 6))
+    image = Image.new("RGB", (8, 8), color)
+    crop = door_image(color, (4, 4), (0, 0, 1, 1))
+    image.paste(crop, (2, 2))
     encoder = CropEncoder()
     result = DoorPromptScorer(encoder).classify_crop((image.tobytes(), 8, 8),
         BoundingBox(x_min=.25, y_min=.25, x_max=.75, y_max=.75), "door")
     assert result.state == state
-    assert encoder.crops == [(Image.new("RGB", (4, 4), color).tobytes(), 4, 4)]
+    assert encoder.crops == [(crop.tobytes(), 4, 4)]
 
 
 @pytest.mark.parametrize("color,label,expected", [
@@ -52,7 +54,7 @@ def test_crop_state_and_size_determine_spoken_information_or_warning(color, labe
     clock = Clock()
     encoder = CropEncoder()
     alerts = service(clock, encoder)
-    image = Image.new("RGB", (10, 10), color)
+    image = door_image(color)
     evidence = frame(clock, label, width=.4 if size == "medium" else .5, height=.4 if size == "medium" else .8)
     event = alerts.observe(evidence, preview_rgb=(image.tobytes(), 10, 10))[0]
     assert event.spoken_message == expected

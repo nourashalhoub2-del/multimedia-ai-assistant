@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 from PIL import Image
+from tests.fixtures.door_crops import door_image
 
 from app.config import Settings
 from app.schemas.questions import QuestionCreate
@@ -37,7 +38,7 @@ def test_door_question_uses_warning_crop_state(memory_store, language, question,
     source = frame(clock, label, confidence=.31)
     source = source.model_copy(update={"provenance": source.provenance.model_copy(
         update={"quality_issues": ["image_blurry"] if blurry else []})})
-    image = Image.new("RGB", (10,10), color or (0,0,0))
+    image = door_image(color or (0,0,0))
     alerts.observe(source, preview_rgb=(image.tobytes(),10,10))
     class Provider:
         def generate_answer(self, context):

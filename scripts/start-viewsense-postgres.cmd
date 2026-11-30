@@ -102,7 +102,7 @@ if /I "%VIEWSENSE_DEMO_CHECK_ONLY%"=="1" (
 )
 if /I "%ALERT_DEBUG%"=="1" set "VIEWSENSE_DEMO_ALERT_DEBUG=1"
 if /I "%VIEWSENSE_DEMO_ALERT_DEBUG%"=="1" (
-  "%VIEWSENSE_DEMO_PYTHON%" -B -c "import logging,uvicorn; logging.basicConfig(level=logging.INFO); logging.getLogger('app.services.alerts.service').setLevel(logging.DEBUG); logging.getLogger('app.services.vision.ingestion').setLevel(logging.DEBUG); uvicorn.run('app.main:app', host='0.0.0.0', port=8000, proxy_headers=False)"
+  "%VIEWSENSE_DEMO_PYTHON%" -B -c "import logging,uvicorn; logging.basicConfig(level=logging.INFO); logging.getLogger('app.services.alerts.service').setLevel(logging.DEBUG); logging.getLogger('app.services.alerts.door').setLevel(logging.DEBUG); logging.getLogger('app.services.vision.ingestion').setLevel(logging.DEBUG); uvicorn.run('app.main:app', host='0.0.0.0', port=8000, proxy_headers=False)"
   exit /b
 )
 "%VIEWSENSE_DEMO_PYTHON%" -B -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-proxy-headers

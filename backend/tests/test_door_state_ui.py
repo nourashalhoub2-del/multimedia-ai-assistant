@@ -6,6 +6,7 @@ from tests.test_physical_warnings import frame
 from tests.test_proactive_alerts import Clock
 from tests.test_warning_retest import CropEncoder
 from PIL import Image
+from tests.fixtures.door_crops import door_image
 
 
 @pytest.mark.parametrize("width,height,severity", [(.1875, .8, "information"), (.5, .8, "warning")])
@@ -30,7 +31,7 @@ def test_detector_wording_does_not_influence_crop_state(label, color, expected):
     clock = Clock()
     encoder = CropEncoder()
     alerts = ProactiveAlertService(AlertPolicy(), clock=clock, clip_text_encoder=encoder)
-    image = Image.new("RGB", (10,10), color)
+    image = door_image(color)
     event = alerts.observe(frame(clock, label), preview_rgb=(image.tobytes(),10,10))[0]
     assert event.spoken_message == expected
     assert event.severity == ("information" if expected.startswith("Open") else "warning")
