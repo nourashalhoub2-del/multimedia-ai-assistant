@@ -40,7 +40,7 @@ def test_door_question_uses_warning_crop_state(memory_store, language, question,
         def generate_answer(self, context):
             pytest.fail("door question reached generation")
     service = QuestionService(store=memory_store, vlm=Provider(), clock=clock,
-        settings=Settings(_env_file=None, ARABIC_ANSWER_DRAFT_ENABLED=True, VLM_PROVIDER="grounded"), current_frames=lambda sid: [source],
+        settings=Settings(_env_file=None, VISION_DETECTOR_CLASS_MIN_CONFIDENCE="door:0.2,closed door:0.2,open door:0.2", ARABIC_ANSWER_DRAFT_ENABLED=True, VLM_PROVIDER="grounded"), current_frames=lambda sid: [source],
         door_assessment=alerts.door_assessment)
     result = service.answer_question(QuestionCreate(session_id=source.session_id, question_text=question, language=language))
     phrases = {"closed": ("The door looks closed.", "يبدو أن الباب مغلق."),
@@ -55,13 +55,13 @@ def test_door_question_uses_warning_crop_state(memory_store, language, question,
 
 @pytest.mark.parametrize("language,question,expected", [("en", "is there a door", "I don't see a door right now."),
     ("ar", "في باب", "لا أرى باباً الآن.")])
-@pytest.mark.parametrize("age", [None, 3.01])
+@pytest.mark.parametrize("age", [None, 5.01])
 def test_no_recent_door(memory_store, language, question, expected, age):
     clock = Clock()
     source = frame(clock, "door")
     if age:
         source = source.model_copy(update={"captured_at": clock()-timedelta(seconds=age)})
-    service = QuestionService(store=memory_store, vlm=None, clock=clock, settings=Settings(_env_file=None, ARABIC_ANSWER_DRAFT_ENABLED=True, VLM_PROVIDER="grounded"),
+    service = QuestionService(store=memory_store, vlm=None, clock=clock, settings=Settings(_env_file=None, VISION_DETECTOR_CLASS_MIN_CONFIDENCE="door:0.2,closed door:0.2,open door:0.2", ARABIC_ANSWER_DRAFT_ENABLED=True, VLM_PROVIDER="grounded"),
         current_frames=lambda sid: [source] if age else [])
     result = service.answer_question(QuestionCreate(session_id=source.session_id, question_text=question, language=language))
     assert result.answer_text == expected

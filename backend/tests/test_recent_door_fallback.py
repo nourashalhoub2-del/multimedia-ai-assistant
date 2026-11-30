@@ -15,7 +15,7 @@ from tests.test_warning_retest import CropEncoder
 
 
 @pytest.mark.parametrize("language,question", [("en", "is the door open or closed"), ("ar", "هل الباب مغلق")])
-@pytest.mark.parametrize("age", [2.9, 3.0, 3.01])
+@pytest.mark.parametrize("age", [2.9, 3.0, 4.9, 5.0, 5.01])
 def test_recent_candidate_survives_missing_box_without_new_door_warning(memory_store, language, question, age):
     clock = Clock()
     alerts = ProactiveAlertService(AlertPolicy(detector_closed_door_min_confidence=.2),
@@ -28,11 +28,14 @@ def test_recent_candidate_survives_missing_box_without_new_door_warning(memory_s
     missing = frame(clock)
     assert not any(e.alert_type == "closed_door" for e in alerts.observe(missing))
     service = QuestionService(store=memory_store, vlm=None, clock=clock,
-        settings=Settings(_env_file=None, VLM_PROVIDER="grounded", ARABIC_ANSWER_DRAFT_ENABLED=True),
+        settings=Settings(_env_file=None, VISION_DETECTOR_CLASS_MIN_CONFIDENCE="door:0.2,closed door:0.2,open door:0.2", VLM_PROVIDER="grounded", ARABIC_ANSWER_DRAFT_ENABLED=True),
         current_frames=lambda sid: [missing], door_assessment=alerts.door_assessment)
     answer = service.answer_question(QuestionCreate(session_id=source.session_id, question_text=question, language=language))
     if age <= 3:
         assert answer.answer_text.startswith("يبدو أن الباب مفتوح." if language == "ar" else "The door looks open.")
+        assert answer.evidence_refs[0].captured_at == source.captured_at
+    elif age <= 5:
+        assert "can't tell" in answer.answer_text if language == "en" else "لا أستطيع" in answer.answer_text
         assert answer.evidence_refs[0].captured_at == source.captured_at
     else:
         assert answer.answer_text == ("لا أرى باباً الآن." if language == "ar" else "I don't see a door right now.")
@@ -52,3 +55,32 @@ def test_crop_state_is_scoped_to_position_session_and_lifecycle():
     assert alerts.door_assessment(source.session_id, source.captured_at, moved).state == "unsure"
     alerts.forget_session(source.session_id)
     assert alerts.door_assessment(source.session_id, source.captured_at, box).state == "unsure"
+
+
+@pytest.mark.parametrize("label", ["door", "closed door", "open door"])
+@pytest.mark.parametrize("confidence,found", [(.41, True), (.38, True), (.2, True), (.199, False)])
+def test_overlay_analysis_survives_rgb_eviction_and_newer_empty_store(memory_store, label, confidence, found):
+    from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
+    clock = Clock()
+    cache = EphemeralVlmFrameCache(max_frames_per_session=1)
+    source = frame(clock, label, confidence=confidence)
+    # Progressive detection is ready while OCR/embedding are still skipped.
+    cache.put(source.session_id, source.frame_id, bytes(12), 2, 2, evidence=source)
+    for _ in range(25):
+        clock.advance(.1)
+        empty = frame(clock)
+        cache.put(empty.session_id, empty.frame_id, bytes(12), 2, 2, evidence=empty)
+    memory_store.add_frame(empty)
+    service = QuestionService(store=memory_store, vlm=None, clock=clock,
+        settings=Settings(_env_file=None, VLM_PROVIDER="grounded",
+            VISION_DETECTOR_CLASS_MIN_CONFIDENCE=f"{label}:0.2"),
+        current_frames=lambda sid: cache.current_evidence(sid),
+        recent_door_frames=lambda sid: cache.recent_analysed(sid))
+    answer = service.answer_question(QuestionCreate(session_id=source.session_id,
+        question_text="is the door open or closed", language="en"))
+    assert bool(answer.evidence_refs) == found
+    if found:
+        assert answer.evidence_refs[0].frame_id == source.frame_id
+        assert "can't tell" in answer.answer_text
+    cache.forget_session(source.session_id)
+    assert cache.recent_analysed(source.session_id) == []

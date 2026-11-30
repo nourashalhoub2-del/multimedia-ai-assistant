@@ -237,6 +237,16 @@ class FrameIngestionService:
             key=lambda f: (f.captured_at, str(f.frame_id)), reverse=True,
         )
 
+    def recent_door_frames(self, session_id: UUID) -> list[FrameEvidence]:
+        """All recent detector results, including early and near-duplicate captures."""
+        if self._vlm_frame_cache is None or not self._still_consented(session_id):
+            return []
+        now = self._clock()
+        return self.filter_current_scene(session_id, [
+            f for f in self._vlm_frame_cache.recent_analysed(session_id)
+            if 0 <= (now - f.captured_at).total_seconds() <= 5
+        ])
+
     def filter_current_scene(self, session_id: UUID, frames: list[FrameEvidence]) -> list[FrameEvidence]:
         floor = self._vlm_frame_cache.scene_floor(session_id) if self._vlm_frame_cache is not None else None
         return [f for f in frames if f.session_id == session_id and (floor is None or f.captured_at >= floor)]

@@ -62,6 +62,7 @@ class QuestionService:
         filter_current_scene: Callable | None = None,
         diagnostics: Callable | None = None,
         door_assessment: Callable | None = None,
+        recent_door_frames: Callable | None = None,
         historical_images=None,
         authorize_historical_images: Callable | None = None,
     ) -> None:
@@ -76,6 +77,7 @@ class QuestionService:
         self._current_frames = current_frames
         self._filter_current_scene = filter_current_scene
         self._door_assessment = door_assessment
+        self._recent_door_frames = recent_door_frames
         self._diagnostics = diagnostics
         self._historical_images = historical_images
         self._authorize_historical_images = authorize_historical_images
@@ -326,6 +328,12 @@ class QuestionService:
         evidence_by_capture = {
             (e.frame_id, e.captured_at): e for e in [*stored, *merged_retrieved]
         }
+        if classify(body.question_text) == "door_state" and self._recent_door_frames is not None:
+            frames = [f for f in self._recent_door_frames(body.session_id) if f.session_id == body.session_id]
+            if self._filter_current_scene is not None:
+                frames = self._filter_current_scene(body.session_id, frames)
+            for frame in frames:
+                evidence_by_capture[(frame.frame_id, frame.captured_at)] = frame
         evidence_frames = [
             EvidenceFrame.from_frame_evidence(e, relevance_score=relevance.get(e.frame_id))
             for e in evidence_by_capture.values()
@@ -357,7 +365,10 @@ class QuestionService:
                       and (not primary.detections or max(d.confidence for d in primary.detections) >= .6))
         if intent == "door_state":
             from app.services.grounding.door_answer import answer_door_state
-            draft = answer_door_state(context, self._clock(), self._door_assessment)
+            from app.services.vision.providers import DetectionConfig, parse_class_thresholds
+            config = DetectionConfig(min_confidence=self._settings.vision_detection_min_confidence,
+                class_min_confidence=parse_class_thresholds(self._settings.vision_detection_class_min_confidence))
+            draft = answer_door_state(context, self._clock(), self._door_assessment, config.threshold_for)
             record(answer_path="grounded_door_state", smolvlm_status="not_requested_deterministic_route")
         elif self._historical_scene_enabled(body):
             draft = self._vlm.generate_historical_scene(
