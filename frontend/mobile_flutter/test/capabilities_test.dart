@@ -75,8 +75,7 @@ Future<void> pumpSettings(
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('settings-advanced')));
-  await tester.pumpAndSettle();
+  await scrollAndTap(tester, find.byKey(const Key('settings-advanced')));
 }
 
 void main() {

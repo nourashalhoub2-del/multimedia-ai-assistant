@@ -144,6 +144,7 @@
   "settingsVibrateWarnings": "Vibrate on warnings",
   "settingsWarningSounds": "Warning sounds",
   "automaticWarningTitle": "Warning",
+  "automaticInformationTitle": "Information",
   "settingsAdvancedTitle": "Advanced / backend status",
   "settingsPrivacyTitle": "Privacy and consent",
   "settingsConnectionTitle": "Backend features",

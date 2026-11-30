@@ -11,10 +11,13 @@ class ProactiveAlertBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context);
+    final information = alert.severity == 'information';
+    final title = information ? l10n.automaticInformationTitle : l10n.automaticWarningTitle;
     return Semantics(
       liveRegion: true,
       label:
-          '${AppLocalizations.of(context).automaticWarningTitle}: ${alert.message}',
+          '$title: ${alert.message}',
       child: Container(
         key: const Key('automatic-warning-banner'),
         padding: const EdgeInsets.all(16),
@@ -24,14 +27,14 @@ class ProactiveAlertBanner extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(Icons.warning_amber_rounded, color: colors.primary),
+            Icon(information ? Icons.info_outline : Icons.warning_amber_rounded, color: colors.primary),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    AppLocalizations.of(context).automaticWarningTitle,
+                    title,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 4),

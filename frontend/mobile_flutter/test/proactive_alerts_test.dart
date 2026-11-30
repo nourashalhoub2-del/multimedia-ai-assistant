@@ -19,6 +19,55 @@ import 'package:viewsense_flutter/speech/warning_sounds.dart';
 import 'package:viewsense_flutter/widgets/proactive_alert_banner.dart';
 
 void main() {
+  for (final language in ['en', 'ar']) {
+    testWidgets('door information banner $language is not labeled as a warning', (tester) async {
+      final alert = ProactiveAlert(sequence: 1, type: 'closed_door', value: 'open door',
+        message: 'Open door ahead.', timestamp: DateTime.now(), announce: true, severity: 'information');
+      await tester.pumpWidget(MaterialApp(locale: Locale(language),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: ProactiveAlertBanner(alert: alert))));
+      expect(find.text(language == 'ar' ? 'معلومة' : 'Information'), findsOneWidget);
+      expect(find.text(language == 'ar' ? 'تحذير' : 'Warning'), findsNothing);
+      expect(tester.getSemantics(find.byType(ProactiveAlertBanner)).flagsCollection.isLiveRegion, isTrue);
+    });
+  }
+  test('GET response preserves announce and enabled through polling to output and advances cursor once', () async {
+    final previousPrint = debugPrint;
+    final diagnostics = <String>[];
+    debugPrint = (String? message, {int? wrapWidth}) { if (message != null) diagnostics.add(message); };
+    addTearDown(() => debugPrint = previousPrint);
+    final events = <String>[];
+    final haptics = _Haptics();
+    final playback = _Playback(events: events);
+    final announcer = ProactiveAlertAnnouncer(playback, haptics: haptics, sounds: _Sounds(events));
+    final transport = _AlertHttp();
+    final client = SessionDataClient(baseUrl: 'https://backend.example/api/v1/', transport: transport);
+    void Function()? tick;
+    final dispatched = Completer<void>();
+    final poller = ProactiveAlertPoller(client.listProactiveAlerts, (alerts) {
+      announcer.announce(alerts, enabled: true, languageCode: 'en')
+        .then((_) => dispatched.complete(), onError: dispatched.completeError);
+    }, schedule: (_, callback) { tick = callback; return _PollHandle(); });
+    final session = OwnerSession(sessionId: 'test-session', accessToken: 'private-test-token',
+      expiresAt: DateTime.now().add(const Duration(hours: 1)),
+      consent: const SessionConsent(camera: true, microphone: false, liveStream: true));
+    poller.start(session);
+    await dispatched.future;
+    expect(events, ['tone:door', 'speak']);
+    expect(haptics.patterns, [WarningVibrationPattern.doorTwoShort]);
+    expect(playback.spoken, ['en:Closed door ahead.']);
+    tick!();
+    await Future<void>.delayed(Duration.zero);
+    expect(transport.cursors, ['0', '1']);
+    expect(playback.spoken, hasLength(1));
+    expect(diagnostics.join(' '), contains('received type=closed_door announce=true'));
+    expect(diagnostics.join(' '), contains('dispatch played'));
+    expect(diagnostics.join(' '), isNot(contains('private-test-token')));
+    expect(diagnostics.join(' '), isNot(contains('test-session')));
+    expect(diagnostics.join(' '), isNot(contains('Closed door ahead.')));
+    poller.stop();
+  });
   for (final value in ['closed door', 'open door', 'door']) {
     test('spoken door information $value has no tone or vibration', () async {
       final playback = _Playback();
@@ -440,6 +489,25 @@ class _Playback implements AnswerPlaybackPort {
 class _PollHandle implements PollingHandle {
   @override
   void cancel() {}
+}
+
+class _AlertHttp implements JsonHttpTransport {
+  final cursors = <String?>[];
+  @override
+  Future<JsonHttpResponse> send({required String method, required Uri uri,
+    required Map<String, String> headers, Map<String, Object>? body,
+    Map<String, String>? queryParameters}) async {
+    cursors.add(queryParameters?['after_seq']);
+    final now = DateTime.now().toUtc().toIso8601String();
+    return JsonHttpResponse(statusCode: 200, body: {
+      'session_id': 'test-session', 'enabled': true, 'server_time': now, 'next_after_seq': 1,
+      'alerts': cursors.length == 1 ? [{
+        'seq': 1, 'alert_type': 'closed_door', 'message': 'Closed door ahead.',
+        'spoken_message': 'Closed door ahead.', 'value': 'closed door',
+        'timestamp': now, 'captured_at': now, 'announce': true, 'severity': 'warning',
+      }] : [],
+    });
+  }
 }
 
 class _HungPlayback extends _Playback {

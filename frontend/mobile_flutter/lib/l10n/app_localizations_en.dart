@@ -435,6 +435,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get automaticWarningTitle => 'Warning';
 
   @override
+  String get automaticInformationTitle => 'Information';
+
+  @override
   String get settingsAdvancedTitle => 'Advanced / backend status';
 
   @override

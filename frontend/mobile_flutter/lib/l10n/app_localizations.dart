@@ -830,6 +830,12 @@ abstract class AppLocalizations {
   /// **'Warning'**
   String get automaticWarningTitle;
 
+  /// No description provided for @automaticInformationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Information'**
+  String get automaticInformationTitle;
+
   /// No description provided for @settingsAdvancedTitle.
   ///
   /// In en, this message translates to:

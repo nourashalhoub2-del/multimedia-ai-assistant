@@ -430,6 +430,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get automaticWarningTitle => 'تحذير';
 
   @override
+  String get automaticInformationTitle => 'معلومة';
+
+  @override
   String get settingsAdvancedTitle => 'متقدم / حالة الخادم';
 
   @override
