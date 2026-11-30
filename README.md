@@ -25,6 +25,14 @@ It defaults `VISION_DETECTOR_CLASS_MIN_CONFIDENCE` to
 `door:0.2,closed door:0.2,open door:0.25`, preserving a caller's explicit override,
 and uses `ALERT_DOOR_MIN_CONFIDENCE=0.2`. Effective class thresholds appear in the
 allowlisted startup/dry-run output. Model files remain local.
+The door warning gate now uses only box area (default 0.35). Crop-only OpenCLIP
+state needs a strict margin (default 0.08); detector state labels are ignored.
+Calibration is optional and unset by default; see
+[door-state calibration](docs/door-state-calibration.md). `VISION_BLUR_MIN_SHARPNESS`
+keeps its 0.08 default; question answering prefers a usable sharper capture from
+the last two seconds and retains a blur caveat when using detections.
+See the [door state and UI report](docs/door-state-and-ui-report.md) for current
+test evidence and the phone retest checklist.
 Older status/test counts elsewhere in this README describe earlier checkpoints;
 see [final review](docs/final-review-report.md) for fresh results and limitations.
 

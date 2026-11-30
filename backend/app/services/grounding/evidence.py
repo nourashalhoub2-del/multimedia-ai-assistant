@@ -32,7 +32,7 @@ class SelectionPolicy:
 @dataclass(frozen=True)
 class EvidenceSelection:
     intent: Intent
-    current: list[EvidenceFrame]  # newest first, within current_window
+    current: list[EvidenceFrame]  # preferred usable capture first, within current_window
     historical: list[EvidenceFrame]  # newest first, older but within history_window
     dropped_stale: int
     dropped_over_budget: int

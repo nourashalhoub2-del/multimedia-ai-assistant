@@ -139,8 +139,7 @@ class AlertPolicy:
     obstacle_labels: tuple[str, ...] = DEFAULT_OBSTACLE_LABELS
     # Internal legacy name; applies to both "door" and "closed door" detector boxes.
     detector_closed_door_min_confidence: float = 0.35
-    # Only warn about a door that is close: its box must cover at least this
-    # fraction of the frame, or this fraction of the frame height (0 = no size check).
+    # Only box area controls the warning gate; legacy height is ignored.
     door_min_area: float = 0.35
     door_min_height: float = 0.7
     wall_min_area: float = 0.40

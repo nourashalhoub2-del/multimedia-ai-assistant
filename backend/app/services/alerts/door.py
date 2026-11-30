@@ -1,7 +1,7 @@
-"""OpenCLIP zero-shot scoring for a possible closed door.
+"""Local OpenCLIP prompt comparisons for ephemeral detected-door crops.
 
-The image embedding is produced by the normal vision pipeline. Text prompts
-are encoded locally by that same OpenCLIP provider and cached in memory.
+Text vectors are cached in memory. The legacy vector-score API remains available;
+the active state classifier only uses the crop and never detector state wording.
 """
 
 from __future__ import annotations
@@ -111,6 +111,7 @@ class DoorPromptScorer:
             return DoorAssessment("unsure", False, margin)
         state = "closed" if margin > 0 else "open"
         return DoorAssessment(state, False, margin)
+
     def _prompt_vectors(self) -> list[list[float]]:
         with self._lock:
             if self._vectors is None:

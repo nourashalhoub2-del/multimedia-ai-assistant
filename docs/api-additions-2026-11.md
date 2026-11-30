@@ -177,9 +177,11 @@ Body `{"enabled": false}` turns alerts off for this session; a viewer gets `403`
 | `ALERT_SCENE_CHANGE_THRESHOLD` | 0.35 | 16×16 thumbnail + histogram change score (0–1) |
 | `ALERT_SIGN_KEYWORDS` | EXIT, STOP, … | Comma-separated keywords eligible for announcement, including configured Arabic equivalents |
 | `ALERT_OBSTACLE_CLASSES` | person, chair, … | Comma-separated detector classes eligible for announcement |
-| `ALERT_DOOR_MIN_CONFIDENCE` | 0.35 | `door`, `closed door`, `open door`; supersedes the older detector-specific setting |
-| `ALERT_DOOR_MIN_AREA` / `ALERT_DOOR_MIN_HEIGHT` | 0.25 / 0.7 | Door close gate (area OR height) |
+| `ALERT_DOOR_MIN_CONFIDENCE` | 0.35 (launcher: 0.2) | `door`, `closed door`, `open door`; supersedes the older detector-specific setting |
+| `ALERT_DOOR_MIN_AREA` | 0.35 | Door close gate, area only; legacy `ALERT_DOOR_MIN_HEIGHT` is ignored |
 | `ALERT_DOOR_INFO_MIN_AREA` | 0.08 | Minimum door area for spoken information below the close gate |
+| `ALERT_DOOR_STATE_MIN_MARGIN` | 0.08 | Strict difference between averaged closed/open crop prompt scores |
+| `ALERT_DOOR_CALIBRATION_DIR` | unset | Optional external prototype folder; ordinary operation needs no photos |
 | `ALERT_WALL_MIN_AREA` | 0.40 | Wall occupancy gate |
 | `ALERT_WALL_MIN_CONFIDENCE` | 0.35 | Dedicated wall confidence, independent of general object confidence |
 | `ALERT_SIGN_MIN_CONFIDENCE` | 0.5 | Dedicated OCR sign confidence |
@@ -194,14 +196,20 @@ it “Spoken information”. Medium doors use information; close closed/unsure d
 use warning, and close open doors use information. Information and warning have
 separate cooldown keys so an informational event cannot suppress an approach warning.
 
-Existing local OpenCLIP encodes only the detected door crop. Closed/open prompt
-similarities are compared with each other and background prompts. Ties/background
-dominance or conflict with an explicit detector label yield unsure. A small
-nonzero margin uses “Possibly …”. Whole-frame door guessing is no longer used;
+Existing local OpenCLIP encodes only the detected door crop. Three prompt scores
+per state are averaged. Only a difference meeting the strict margin establishes
+open/closed; all other results use the generic door description. Detector wording
+never establishes state, including when pixels/provider are unavailable. Crop states
+are cached for about 3 s per session/box position (IoU ≥0.8). SmolVLM is not involved.
+Whole-frame door guessing is no longer used;
 the old whole-frame probability/margin settings remain accepted for compatibility.
 Crop inference uses the shared inference gate/executor with a 2 s bound; failures
-yield unsure. With no crop provider/pixels, only an explicit detector state can
-supply a label fallback; a plain door remains unsure. Pixels/crops are ephemeral.
+yield unsure. Pixels/crops are ephemeral. Optional local prototype averaging is
+documented in `docs/door-state-calibration.md`; it remains unset in the default path.
+
+Generic occupancy cues and spoken object-change alerts are restricted to supported
+obstacle labels from the detector vocabulary. Configuration can choose these classes;
+electronic devices, reading material, cups/bottles and small fixtures are excluded.
 
 `camera_blocked` is an additional warning type: an empty blurry/dark capture
 within 3 s of a genuine large door/wall emits the generic camera description.
