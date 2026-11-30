@@ -149,6 +149,12 @@ class FrameIngestionService:
 
     # ----- public ---------------------------------------------------------------------
 
+    def door_assessment(self, session_id, captured_at, bbox):
+        from app.services.alerts.door import DoorAssessment
+        if self._alerts is None:
+            return DoorAssessment("unsure")
+        return self._alerts.door_assessment(session_id, captured_at, bbox)
+
     def preview_ingest(self, *, session_id, image_bytes, content_type, captured_at) -> None:
         """Cheap live lane: one decoder at a time, no detector/OCR/CLIP calls."""
         if self._vlm_frame_cache is None or not self._preview_slot.acquire(blocking=False):

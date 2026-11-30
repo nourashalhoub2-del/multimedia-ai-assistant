@@ -163,6 +163,9 @@ class GroundedTemplateProvider:
     def generate_answer(self, context: QuestionContext) -> VlmAnswerDraft:
         vocabulary = {d.label for f in context.evidence_frames for d in f.detections}
         intent, target = classify_with_target(context.question_text, vocabulary)
+        if intent == "door_state":
+            from app.services.grounding.door_answer import answer_door_state
+            return answer_door_state(context, self._clock())
         window = parse_time_window(context.question_text) if intent == "history" else None
         selection = select_evidence(
             context.evidence_frames,

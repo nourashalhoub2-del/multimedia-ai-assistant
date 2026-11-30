@@ -427,9 +427,7 @@ class ProactiveAlertService:
         if evidence.provenance is None or evidence.provenance.detection.status != "ok":
             return None
         doors = [d for d in evidence.detections if _norm(d.label) in DOOR_LABELS
-                 and d.confidence >= self._policy.detector_closed_door_min_confidence
-                 and (self._door_is_close(d.bbox) or
-                      (d.bbox.x_max-d.bbox.x_min)*(d.bbox.y_max-d.bbox.y_min) >= self._policy.door_info_min_area)]
+                 and d.confidence >= self._policy.detector_closed_door_min_confidence]
         if not doors:
             return None
         assessed = []
@@ -453,9 +451,25 @@ class ProactiveAlertService:
                 with self._lock:
                     self._state(evidence.session_id).door_crops.append((evidence.captured_at, position, assessment))
             assessed.append((detection, assessment))
-        return max(assessed, key=lambda pair: (self._door_is_close(pair[0].bbox) and pair[1].state != "open",
+        eligible = [pair for pair in assessed if self._door_is_close(pair[0].bbox) or
+            (pair[0].bbox.x_max-pair[0].bbox.x_min)*(pair[0].bbox.y_max-pair[0].bbox.y_min)
+            >= self._policy.door_info_min_area]
+        return max(eligible, default=None, key=lambda pair: (self._door_is_close(pair[0].bbox) and pair[1].state != "open",
             self._door_is_close(pair[0].bbox),
             (pair[0].bbox.x_max-pair[0].bbox.x_min)*(pair[0].bbox.y_max-pair[0].bbox.y_min)))
+
+    def door_assessment(self, session_id, captured_at, bbox):
+        """Read the warning classifier result; never infer state from a label."""
+        position = (bbox.x_min, bbox.y_min, bbox.x_max, bbox.y_max)
+        with self._lock:
+            state = self._sessions.get(session_id)
+            if state is not None:
+                for captured, prior, result in reversed(state.door_crops):
+                    if (0 <= (captured_at-captured).total_seconds() <= 3
+                            and 0 <= (self._clock()-captured).total_seconds() <= 3
+                            and same_box_position(prior, position)):
+                        return result
+        return DoorAssessment("unsure")
 
     def _usable(self, items) -> dict[str, tuple[str, float]]:
         out: dict[str, tuple[str, float]] = {}

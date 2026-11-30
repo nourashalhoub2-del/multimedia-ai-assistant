@@ -61,6 +61,7 @@ class QuestionService:
         current_frames: Callable[[object], list[FrameEvidence]] | None = None,
         filter_current_scene: Callable | None = None,
         diagnostics: Callable | None = None,
+        door_assessment: Callable | None = None,
         historical_images=None,
         authorize_historical_images: Callable | None = None,
     ) -> None:
@@ -74,6 +75,7 @@ class QuestionService:
         self._wait_for_current_frame = wait_for_current_frame
         self._current_frames = current_frames
         self._filter_current_scene = filter_current_scene
+        self._door_assessment = door_assessment
         self._diagnostics = diagnostics
         self._historical_images = historical_images
         self._authorize_historical_images = authorize_historical_images
@@ -227,7 +229,7 @@ class QuestionService:
             return response
 
         if self._wait_for_current_frame is not None and classify(body.question_text) in (
-            "scene", "find", "count", "spatial", "unknown",
+            "door_state", "scene", "find", "count", "spatial", "unknown",
         ):
             started = time.perf_counter()
             self._wait_for_current_frame(body.session_id)
@@ -271,10 +273,10 @@ class QuestionService:
         history_trace.frames("recent_store", stored, session_id=body.session_id, limit=_EVIDENCE_LIMIT,
             store_backend=type(self._store).__name__, intent=classify(body.question_text),
             current_cache_used=classify(body.question_text) in (
-                "scene", "find", "count", "spatial", "unknown", "read_text", "text_presence")
+                "door_state", "scene", "find", "count", "spatial", "unknown", "read_text", "text_presence")
                 and self._current_frames is not None)
         if self._current_frames is not None and classify(body.question_text) in (
-            "scene", "find", "count", "spatial", "unknown", "read_text", "text_presence",
+            "door_state", "scene", "find", "count", "spatial", "unknown", "read_text", "text_presence",
         ):
             # Same-id progressive results supersede stored snapshots. Raw previews
             # are never inserted into historical memory or semantic retrieval.
@@ -290,7 +292,7 @@ class QuestionService:
         if self._diagnostics is not None:
             record(**self._diagnostics(body.session_id))
         if self._filter_current_scene is not None and classify(body.question_text) in (
-            "scene", "find", "count", "spatial", "unknown", "read_text", "text_presence",
+            "door_state", "scene", "find", "count", "spatial", "unknown", "read_text", "text_presence",
         ):
             stored = self._filter_current_scene(body.session_id, stored)
         observed = [f for f in stored if -5 <= (self._clock() - f.captured_at).total_seconds()
@@ -307,7 +309,7 @@ class QuestionService:
         history_trace.frames("retrieved_candidates", merged_retrieved, session_id=body.session_id,
             memory_failed=memory_failed, semantic_failed=semantic_failed)
         if self._filter_current_scene is not None and classify(body.question_text) in (
-            "scene", "find", "count", "spatial", "unknown", "read_text", "text_presence",
+            "door_state", "scene", "find", "count", "spatial", "unknown", "read_text", "text_presence",
         ):
             # Retrieval must not reintroduce an earlier scene as current evidence.
             # Explicit historical/similarity questions keep their original path.
@@ -353,7 +355,11 @@ class QuestionService:
         primary = selection.current[0] if selection.current else None
         sufficient = (primary is not None and primary.detection_status == "ok" and not primary.quality_issues
                       and (not primary.detections or max(d.confidence for d in primary.detections) >= .6))
-        if self._historical_scene_enabled(body):
+        if intent == "door_state":
+            from app.services.grounding.door_answer import answer_door_state
+            draft = answer_door_state(context, self._clock(), self._door_assessment)
+            record(answer_path="grounded_door_state", smolvlm_status="not_requested_deterministic_route")
+        elif self._historical_scene_enabled(body):
             draft = self._vlm.generate_historical_scene(
                 context, images=self._historical_images,
                 authorize=self._authorize_historical_images,

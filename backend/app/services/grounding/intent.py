@@ -8,6 +8,7 @@ from datetime import timedelta
 from typing import Literal
 
 Intent = Literal[
+    "door_state",
     "safety",  # "is it safe to cross?" -> never answered affirmatively
     "change",  # "what changed?"
     "similar",  # "did I see something like this before?" (CLIP/pgvector)
@@ -46,6 +47,10 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
             r"|آمن|خطر|أعبر|اعبر",
         ),
     ),
+    ("door_state", re.compile(
+        r"\bis (?:the door (?:open|closed|shut)|there a door)\b"
+        r"|(?:هل )?الباب (?:مفتوح|مغلق|مسكر)|(?:^|\s)في باب(?:\s|$|[؟?])|هل يوجد باب"
+    )),
     ("read_text", re.compile(
         r"^(?=.*(?:\b(?:now|currently)\b|الآن|الان|هلق|هلأ))"
         r"(?=.*(?:\b(?:text|read|writing|room number)\b|اقرأ|اقرا|قرأت|قرات|نص|رقم الغرفة)).*$"
@@ -186,7 +191,7 @@ def classify_with_target(question: str, vocabulary) -> tuple[Intent, str | None]
     from app.services.grounding.labels import find_requested_label
 
     base = classify(question)
-    if base in ("safety", "change", "historical_text") or is_room_number_question(question):
+    if base in ("safety", "change", "historical_text", "door_state") or is_room_number_question(question):
         return base, None
     q = normalize_question(question)
     label = find_requested_label(q, vocabulary)
