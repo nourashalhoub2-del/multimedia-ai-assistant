@@ -227,15 +227,16 @@ class ProactiveAlertService:
         evidence: FrameEvidence,
         *,
         preview_rgb: tuple[bytes, int, int] | None = None,
+        detection_only: bool = False,
     ) -> list[AlertEvent]:
         """Compare a stored frame with the session's previous one; return new alerts."""
         if self._policy.proximity_only:
             return self.observe_proximity(evidence)
         proximity_events = self.observe_proximity(evidence)
         p = self._policy
-        texts = self._usable(((line.text, line.confidence) for line in evidence.ocr_lines))
+        texts = self._usable(((line.text, line.confidence) for line in evidence.ocr_lines)) if not detection_only else {}
         labels = self._usable(((d.label, d.confidence) for d in evidence.detections))
-        signs = self._signs(evidence)
+        signs = self._signs(evidence) if not detection_only else {}
         signature = None
         if preview_rgb is not None:
             try:
@@ -248,8 +249,7 @@ class ProactiveAlertService:
             state = self._state(evidence.session_id)
             candidates: list[tuple[AlertType, str, str, float, bool]] = []
             for key, (display, conf) in signs.items():
-                if key not in state.signs:
-                    candidates.append(("sign", key, display, conf, True, conf >= p.min_confidence))
+                candidates.append(("sign", key, display, conf, True, conf >= p.min_confidence))
             detected_door = self._detected_door(evidence, state, now)
             if detected_door is not None:
                 label, confidence = detected_door
@@ -263,7 +263,7 @@ class ProactiveAlertService:
             wall_confidence = self._large_wall_confidence(evidence)
             if wall_confidence is not None:
                 candidates.append(("wall", "large", "", wall_confidence, True, True))
-            if state.baseline_set:
+            if state.baseline_set and not detection_only:
                 for key, (display, conf) in texts.items():
                     if key not in state.texts and not any(sign_key in key for sign_key in signs):
                         candidates.append(("new_text", key, display, conf, False, conf >= p.min_confidence))
@@ -276,12 +276,13 @@ class ProactiveAlertService:
                     if score >= p.scene_change_threshold:
                         candidates.append(("scene_change", "view", "", min(1.0, score), False, True))
 
-            state.baseline_set = True
-            state.texts = {k: v[0] for k, v in texts.items()}
-            state.labels = set(labels)
-            state.signs = set(signs)
-            if signature is not None:
-                state.signature = signature
+            if not detection_only:
+                state.baseline_set = True
+                state.texts = {k: v[0] for k, v in texts.items()}
+                state.labels = set(labels)
+                state.signs = set(signs)
+                if signature is not None:
+                    state.signature = signature
 
             emitted = self._emit(state, evidence, candidates, now) if state.enabled else []
             trace = {
@@ -309,6 +310,10 @@ class ProactiveAlertService:
         if self._policy.proximity_only:
             return self.observe_proximity(evidence)
         return self.observe(evidence)
+
+    def observe_detection(self, evidence: FrameEvidence) -> list[AlertEvent]:
+        """Publish door/wall/occupancy warnings before slow OCR or embedding."""
+        return self.observe(evidence, detection_only=True)
 
     def observe_proximity(self, evidence: FrameEvidence) -> list[AlertEvent]:
         """A large, confident box is a visual cue, never a measured distance.

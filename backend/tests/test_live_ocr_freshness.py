@@ -3,7 +3,7 @@
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -28,6 +28,32 @@ def line(text="EXIT"):
     from app.schemas.evidence import BoundingBox
     return OcrLine(text=text, confidence=0.99,
                    bbox=BoundingBox(x_min=0, y_min=0, x_max=0.5, y_max=0.5))
+
+
+@pytest.mark.parametrize("text", ["EXIT", "خروج"])
+def test_on_demand_ocr_publishes_sign_alerts_after_cadence_skip(frame_client, ingestion, fake_clock, text):
+    from app.services.alerts import AlertPolicy, ProactiveAlertService
+    ingestion._alerts = ProactiveAlertService(AlertPolicy(), clock=fake_clock)
+    sid, original = seed(frame_client, ingestion, fake_clock)
+    assert original.provenance.ocr.status == "skipped"
+    ingestion._runtime.pipeline().read_text = lambda image: ([line(text)], AnalysisRun(provider="fake", status="ok"))
+    assert ingestion.read_latest_text(sid).lines[0].text == text
+    events = ingestion._alerts.list_alerts(sid)[0]
+    signs = [event for event in events if event.alert_type == "sign"]
+    assert len(signs) == 1 and signs[0].value == text and signs[0].frame_id == original.frame_id
+    ingestion.read_latest_text(sid)
+    assert len([e for e in ingestion._alerts.list_alerts(sid)[0] if e.alert_type == "sign"]) == 1
+
+
+def test_progressive_detection_publishes_door_before_ocr(frame_client, ingestion, fake_clock):
+    from app.schemas.evidence import ObjectDetection
+    from app.services.alerts import AlertPolicy, ProactiveAlertService
+    ingestion._alerts = ProactiveAlertService(AlertPolicy(door_min_area=0.25), clock=fake_clock)
+    sid, original = seed(frame_client, ingestion, fake_clock)
+    evidence = original.model_copy(update={"frame_id": uuid4(), "detections": [
+        ObjectDetection(label="door", confidence=0.43, bbox=line().bbox)]})
+    ingestion._publish_current(sid, VisionResult("partial", evidence, preview_rgb=(bytes(64*48*3), 64, 48)))
+    assert [e.spoken_message for e in ingestion._alerts.list_alerts(sid)[0]] == ["Door ahead."]
 
 
 @pytest.mark.parametrize("text", ["EXIT", "خروج"])

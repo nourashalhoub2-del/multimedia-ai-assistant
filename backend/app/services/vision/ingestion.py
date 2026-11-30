@@ -197,7 +197,8 @@ class FrameIngestionService:
                          or previous.evidence.provenance.detection.status != "ok")):
                 # Do not delay capture-based warnings behind OCR/embedding.
                 try:
-                    self._alerts.observe_proximity(evidence)
+                    observe = getattr(self._alerts, "observe_detection", self._alerts.observe_proximity)
+                    observe(evidence)
                 except Exception as exc:  # noqa: BLE001 - alerts cannot fail frame publication
                     logger.warning("frame ingest: early proximity evaluation failed (%s)", type(exc).__name__)
             self._count("current_frame_published")
@@ -546,6 +547,11 @@ class FrameIngestionService:
             # Progressive previews may not have a database row yet. Persist
             # derived OCR metadata, never pixels, with the original capture time.
             self._store_if_still_consented(session_id, VisionResult("complete", evidence))
+            if self._alerts is not None:
+                try:
+                    self._alerts.observe(evidence)
+                except Exception as exc:  # noqa: BLE001 - warning delivery cannot break Read text
+                    logger.warning("frame ingest: explicit OCR alert evaluation failed (%s)", type(exc).__name__)
         return ReadTextOutcome(evidence.frame_id, evidence.captured_at, lines, refreshed,
                                processed_at, None if lines else "no_readable_text")
 
