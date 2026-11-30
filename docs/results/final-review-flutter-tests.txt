@@ -1,0 +1,242 @@
+00:00 +0: loading C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart
+00:00 +0: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/android_config_test.dart: uses the distinct Flutter development application ID
+00:00 +1: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/android_config_test.dart: uses the distinct Flutter development application ID
+00:00 +2: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/answer_language_guard_test.dart: guard without report allows english only
+00:00 +3: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/android_config_test.dart: declares camera and optional microphone without storage permissions
+00:00 +4: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/android_config_test.dart: network and LAN cleartext access are limited to development builds
+00:00 +5: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:00 +6: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:00 +7: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:00 +8: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:00 +9: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:00 +10: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:01 +11: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:01 +12: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:01 +13: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:01 +14: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:01 +15: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:01 +16: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:01 +17: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:01 +18: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:01 +19: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:01 +20: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:02 +21: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:02 +22: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:02 +23: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:02 +24: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:02 +25: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:02 +26: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: every screen meets tap-target, label and contrast guidelines (en)
+00:03 +27: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: image-storage consent default off with missing capability
+00:03 +28: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: Read text speaks every usable line with its language
+00:03 +29: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: Read text speaks every usable line with its language
+00:03 +30: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: Read text speaks every usable line with its language
+00:03 +31: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: Read text speaks every usable line with its language
+00:03 +32: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: Read text speaks every usable line with its language
+00:03 +33: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: Read text speaks every usable line with its language
+00:03 +34: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: Read text speaks every usable line with its language
+00:03 +35: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/history_screen_task31_test.dart: History shows error when API returns unauthorized
+00:04 +36: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: image-storage consent default off with enabled capability
+00:04 +37: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: screen titles are exposed as headings
+00:04 +38: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: screen titles are exposed as headings
+00:04 +39: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: screen titles are exposed as headings
+00:04 +40: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: screen titles are exposed as headings
+00:04 +41: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: Arabic UI reads recognized Arabic without translating mixed text
+00:04 +42: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: Arabic UI reads recognized Arabic without translating mixed text
+00:04 +43: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/capabilities_test.dart: Settings connection panel Arabic texts and RTL
+00:04 +44: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: language options are labelled radio buttons
+00:05 +45: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: language options are labelled radio buttons
+00:05 +46: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: image-storage consent localized accessible opt-in and active revocation en
+00:05 +47: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: image-storage consent localized accessible opt-in and active revocation en
+00:05 +48: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/capabilities_test.dart: Settings connection panel the real app without a configured address says so
+00:05 +49: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/capabilities_test.dart: Settings connection panel the real app without a configured address says so
+00:05 +50: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/capabilities_test.dart: Settings connection panel the real app without a configured address says so
+00:05 +51: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/capabilities_test.dart: Settings connection panel the real app without a configured address says so
+00:05 +52: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/capabilities_test.dart: Settings connection panel the real app without a configured address says so
+00:05 +53: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/capabilities_test.dart: Settings connection panel the real app without a configured address says so
+00:06 +54: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/accessibility_test.dart: no overflow at 200% text size on a small phone (ar)
+00:06 +55: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: operator message is shown on the Camera screen as a live region
+00:06 +56: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: operator message is shown on the Camera screen as a live region
+00:06 +57: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: operator message is shown on the Camera screen as a live region
+00:06 +58: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: server streaming gate capabilities failure keeps streaming checkbox disabled
+00:06 +59: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/livekit_token_client_test.dart: 403 maps to forbidden
+00:06 +60: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: live detections poll only while streaming and announcements are opt-in
+00:06 +61: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: live detections poll only while streaming and announcements are opt-in
+00:06 +62: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: live detections poll only while streaming and announcements are opt-in
+00:06 +63: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: live detections poll only while streaming and announcements are opt-in
+00:07 +64: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/live_detections_test.dart: Arabic OCR survives JSON parsing and paints in both UI directions
+00:07 +65: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: does not touch camera hardware before explicit consent
+00:07 +66: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: switching tabs keeps the session; backgrounding still stops it
+00:07 +67: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: switching tabs keeps the session; backgrounding still stops it
+00:07 +68: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: switching tabs keeps the session; backgrounding still stops it
+00:07 +69: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: switching tabs keeps the session; backgrounding still stops it
+00:07 +70: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: switching tabs keeps the session; backgrounding still stops it
+00:07 +71: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: switching tabs keeps the session; backgrounding still stops it
+00:07 +72: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: switching tabs keeps the session; backgrounding still stops it
+00:07 +73: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: switching tabs keeps the session; backgrounding still stops it
+00:07 +74: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: switching tabs keeps the session; backgrounding still stops it
+00:07 +75: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: switching tabs keeps the session; backgrounding still stops it
+00:07 +76: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: switching tabs keeps the session; backgrounding still stops it
+00:07 +77: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: switching tabs keeps the session; backgrounding still stops it
+00:07 +78: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: explicit consent starts a local preview and stop releases it
+00:07 +79: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: explicit consent starts a local preview and stop releases it
+00:07 +80: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: explicit consent starts a local preview and stop releases it
+00:08 +81: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: starting in Arabic renders Arabic copy in RTL
+00:08 +82: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: starting in Arabic renders Arabic copy in RTL
+00:08 +83: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: starting in Arabic renders Arabic copy in RTL
+00:08 +84: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: starting in Arabic renders Arabic copy in RTL
+00:08 +85: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: starting in Arabic renders Arabic copy in RTL
+00:08 +86: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: starting in Arabic renders Arabic copy in RTL
+00:08 +87: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: starting in Arabic renders Arabic copy in RTL
+00:08 +88: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: starting in Arabic renders Arabic copy in RTL
+00:08 +89: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: starting in Arabic renders Arabic copy in RTL
+00:08 +90: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: starting in Arabic renders Arabic copy in RTL
+00:09 +91: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: starting in Arabic renders Arabic copy in RTL
+00:09 +92: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: starting in Arabic renders Arabic copy in RTL
+00:09 +93: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: starting in Arabic renders Arabic copy in RTL
+00:09 +94: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/navigation_test.dart: starts on Assist with three organised tabs
+00:09 +95: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/navigation_test.dart: starts on Assist with three organised tabs
+00:09 +96: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/navigation_test.dart: starts on Assist with three organised tabs
+00:09 +97: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:09 +98: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:09 +99: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:09 +100: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:09 +101: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:09 +102: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:09 +103: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:09 +104: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:09 +105: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:09 +106: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:09 +107: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:09 +108: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:09 +109: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:09 +110: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:10 +111: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:10 +112: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:10 +113: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:10 +114: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:10 +115: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:10 +116: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:11 +117: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:11 +118: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:11 +119: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/localization_test.dart: switching language in Settings updates all screens and direction
+00:11 +120: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/navigation_test.dart: advanced backend status is collapsed by default
+00:11 +121: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/navigation_test.dart: advanced backend status is collapsed by default
+00:11 +122: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/navigation_test.dart: advanced backend status is collapsed by default
+00:11 +123: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/navigation_test.dart: advanced backend status is collapsed by default
+00:11 +124: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/navigation_test.dart: advanced backend status is collapsed by default
+00:11 +125: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/navigation_test.dart: advanced backend status is collapsed by default
+00:11 +126: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: portrait viewfinder fills the width, crops, keeps Stop visible
+00:11 +127: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: Stop button is short and consistent live streaming
+00:12 +128: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/navigation_test.dart: Arabic uses RTL across all three tabs
+00:12 +129: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/navigation_test.dart: Arabic uses RTL across all three tabs
+00:12 +130: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/navigation_test.dart: Arabic uses RTL across all three tabs
+00:12 +131: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/navigation_test.dart: Arabic uses RTL across all three tabs
+00:12 +132: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: Stop button is short and consistent Arabic (DRAFT) label while streaming
+00:12 +133: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: Stop button is short and consistent Arabic (DRAFT) label while streaming
+00:12 +134: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: separate consent flags are sent to the session and publisher
+00:12 +135: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: separate consent flags are sent to the session and publisher
+00:12 +136: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: screen wake lock released when the app goes to the background
+00:13 +137: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: disconnected stream shows reconnecting then one Start again action
+00:13 +138: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: screen wake lock released when the session expires
+00:13 +139: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: paused live stream reconnects on resume without ending the session
+00:13 +140: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: 401 drops the credential and returns to safe consent flow
+00:13 +141: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: 401 drops the credential and returns to safe consent flow
+00:13 +142: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: screen wake lock not used for a local-only preview
+00:13 +143: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_b3_findings_test.dart: screen wake lock not used for a local-only preview
+00:13 +144: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: 403 does not open the camera
+00:13 +145: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: 403 does not open the camera
+00:13 +146: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: 403 does not open the camera
+00:13 +147: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: 403 does not open the camera
+00:13 +148: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: 403 does not open the camera
+00:13 +149: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: server expiry stops preview and drops the owner credential
+00:14 +150: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: backend failure paths SessionFailure.unavailable at start never opens the camera
+00:14 +151: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: backend failure paths SessionFailure.invalidResponse at start never opens the camera
+00:14 +152: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: backend failure paths Stop still ends the session when withdrawal fails
+00:14 +153: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: backend failure paths Stop still ends the session when withdrawal fails
+00:14 +154: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: backend failure paths Stop still ends the session when withdrawal fails
+00:14 +155: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: backend failure paths Stop still ends the session when withdrawal fails
+00:14 +156: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: backend failure paths Stop still ends the session when withdrawal fails
+00:14 +157: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: backend failure paths Stop still ends the session when withdrawal fails
+00:14 +158: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: backend failure paths Stop still ends the session when withdrawal fails
+00:14 +159: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: backend failure paths Stop still ends the session when withdrawal fails
+00:14 +160: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: backend failure paths Stop still ends the session when withdrawal fails
+00:14 +161: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: backend failure paths Stop still ends the session when withdrawal fails
+00:14 +162: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: Assist warning banner is a live region
+00:15 +163: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: Assist warning banner is a live region
+00:15 +164: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: Assist warning banner is a live region
+00:15 +165: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/camera_screen_test.dart: startup races duplicate Start taps create one session
+00:15 +166: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:15 +167: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:15 +168: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:15 +169: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:15 +170: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:15 +171: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:15 +172: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +173: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +174: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +175: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +176: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +177: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +178: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +179: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +180: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +181: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +182: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +183: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +184: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +185: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +186: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +187: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +188: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +189: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +190: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +191: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +192: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +193: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +194: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +195: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +196: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +197: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +198: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +199: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +200: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +201: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +202: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +203: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +204: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proactive_alerts_test.dart: automatic warnings default on and can be disabled
+00:16 +205: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proximity_warning_test.dart: large confident box is painted red only with warnings enabled
+00:16 +206: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proximity_warning_test.dart: fresh event plays existing obstacle tone vibration and conservative speech once
+00:16 +207: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proximity_warning_test.dart: voice answer busy blocks warning audio while preserving vibration
+00:16 +208: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proximity_warning_test.dart: session cancellation during a tone prevents later vibration or speech
+00:16 +209: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proximity_warning_test.dart: native haptic pulses can be cancelled before subsequent pulses
+00:16 +210: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/proximity_warning_test.dart: poll completion after stop is ignored and the interval is two seconds
+00:16 +211: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +212: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +213: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +214: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +215: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +216: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +217: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +218: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +219: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +220: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +221: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +222: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +223: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +224: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +225: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +226: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +227: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +228: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +229: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +230: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +231: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +232: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +233: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:17 +234: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: share button is absent until a session is active, then removed on stop
+00:18 +235: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/voice_question_controller_test.dart: panel shows listening indicator, thinking, transcript, and config error
+00:18 +236: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: tapping share shows session ID, viewer credential, expiry and warning
+00:18 +237: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: tapping share shows session ID, viewer credential, expiry and warning
+00:19 +238: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: 409 shows the viewer limit message and no dialog
+00:19 +239: C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/mobile_flutter/test/viewer_grant_share_test.dart: more menu meets the 56dp tap target and is labelled
+00:19 +240: All tests passed!

@@ -206,7 +206,8 @@ def test_near_duplicate_png_same_color_axis_suppressed(similarity_client, fake_c
     assert str(alerts.door_only[0]) == first["frame_id"]  # cite retained observation
 
 
-def test_proximity_uses_fresh_boxes_on_semantic_duplicates(similarity_client, fake_clock):
+@pytest.mark.parametrize("proximity_only", [True, False])
+def test_proximity_uses_fresh_boxes_on_semantic_duplicates(similarity_client, fake_clock, proximity_only):
     from app.services.alerts import AlertPolicy, ProactiveAlertService
 
     client, mono = similarity_client['client'], similarity_client['mono']
@@ -219,16 +220,18 @@ def test_proximity_uses_fresh_boxes_on_semantic_duplicates(similarity_client, fa
             return [RawDetection('chair',0.9,(0.1,0.1,end,end),normalized=True)]
     detector = SizeDetector()
     ingestion._runtime.pipeline().detector = detector
-    alerts = ProactiveAlertService(AlertPolicy(proximity_only=True),clock=fake_clock)
+    alerts = ProactiveAlertService(AlertPolicy(proximity_only=proximity_only),clock=fake_clock)
     ingestion._alerts = alerts
     sid, token = _start(client)
+    def proximity_events():
+        return [event for event in alerts.list_alerts(UUID(sid))[0] if event.alert_type == 'proximity']
     normal = _send(client,sid,token,_png((40,90,120)),fake_clock,mono)
-    assert alerts.list_alerts(UUID(sid))[0] == []
+    assert proximity_events() == []
     detector.large = True
     fake_clock.advance(1)
     large = _send(client,sid,token,_png((41,90,120)),fake_clock,mono)
     assert large['status'] == 'duplicate'
-    event, = alerts.list_alerts(UUID(sid))[0]
+    event, = proximity_events()
     assert str(event.frame_id) == normal['frame_id']
     assert event.alert_type == 'proximity'
     observations = client.get(f'/api/v1/sessions/{sid}/observations',headers={'Authorization':f'Bearer {token}'}).json()
@@ -236,7 +239,7 @@ def test_proximity_uses_fresh_boxes_on_semantic_duplicates(similarity_client, fa
     assert box['x_max'] == 0.9 and box['y_max'] == 0.9
     fake_clock.advance(25)
     _send(client,sid,token,_png((42,90,120)),fake_clock,mono)
-    assert len(alerts.list_alerts(UUID(sid))[0]) == 1
+    assert len(proximity_events()) == 1
 
 
 def test_distant_color_stored_as_separate_frame(similarity_client, fake_clock) -> None:

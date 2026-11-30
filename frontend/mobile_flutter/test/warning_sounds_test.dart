@@ -34,8 +34,13 @@ void main() {
     expect(peak, inInclusiveRange(4000, 10000));
   });
 
-  test('door repeat cadence increases across box-area bands', () {
-    expect(selectParkingTone([detection('closed door', 0.10)])!.interval, const Duration(milliseconds: 1600));
+  test('door tone requires the stable door-size gate then scales with area', () {
+    expect(selectParkingTone([detection('closed door', 0.10)]), isNull);
+    final tallDoor = LiveDetection(
+      label: 'closed door', confidence: 0.9,
+      bbox: DetectionBoundingBox(xMin: 0.4, yMin: 0.1, xMax: 0.5, yMax: 0.9),
+    );
+    expect(selectParkingTone([tallDoor])!.interval, const Duration(milliseconds: 1600));
     expect(selectParkingTone([detection('closed door', 0.25)])!.interval, const Duration(milliseconds: 900));
     expect(selectParkingTone([detection('closed door', 0.50)])!.interval, const Duration(milliseconds: 450));
   });

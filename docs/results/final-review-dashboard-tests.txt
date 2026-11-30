@@ -1,0 +1,16 @@
+
+> viewsense-dashboard@0.1.0 test
+> vitest run --run
+
+
+ RUN  v5.1.1 C:/Users/HP/Desktop/multimedia-ai-assistant/.review-worktree/frontend/dashboard
+
+
+ Test Files  21 passed (21)
+      Tests  141 passed (141)
+   Start at  16:16:12
+   Duration  3.24s (transform 50%, import 29%, tests 13%, worker 8%)
+
+    Isolate  21 workers spawned · ~1.03s startup each (spawn + environment, per file)
+             at least ~934ms faster with isolate: false — reuses workers across files instead of one per file
+

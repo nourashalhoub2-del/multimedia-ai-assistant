@@ -222,6 +222,7 @@ class ProactiveAlertService:
         """Compare a stored frame with the session's previous one; return new alerts."""
         if self._policy.proximity_only:
             return self.observe_proximity(evidence)
+        proximity_events = self.observe_proximity(evidence)
         p = self._policy
         texts = self._usable(((line.text, line.confidence) for line in evidence.ocr_lines))
         labels = self._usable(((d.label, d.confidence) for d in evidence.detections))
@@ -273,22 +274,14 @@ class ProactiveAlertService:
                 state.signature = signature
 
             if not state.enabled:
-                return []
-            return self._emit(state, evidence, candidates, now)
+                return proximity_events
+            return proximity_events + self._emit(state, evidence, candidates, now)
 
     def observe_door(self, evidence: FrameEvidence) -> list[AlertEvent]:
-        """Evaluate only the embedding-based door warning for an unstored frame."""
+        """Evaluate fresh warnings while citing the retained near-duplicate frame."""
         if self._policy.proximity_only:
             return self.observe_proximity(evidence)
-        score = self._score_door(evidence)
-        if score is None:
-            return []
-        now = self._clock()
-        with self._lock:
-            state = self._state(evidence.session_id)
-            if not state.enabled:
-                return []
-            return self._emit(state, evidence, [("closed_door", "closed", "", score, True, False)], now)
+        return self.observe(evidence)
 
     def observe_proximity(self, evidence: FrameEvidence) -> list[AlertEvent]:
         """A large, confident box is a visual cue, never a measured distance.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import re
+from pathlib import Path
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
@@ -597,3 +598,48 @@ def test_door_size_check_is_off_by_default(clock: Clock) -> None:
         "detections": [ObjectDetection(label="closed door", confidence=0.8, bbox=small)]
     })
     assert [a.alert_type for a in service.observe(frame)] == ["closed_door"]
+
+
+@pytest.mark.parametrize("box,expected", [
+    ((0.4, 0.3, 0.6, 0.7), []),
+    ((0.4, 0.1, 0.6, 0.9), ["closed_door"]),
+    ((0.1, 0.2, 0.8, 0.8), ["closed_door"]),
+])
+def test_stable_launcher_door_settings(clock, monkeypatch, box, expected):
+    """Use the actual committed launcher thresholds, including the CLIP off switch."""
+    from app.config import Settings
+
+    launcher = Path(__file__).resolve().parents[2] / "scripts/start-viewsense-postgres.cmd"
+    values = dict(re.findall(r'^set "(ALERT_[A-Z_]+)=([^"\r\n]*)"', launcher.read_text(), re.MULTILINE))
+    for key, value in values.items():
+        monkeypatch.setenv(key, value)
+    settings = Settings(_env_file=None)
+    assert settings.alert_proximity_only is False
+    assert settings.alert_closed_door_min_probability == 1.0
+    service = ProactiveAlertService(AlertPolicy(
+        proximity_only=settings.alert_proximity_only,
+        closed_door_min_probability=settings.alert_closed_door_min_probability,
+        door_min_area=settings.alert_door_min_area,
+        door_min_height=settings.alert_door_min_height,
+    ), clock=clock)
+    evidence = _frame(SID).model_copy(update={"captured_at": clock(), "detections": [
+        ObjectDetection(label="closed door", confidence=0.9, bbox=BoundingBox(
+            x_min=box[0], y_min=box[1], x_max=box[2], y_max=box[3],
+        )),
+    ]})
+    assert [a.alert_type for a in service.observe(evidence)] == expected
+    # The near-duplicate path must preserve detector warnings with CLIP disabled.
+    service.forget_session(SID)
+    assert [a.alert_type for a in service.observe_door(evidence)] == expected
+
+
+def test_full_warning_mode_keeps_proximity_wall_and_sign(clock):
+    service = ProactiveAlertService(AlertPolicy(closed_door_min_probability=1.0), clock=clock)
+    evidence = _frame(SID, texts=[("EXIT", 0.95)]).model_copy(update={
+        "captured_at": clock(),
+        "detections": [ObjectDetection(label=label, confidence=0.9,
+            bbox=BoundingBox(x_min=0.1, y_min=0.1, x_max=0.9, y_max=0.9))
+            for label in ("chair", "wall")],
+    })
+    assert {a.alert_type for a in service.observe(evidence)} == {"proximity", "wall", "sign"}
+    assert service.observe(evidence) == []

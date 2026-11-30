@@ -15,6 +15,104 @@ ViewSense is an AI-powered visual assistant for visually impaired people. The ph
 
 Contributor rules are in [`AGENTS.md`](AGENTS.md). Never commit secrets, camera or audio recordings, private images, or model weights.
 
+## Final local PostgreSQL demo launcher
+
+For the final candidate, use `scripts/start-viewsense-postgres.cmd`. It uses
+grounded answers, bilingual OCR, all warning types and 180-second visual-memory
+retention. The `.env.example` defaults still leave streaming/frame ingestion off;
+this explicitly local demo launcher enables those gates in its child process.
+Older status/test counts elsewhere in this README describe earlier checkpoints;
+see [final review](docs/final-review-report.md) for fresh results and limitations.
+
+1. Run `ipconfig` and find the laptop's active Wi-Fi IPv4 address. Keep the phone
+   and laptop on the same network. Put private `DATABASE_URL`, `LIVEKIT_API_KEY`
+   and `LIVEKIT_API_SECRET` values in your untracked root `.env`, matching the
+   local PostgreSQL/LiveKit services. Image persistence additionally needs
+   `PRIVATE_IMAGE_STORAGE_ENABLED=true` and explicit in-app image consent.
+2. Place already-installed models outside Git, for example:
+
+   ```text
+   C:\viewsense-models\yolo-world\yolo-world-s.onnx
+   C:\viewsense-models\openclip\open_clip_pytorch_model.bin
+   C:\viewsense-models\ocr\paddlex-cache\official_models\PP-OCRv5_mobile_det\
+   C:\viewsense-models\ocr\paddlex-cache\official_models\en_PP-OCRv5_mobile_rec\
+   C:\viewsense-models\ocr\paddlex-cache\official_models\arabic_PP-OCRv5_mobile_rec\
+   C:\viewsense-models\ocr\paddlex-cache\official_models\PP-LCNet_x1_0_textline_ori\
+   C:\viewsense-models\speech\faster-whisper-tiny\
+   ```
+
+   No model download is performed. `VIEWSENSE_DEMO_DATA_ROOT` can point to a
+   separate OCR/speech root. Individual standard model path variables can also
+   override the derived paths. The launcher reports missing paths before launch.
+3. Start PostgreSQL with the existing image/configuration:
+   `docker compose -f database/docker-compose.yml up -d --pull never`.
+   See [database setup](database/README.md) if its local configuration is missing.
+   From `backend`, load the private database URL without displaying it, then
+   apply migrations **0001–0009** in order:
+
+   ```powershell
+   # Use your existing Python environment with psycopg and the model runtimes.
+   $demoPython = '.\.venv\Scripts\python.exe'
+   @'
+   import os
+   from dotenv import dotenv_values
+   from app.db.migrate import main
+   url = dotenv_values('../.env').get('DATABASE_URL')
+   if not url:
+       raise SystemExit('Set DATABASE_URL in the private root .env first')
+   os.environ['DATABASE_URL'] = url
+   raise SystemExit(main(['--apply']))
+   '@ | & $demoPython -
+   ```
+
+4. Start LiveKit using the existing private compose configuration:
+   `docker compose -f livekit/docker-compose.yml up -d --pull never`.
+   On another laptop, prepare the LAN config as described in
+   [LiveKit setup](livekit/README.md); use the same LAN address and credentials
+   for backend and server. No `.env` preparation commands were executed by the
+   final review.
+5. From the repository root, set launcher inputs in PowerShell. The `.cmd` reads
+   the **calling shell**, not dotenv, for these inputs; backend settings still
+   read private `.env` normally:
+
+   ```powershell
+   $env:VIEWSENSE_DEMO_LAN_IP = '<laptop-wifi-ip>'
+   $env:VIEWSENSE_DEMO_MODEL_ROOT = 'C:\viewsense-models'
+   # Optional separate OCR/speech root:
+   # $env:VIEWSENSE_DEMO_DATA_ROOT = 'D:\viewsense-models'
+   $env:VIEWSENSE_DEMO_PYTHON = "$PWD\backend\.venv\Scripts\python.exe"
+   $env:VLM_PROVIDER = 'grounded'
+   # Optional CPU comparison; default is 4 ONNX vision threads:
+   # $env:VISION_THREADS = '1'
+   # Bonus 2 segment: set to 1, then restart backend; 0 for main demo:
+   $env:VIEWSENSE_DEMO_ENHANCEMENT = '0'
+   .\scripts\start-viewsense-postgres.cmd
+   ```
+
+   `VIEWSENSE_DEMO_CHECK_ONLY=1` validates model paths/settings without starting
+   a server. Unset it (or set to `0`) before actually starting the demo.
+   The bounded frame queue, single in-flight frame, one-second sampling, five-second
+   OCR cadence and heavy-inference gate remain enabled. Enhancement provenance
+   appears as `enhanced: ...` in the dashboard for frames where it is applied;
+   the original preview is retained. See [measurements](docs/final-review-report.md)
+   before choosing enhancement for the main demonstration.
+6. In separate terminals:
+
+   ```powershell
+   cd frontend/dashboard
+   npm run dev -- --host 0.0.0.0
+   ```
+
+   ```powershell
+   cd frontend/mobile_flutter
+   flutter run --dart-define=VIEWSENSE_API_BASE_URL=http://<IP>:8000/api/v1/
+   ```
+
+   Use the laptop LAN address for dashboard pairing/API selection as well.
+   Complete the [EN/AR phone checklist](docs/final-demo-checklist.md). The
+   [answer-mode explanation](docs/answer-mode.md) distinguishes AI-derived
+   evidence from optional SmolVLM generation.
+
 ---
 
 ## 1. Required software
