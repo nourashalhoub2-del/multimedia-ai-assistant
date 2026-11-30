@@ -984,13 +984,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsTextSize => 'حجم النص';
 
   @override
-  String get textSizeNormal => 'عادي';
+  String get textSizeNormal => 'عادي (إعداد الهاتف)';
 
   @override
-  String get textSizeLarge => 'كبير';
+  String get textSizeLarge => 'كبير (125%)';
 
   @override
-  String get textSizeExtraLarge => 'كبير جداً';
+  String get textSizeExtraLarge => 'كبير جداً (150%)';
 
   @override
   String get settingsShowBoxes => 'إظهار المربعات';
@@ -1039,4 +1039,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get helpStepEasyMode =>
       'فعّل الوضع السهل من شاشة البدء أو من الإعدادات لزر سؤال كبير جداً وأزرار أكبر.';
+
+  @override
+  String get textSizePreview => 'معاينة: هكذا يظهر النص في ViewSense.';
+
+  @override
+  String get textSizePreviewLabel => 'معاينة حجم النص';
 }

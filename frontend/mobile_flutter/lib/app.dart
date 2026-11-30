@@ -72,15 +72,16 @@ class _ViewSenseAppState extends State<ViewSenseApp> {
             highContrast: _preferences.highContrast,
           ),
           themeMode: _themeMode,
-          // The chosen text size multiplies (never replaces) the system scale.
+          // The chosen text size multiplies (never replaces) the system
+          // scale. Normal keeps the phone's own scaler untouched.
           builder: (context, child) {
             final media = MediaQuery.of(context);
-            final factor = _preferences.textScaleFactor;
-            if (factor == 1.0) return child!;
+            final size = _preferences.textSize;
+            if (size == AppTextSize.normal) return child!;
             final system = media.textScaler.scale(16) / 16;
             return MediaQuery(
               data: media.copyWith(
-                textScaler: TextScaler.linear(system * factor),
+                textScaler: TextScaler.linear(effectiveTextScale(system, size)),
               ),
               child: child!,
             );

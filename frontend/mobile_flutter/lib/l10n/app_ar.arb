@@ -338,9 +338,9 @@
   "settingsHighContrast": "تباين عالٍ",
   "settingsHighContrastHint": "ألوان وحدود أقوى.",
   "settingsTextSize": "حجم النص",
-  "textSizeNormal": "عادي",
-  "textSizeLarge": "كبير",
-  "textSizeExtraLarge": "كبير جداً",
+  "textSizeNormal": "عادي (إعداد الهاتف)",
+  "textSizeLarge": "كبير (125%)",
+  "textSizeExtraLarge": "كبير جداً (150%)",
   "settingsShowBoxes": "إظهار المربعات",
   "settingsShowBoxesHint": "يرسم مربعات رفيعة حول الأشياء المكتشفة على صورة الكاميرا.",
   "settingsSpeechTitle": "الكلام",
@@ -354,5 +354,7 @@
   "settingsKeptInMemory": "تُحفظ هذه الإعدادات حتى إغلاق التطبيق.",
   "shareNeedsSession": "ابدأ جلسة في المساعدة لمشاركتها مع لوحة المتابعة.",
   "helpStepDescribe": "اضغط وصف لتسمع وصفاً كاملاً لما تراه الكاميرا: الأشياء والنص والألوان.",
-  "helpStepEasyMode": "فعّل الوضع السهل من شاشة البدء أو من الإعدادات لزر سؤال كبير جداً وأزرار أكبر."
+  "helpStepEasyMode": "فعّل الوضع السهل من شاشة البدء أو من الإعدادات لزر سؤال كبير جداً وأزرار أكبر.",
+  "textSizePreview": "معاينة: هكذا يظهر النص في ViewSense.",
+  "textSizePreviewLabel": "معاينة حجم النص"
 }
