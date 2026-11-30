@@ -116,8 +116,12 @@ DEFAULT_OBSTACLE_LABELS = (
     "dining table",
     "couch",
     "bed",
-    "tv",
+    "motorcycle", "cat", "desk", "stairs", "staircase", "trash can", "pole", "pillar",
+    "table", "bus", "truck", "stroller", "wheelchair", "cabinet", "box",
 )
+OBSTACLE_VOCABULARY = frozenset(DEFAULT_OBSTACLE_LABELS) | {
+    "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe", "ramp", "refrigerator",
+}
 
 
 @dataclass(frozen=True)
@@ -220,7 +224,7 @@ class ProactiveAlertService:
             calibration_dir=calibration_dir) if clip_text_encoder is not None else None
         self._crop_inference = crop_inference or (lambda fn: fn())
         self._sign_terms = tuple((normalized_sign(term), term) for term in self._policy.sign_terms if normalized_sign(term))
-        self._obstacle_labels = {_norm(label) for label in self._policy.obstacle_labels if _norm(label)}
+        self._obstacle_labels = {_norm(label) for label in self._policy.obstacle_labels} & OBSTACLE_VOCABULARY
 
     # ----- configuration -------------------------------------------------------------
 

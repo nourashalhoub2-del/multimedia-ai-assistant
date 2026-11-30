@@ -74,3 +74,21 @@ def test_optional_prototype_average_and_unset_hook(monkeypatch):
     image = Image.new("RGB", (10,10), (255,0,0))
     alerts = ProactiveAlertService(AlertPolicy(), clock=clock, clip_text_encoder=CropEncoder())
     assert alerts.observe(frame(clock, "door"), preview_rgb=(image.tobytes(),10,10))[0].value == "closed door"
+
+
+@pytest.mark.parametrize("label", ["laptop", "tv", "monitor", "keyboard", "mouse", "cell phone", "book", "remote", "cup", "bottle", "light switch", "power outlet"])
+def test_desktop_and_small_objects_cannot_be_enabled_as_proximity_obstacles(label):
+    clock = Clock()
+    alerts = ProactiveAlertService(AlertPolicy(obstacle_labels=(label, "chair")), clock=clock)
+    assert not any(e.announce for e in alerts.observe(frame(clock, label, confidence=.9, width=.8, height=.8)))
+
+
+def test_large_chair_warns_and_all_supported_obstacles_exist_in_detector_vocabulary():
+    from pathlib import Path
+    from app.services.alerts.service import OBSTACLE_VOCABULARY
+    path = Path(__file__).resolve().parents[2]/"scripts/yolo_world_vocabulary.txt"
+    labels = {line.strip() for line in path.read_text().splitlines() if line.strip() and not line.startswith("#")}
+    assert OBSTACLE_VOCABULARY <= labels
+    clock = Clock()
+    assert any(e.alert_type == "proximity" for e in ProactiveAlertService(clock=clock).observe(
+        frame(clock, "chair", confidence=.9, width=.8, height=.8)))

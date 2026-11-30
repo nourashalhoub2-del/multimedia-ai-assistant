@@ -304,7 +304,7 @@ class Settings(BaseSettings):
         alias="ALERT_SIGN_KEYWORDS",
     )
     alert_obstacle_classes: str = Field(
-        default="person,chair,bench,bicycle,car,dog,suitcase,potted plant,dining table,couch,bed,tv",
+        default="person,chair,bench,bicycle,motorcycle,car,dog,cat,suitcase,potted plant,dining table,desk,couch,bed,stairs,staircase,trash can,pole,pillar,table,bus,truck,stroller,wheelchair,cabinet,box",
         alias="ALERT_OBSTACLE_CLASSES",
     )
     # Max cosine distance vs recent session embeddings to treat a frame as near-duplicate (Task 41).
