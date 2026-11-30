@@ -24,6 +24,10 @@ COMPETING_PROMPTS = (
     "a hallway",
 )
 
+STATE_CLOSED_PROMPTS = ("a photo of a closed door", "a shut interior door", "a door fully closed in its frame")
+STATE_OPEN_PROMPTS = ("a photo of an open doorway showing the next room", "an open door with a visible opening",
+                      "a doorway opening into another room")
+
 
 @dataclass(frozen=True)
 class DoorPromptScore:
@@ -41,19 +45,25 @@ class DoorAssessment:
 
 
 def detector_door_state(label: str) -> DoorAssessment:
-    return DoorAssessment({"closed door": "closed", "open door": "open"}.get(label, "unsure"))
+    # Detector wording identifies candidate boxes, never the door state.
+    return DoorAssessment("unsure")
 
 
 class DoorPromptScorer:
     """Scores an existing image vector against fixed, local text prompts."""
 
-    def __init__(self, text_encoder: object, *, temperature: float = 100.0) -> None:
+    def __init__(self, text_encoder: object, *, temperature: float = 100.0, min_margin: float = 0.08,
+                 calibration_dir: str | None = None) -> None:
         if temperature <= 0:
             raise ValueError("temperature must be positive")
         self._encoder = text_encoder
         self._temperature = temperature
         self._lock = threading.Lock()
         self._vectors: list[list[float]] | None = None
+        self._state_vectors = None
+        self._min_margin = min_margin
+        self._calibration_dir = calibration_dir
+        self._prototypes = None
 
     def score(self, image_vector: list[float]) -> DoorPromptScore:
         vectors = self._prompt_vectors()
@@ -85,17 +95,22 @@ class DoorPromptScorer:
         if not callable(embed):
             return detector_door_state(label)
         vector = embed(crop.tobytes(), crop.width, crop.height)
-        similarities = [1.0 - cosine_distance(vector, prompt) for prompt in self._prompt_vectors()]
-        closed, opened, other = max(similarities[:2]), max(similarities[2:4]), max(similarities[4:])
+        with self._lock:
+            if self._state_vectors is None:
+                self._state_vectors = [self._encoder.embed_text(p) for p in (*STATE_CLOSED_PROMPTS, *STATE_OPEN_PROMPTS)]
+            if self._calibration_dir and self._prototypes is None:
+                from app.services.alerts.door_calibration import load_prototypes
+                self._prototypes = load_prototypes(self._encoder, self._calibration_dir)
+        if self._prototypes is not None:
+            closed, opened = [1.0 - cosine_distance(vector, p) for p in self._prototypes]
+        else:
+            scores = [1.0 - cosine_distance(vector, prompt) for prompt in self._state_vectors]
+            closed, opened = sum(scores[:3]) / 3, sum(scores[3:]) / 3
         margin = closed - opened
-        if max(closed, opened) <= other + 0.01 or abs(margin) <= 0.01:
-            return DoorAssessment("unsure", True, margin)
+        if abs(margin) < self._min_margin or abs(margin) < 1e-9:
+            return DoorAssessment("unsure", False, margin)
         state = "closed" if margin > 0 else "open"
-        detector = detector_door_state(label).state
-        if detector != "unsure" and detector != state:
-            return DoorAssessment("unsure", True, margin)
-        return DoorAssessment(state, abs(margin) < 0.04, margin)
-
+        return DoorAssessment(state, False, margin)
     def _prompt_vectors(self) -> list[list[float]]:
         with self._lock:
             if self._vectors is None:
@@ -107,3 +122,10 @@ class DoorPromptScorer:
                     for prompt in (*CLOSED_DOOR_PROMPTS, *COMPETING_PROMPTS)
                 ]
             return self._vectors
+
+
+def same_box_position(left: tuple, right: tuple) -> bool:
+    intersection = max(0., min(left[2], right[2])-max(left[0], right[0])) * max(0., min(left[3], right[3])-max(left[1], right[1]))
+    areas = [(b[2]-b[0])*(b[3]-b[1]) for b in (left, right)]
+    union = sum(areas) - intersection
+    return union > 0 and intersection / union >= .8

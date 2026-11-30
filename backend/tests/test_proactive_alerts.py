@@ -311,7 +311,7 @@ def test_whole_frame_embedding_never_classifies_an_unboxed_door(clock: Clock) ->
 
 @pytest.mark.parametrize(
     ("confidence", "spoken"),
-    [(0.9, "Closed door ahead."), (0.45, "Closed door ahead.")],
+    [(0.9, "Door ahead."), (0.45, "Door ahead.")],
 )
 def test_detected_closed_door_spoken_confidence(confidence: float, spoken: str, clock: Clock) -> None:
     service = ProactiveAlertService(AlertPolicy(detector_closed_door_min_confidence=0.3), clock=clock)

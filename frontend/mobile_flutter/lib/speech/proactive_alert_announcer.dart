@@ -3,6 +3,7 @@ import '../platform/warning_haptics.dart';
 import 'answer_playback_port.dart';
 import 'warning_sounds.dart';
 import '../diagnostics/warning_diagnostics.dart';
+import '../localization/alert_message_localizer.dart';
 
 bool freshProactiveAlert(ProactiveAlert alert, DateTime now) {
   if (alert.type != 'proximity') return true;
@@ -154,6 +155,7 @@ class ProactiveAlertAnnouncer {
     if (alert.value == 'test_warning') {
       return languageCode.toLowerCase().startsWith('ar') ? 'تنبيه تجريبي' : 'Test warning';
     }
+    if (alert.type == 'closed_door') return localizedAlertMessage(alert, languageCode);
     if (alert.type == 'proximity' &&
         languageCode.toLowerCase().startsWith('ar')) {
       final label =
@@ -169,14 +171,6 @@ class ProactiveAlertAnnouncer {
       return 'شيء قريب جداً من الكاميرا.';
     }
     if (languageCode.toLowerCase().startsWith('ar')) {
-      if (alert.type == 'closed_door') {
-        if (alert.value == 'door') return 'باب أمامك.';
-        final uncertain =
-            alert.uncertain || alert.spokenMessage?.toLowerCase().startsWith('maybe') == true ||
-            alert.spokenMessage?.toLowerCase().startsWith('possibly') == true;
-        final phrase = alert.value == 'open door' ? 'باب مفتوح أمامك.' : 'باب مغلق أمامك.';
-        return uncertain ? 'ربما $phrase' : phrase;
-      }
       if (alert.type == 'new_object' && alert.value != null) {
         final label =
             translateLabel?.call(alert.value!, languageCode) ?? alert.value!;

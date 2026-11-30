@@ -13,9 +13,9 @@ class CropEncoder:
         self.crops = []
 
     def embed_text(self, text):
-        if "closed" in text:
+        if "closed" in text or "shut" in text:
             return [1., 0., 0.]
-        if text in ("an open door", "a doorway"):
+        if "open" in text or "doorway" in text:
             return [0., 1., 0.]
         return [0., 0., 1.]
 
@@ -45,7 +45,7 @@ def test_door_classifier_encodes_only_the_crop(color, state):
     ((255, 0, 0), "door", "Closed door ahead."),
     ((0, 255, 0), "door", "Open door ahead."),
     ((0, 0, 255), "door", "Door ahead."),
-    ((0, 255, 0), "closed door", "Door ahead."),
+    ((0, 255, 0), "closed door", "Open door ahead."),
 ])
 @pytest.mark.parametrize("size", ["medium", "close"])
 def test_crop_state_and_size_determine_spoken_information_or_warning(color, label, expected, size):
@@ -63,13 +63,13 @@ def test_crop_state_and_size_determine_spoken_information_or_warning(color, labe
     assert len(encoder.crops) == 1
 
 
-def test_small_crop_margin_uses_possibly_wording():
+def test_small_crop_margin_uses_generic_door_wording():
     clock = Clock()
     alerts = service(clock, CropEncoder())
     image = Image.new("RGB", (10, 10), (184, 178, 0))
     event = alerts.observe(frame(clock, "door"), preview_rgb=(image.tobytes(), 10, 10))[0]
-    assert event.spoken_message == "Possibly a closed door ahead."
-    assert event.uncertain
+    assert event.spoken_message == "Door ahead."
+    assert event.value == "door"
 
 
 def test_medium_information_does_not_suppress_approach_warning():

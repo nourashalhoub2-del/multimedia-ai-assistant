@@ -173,6 +173,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 door_min_area=settings.alert_door_min_area,
                 door_min_height=settings.alert_door_min_height,
                 door_info_min_area=settings.alert_door_info_min_area,
+                door_state_min_margin=settings.alert_door_state_min_margin,
                 wall_min_area=settings.alert_wall_min_area,
                 wall_min_confidence=settings.alert_wall_min_confidence,
                 sign_terms=tuple(term.strip() for term in settings.alert_sign_keywords.split(",") if term.strip()),
@@ -185,6 +186,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 vision_runtime.pipeline().embedder if vision_runtime is not None else None
             ),
             crop_inference=vision_runtime.pipeline().run_alert_inference if vision_runtime is not None else None,
+            calibration_dir=settings.alert_door_calibration_dir or None,
         )
         logger.warning("PROACTIVE_ALERTS_ENABLED=true: proposed B-01 alert routes are mounted.")
     init_alert_service(alert_service)

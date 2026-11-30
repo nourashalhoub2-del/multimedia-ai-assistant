@@ -33,7 +33,7 @@ from app.core.datetime_utils import utc_now
 from app.schemas.alerts import AlertEvent, AlertType
 from app.schemas.evidence import FrameEvidence
 from app.services.alerts.change import FrameSignature, change_score, frame_signature
-from app.services.alerts.door import DoorAssessment, DoorPromptScorer, detector_door_state
+from app.services.alerts.door import DoorAssessment, DoorPromptScorer, same_box_position
 from app.services.alerts.signs import normalized_sign, sign_matches
 
 logger = logging.getLogger(__name__)
@@ -143,6 +143,7 @@ class AlertPolicy:
     wall_min_confidence: float = 0.35
     door_info_min_area: float = 0.08
     sign_min_confidence: float = 0.5
+    door_state_min_margin: float = 0.08
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.possible_min_confidence <= self.min_confidence <= 1.0:
@@ -167,6 +168,8 @@ class AlertPolicy:
             raise ValueError("door information area must be between 0 and 1")
         if not 0 <= self.sign_min_confidence <= 1:
             raise ValueError("sign confidence threshold must be between 0 and 1")
+        if not 0 <= self.door_state_min_margin <= 2:
+            raise ValueError("door state margin must be between 0 and 2")
 
 
 def _norm(value: str) -> str:
@@ -196,8 +199,7 @@ class _SessionState:
     seq: int = 0
     last_large_at: datetime | None = None
     last_large_confidence: float = 0.0
-    crop_key: tuple | None = None
-    crop_result: DoorAssessment | None = None
+    door_crops: deque = field(default_factory=lambda: deque(maxlen=8))
 
 
 class ProactiveAlertService:
@@ -208,12 +210,14 @@ class ProactiveAlertService:
         clock: Callable[[], datetime] = utc_now,
         clip_text_encoder: object | None = None,
         crop_inference: Callable | None = None,
+        calibration_dir: str | None = None,
     ) -> None:
         self._policy = policy or AlertPolicy()
         self._clock = clock
         self._lock = threading.Lock()
         self._sessions: dict[UUID, _SessionState] = {}
-        self._door_scorer = DoorPromptScorer(clip_text_encoder) if clip_text_encoder is not None else None
+        self._door_scorer = DoorPromptScorer(clip_text_encoder, min_margin=self._policy.door_state_min_margin,
+            calibration_dir=calibration_dir) if clip_text_encoder is not None else None
         self._crop_inference = crop_inference or (lambda fn: fn())
         self._sign_terms = tuple((normalized_sign(term), term) for term in self._policy.sign_terms if normalized_sign(term))
         self._obstacle_labels = {_norm(label) for label in self._policy.obstacle_labels if _norm(label)}
@@ -279,8 +283,6 @@ class ProactiveAlertService:
                 key = "closed" if warning else "information"
                 candidates.append(("closed_door", key, label, detection.confidence, True, True))
                 phrase = {"closed": "Closed door ahead.", "open": "Open door ahead.", "unsure": "Door ahead."}[assessment.state]
-                if assessment.uncertain and assessment.state != "unsure":
-                    phrase = "Possibly a " + phrase[0].lower() + phrase[1:]
                 options[f"closed_door:{key}"] = {"severity": "warning" if warning else "information",
                     "uncertain": assessment.uncertain, "message": phrase, "spoken_message": phrase}
             wall_confidence = self._large_wall_confidence(evidence)
@@ -427,27 +429,30 @@ class ProactiveAlertService:
                       (d.bbox.x_max-d.bbox.x_min)*(d.bbox.y_max-d.bbox.y_min) >= self._policy.door_info_min_area)]
         if not doors:
             return None
-        detection = max(doors, key=lambda d: (self._door_is_close(d.bbox), d.confidence))
-        label = _norm(detection.label)
-        box = detection.bbox
-        key = (evidence.frame_id, evidence.captured_at, label, box.x_min, box.y_min, box.x_max, box.y_max)
-        with self._lock:
-            state = self._state(evidence.session_id)
-            if state.crop_key == key and state.crop_result is not None:
-                return detection, state.crop_result
-        assessment = detector_door_state(label)
-        if self._door_scorer is not None and preview_rgb is not None:
-            try:
-                assessment = self._crop_inference(lambda: self._door_scorer.classify_crop(preview_rgb, box, label))
-            except Exception as exc:  # noqa: BLE001 - provider failure leaves door state uncertain
-                logger.debug("door_crop_unavailable reason=%s", type(exc).__name__)
-                assessment = DoorAssessment("unsure", True)
-        # A later progressive version may supply the same capture's pixels.
-        if preview_rgb is not None and (should_continue is None or should_continue()):
+        assessed = []
+        for detection in doors:
+            box = detection.bbox
+            position = (box.x_min, box.y_min, box.x_max, box.y_max)
             with self._lock:
                 state = self._state(evidence.session_id)
-                state.crop_key, state.crop_result = key, assessment
-        return detection, assessment
+                cached = next((result for captured, prior, result in reversed(state.door_crops)
+                    if 0 <= (evidence.captured_at-captured).total_seconds() <= 3
+                    and 0 <= (self._clock()-captured).total_seconds() <= 3
+                    and same_box_position(prior, position)), None)
+            assessment = cached or DoorAssessment("unsure")
+            if cached is None and self._door_scorer is not None and preview_rgb is not None:
+                try:
+                    assessment = self._crop_inference(lambda: self._door_scorer.classify_crop(preview_rgb, box, "door"))
+                except Exception as exc:  # noqa: BLE001 - no detector-wording fallback
+                    logger.debug("door_crop_unavailable reason=%s", type(exc).__name__)
+                if should_continue is not None and not should_continue():
+                    return None
+                with self._lock:
+                    self._state(evidence.session_id).door_crops.append((evidence.captured_at, position, assessment))
+            assessed.append((detection, assessment))
+        return max(assessed, key=lambda pair: (self._door_is_close(pair[0].bbox) and pair[1].state != "open",
+            self._door_is_close(pair[0].bbox),
+            (pair[0].bbox.x_max-pair[0].bbox.x_min)*(pair[0].bbox.y_max-pair[0].bbox.y_min)))
 
     def _usable(self, items) -> dict[str, tuple[str, float]]:
         out: dict[str, tuple[str, float]] = {}

@@ -293,6 +293,8 @@ class Settings(BaseSettings):
     alert_wall_min_confidence: float = Field(default=0.35, alias="ALERT_WALL_MIN_CONFIDENCE", ge=0.0, le=1.0)
     alert_sign_min_confidence: float = Field(default=0.5, alias="ALERT_SIGN_MIN_CONFIDENCE", ge=0.0, le=1.0)
     alert_door_info_min_area: float = Field(default=0.08, alias="ALERT_DOOR_INFO_MIN_AREA", ge=0.0, le=1.0)
+    alert_door_state_min_margin: float = Field(default=0.08, alias="ALERT_DOOR_STATE_MIN_MARGIN", ge=0.0, le=2.0)
+    alert_door_calibration_dir: str = Field(default="", alias="ALERT_DOOR_CALIBRATION_DIR")
     # "Close" door: either detector door label must cover this fraction of the frame
     # (area) or this fraction of its height. 0 disables the size check.
     alert_door_min_area: float = Field(default=0.35, alias="ALERT_DOOR_MIN_AREA", ge=0.0, le=1.0)

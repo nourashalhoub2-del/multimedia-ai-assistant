@@ -17,8 +17,24 @@ import 'package:viewsense_flutter/speech/answer_playback_port.dart';
 import 'package:viewsense_flutter/speech/proactive_alert_announcer.dart';
 import 'package:viewsense_flutter/speech/warning_sounds.dart';
 import 'package:viewsense_flutter/widgets/proactive_alert_banner.dart';
+import 'package:viewsense_flutter/localization/alert_message_localizer.dart';
 
 void main() {
+  for (final language in ['en', 'ar']) {
+    test('door crop-state wording $language has explicit closed open and generic outcomes', () {
+      for (final state in ['closed door', 'open door', 'door']) {
+        final alert = ProactiveAlert(sequence: 1, type: 'closed_door', value: state,
+          message: 'Door ahead.', timestamp: DateTime.now(), announce: true);
+        final expected = language == 'ar'
+          ? {'closed door': 'باب مغلق أمامك.', 'open door': 'باب مفتوح أمامك.', 'door': 'باب أمامك.'}
+          : {'closed door': 'Closed door ahead.', 'open door': 'Open door ahead.', 'door': 'Door ahead.'};
+        expect(localizedAlertMessage(alert, language), expected[state]);
+      }
+      final legacy = ProactiveAlert(sequence: 1, type: 'closed_door', value: 'closed door',
+        message: 'Door ahead.', uncertain: true, timestamp: DateTime.now(), announce: true);
+      expect(localizedAlertMessage(legacy, language), language == 'ar' ? 'باب أمامك.' : 'Door ahead.');
+    });
+  }
   for (final language in ['en', 'ar']) {
     testWidgets('door information banner $language is not labeled as a warning', (tester) async {
       final alert = ProactiveAlert(sequence: 1, type: 'closed_door', value: 'open door',
@@ -235,7 +251,7 @@ void main() {
     expect(playback.spoken, isEmpty);
 
     await announcer.announce([alert], enabled: true, languageCode: 'ar');
-    expect(playback.spoken, ['ar:ربما باب مغلق أمامك.']);
+    expect(playback.spoken, ['ar:باب أمامك.']);
 
     final informational = ProactiveAlert(
       sequence: 2,
@@ -405,7 +421,7 @@ void main() {
       ];
       await announcer.announce(warnings, enabled: true, languageCode: 'ar');
       expect(playback.spoken, [
-        'ar:كرسي. ربما كرسي. باب مغلق أمامك. ربما باب مغلق أمامك.',
+        'ar:كرسي. ربما كرسي. باب مغلق أمامك. باب أمامك.',
       ]);
     },
   );

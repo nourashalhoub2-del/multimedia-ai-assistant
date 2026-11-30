@@ -25,14 +25,14 @@ def service(clock):
                                             closed_door_min_probability=1.0), clock=clock)
 
 
-@pytest.mark.parametrize("label,phrase", [("door", "Door ahead."), ("closed door", "Closed door ahead.")])
+@pytest.mark.parametrize("label,phrase", [("door", "Door ahead."), ("closed door", "Door ahead.")])
 def test_detector_door_labels_confidence_size_and_shared_cooldown(label, phrase):
     clock = Clock()
     alerts = service(clock)
     assert alerts.observe(frame(clock, label, width=0.2, height=0.4))[0].severity == "information"
     assert alerts.observe(frame(clock, label, confidence=0.349)) == []
     event = alerts.observe(frame(clock, label, confidence=0.35))[0]
-    assert event.spoken_message == phrase and event.value == label and event.announce
+    assert event.spoken_message == phrase and event.value == "door" and event.announce
     clock.advance(19)
     assert alerts.observe(frame(clock, "closed door")) == []
     clock.advance(1)
