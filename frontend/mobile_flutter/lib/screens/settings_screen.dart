@@ -1,12 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../api/session_data_client.dart';
+import '../api/viewer_grant_client.dart';
 import '../l10n/app_localizations.dart';
 import '../localization/locale_controller.dart';
+import '../session/active_owner_session.dart';
 import '../session/answer_language_guard.dart';
 import '../session/capabilities.dart';
 import '../settings/app_preferences.dart';
+import '../settings/session_permissions.dart';
 import '../theme/app_colors.dart';
 import '../widgets/screen_layout.dart';
+import '../widgets/viewer_grant_dialog.dart';
 import '../speech/answer_playback.dart';
 import '../speech/answer_playback_port.dart';
 import '../speech/proactive_alert_announcer.dart';
@@ -16,22 +23,45 @@ import '../platform/warning_haptics.dart';
 /// Must match `applicationId` in android/app/build.gradle.kts.
 const String kAndroidApplicationId = 'com.viewsense.flutterdev';
 
-class SettingsScreen extends StatelessWidget {
+/// Settings grouped into sections: Language, Display & accessibility,
+/// Warnings, Privacy, Connection and Help.
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     this.capabilitiesClient,
     this.preferences,
+    this.permissions,
     this.onOpenHelp,
     this.answerPlayback,
     this.warningAnnouncer,
+    this.viewerGrantClient,
   });
 
   /// Injected in tests; defaults to the configured backend address.
   final CapabilitiesClient? capabilitiesClient;
   final AppPreferences? preferences;
+  final SessionPermissions? permissions;
   final VoidCallback? onOpenHelp;
   final AnswerPlaybackPort? answerPlayback;
   final ProactiveAlertAnnouncer? warningAnnouncer;
+  final ViewerGrantClient? viewerGrantClient;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late final AppPreferences _preferences =
+      widget.preferences ?? AppPreferences();
+  late final SessionPermissions _permissions =
+      widget.permissions ?? SessionPermissions();
+
+  @override
+  void dispose() {
+    if (widget.preferences == null) _preferences.dispose();
+    if (widget.permissions == null) _permissions.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -47,49 +77,49 @@ class SettingsScreen extends StatelessWidget {
               message: l10n.helpButtonHint,
               child: IconButton(
                 key: const Key('settings-help'),
-                onPressed: onOpenHelp,
+                onPressed: widget.onOpenHelp,
                 tooltip: l10n.helpButton,
                 icon: const Icon(Icons.help_outline),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: AppSpace.l),
         const _LanguagePanel(),
-        const SizedBox(height: 20),
-        _PreferencesPanel(preferences: preferences),
-        const SizedBox(height: 16),
-        _TestWarningButton(playback: answerPlayback, announcer: warningAnnouncer),
-        const SizedBox(height: 20),
-        _Panel(
+        const SizedBox(height: AppSpace.m),
+        _DisplaySection(preferences: _preferences),
+        const SizedBox(height: AppSpace.m),
+        _WarningsSection(
+          preferences: _preferences,
+          testButton: _TestWarningButton(
+            playback: widget.answerPlayback,
+            announcer: widget.warningAnnouncer,
+          ),
+        ),
+        const SizedBox(height: AppSpace.m),
+        _PrivacySection(permissions: _permissions),
+        const SizedBox(height: AppSpace.m),
+        _Section(
+          title: l10n.settingsConnectionSection,
           children: [
+            _ShareDashboardTile(client: widget.viewerGrantClient),
+            const SizedBox(height: AppSpace.s),
             ExpansionTile(
               key: const Key('settings-advanced'),
               tilePadding: EdgeInsetsDirectional.zero,
               childrenPadding: const EdgeInsetsDirectional.only(top: 8),
               title: Text(
                 l10n.settingsAdvancedTitle,
-                style: theme.textTheme.titleLarge,
+                style: theme.textTheme.titleMedium,
               ),
               children: [
-                _ConnectionPanel(client: capabilitiesClient),
-                const SizedBox(height: 16),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    l10n.settingsPrivacyTitle,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(l10n.cameraNoCapture),
-                Text(l10n.cameraNoTransfer),
-                const SizedBox(height: 16),
+                _ConnectionPanel(client: widget.capabilitiesClient),
+                const SizedBox(height: AppSpace.m),
                 _InfoRow(
                   label: l10n.settingsBuildLabel,
                   value: l10n.settingsBuildValue,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpace.s),
                 _InfoRow(
                   label: l10n.settingsAppIdLabel,
                   value: kAndroidApplicationId,
@@ -99,6 +129,364 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: AppSpace.m),
+        _Section(
+          title: l10n.settingsHelpTitle,
+          children: [
+            Semantics(
+              hint: l10n.helpButtonHint,
+              child: ListTile(
+                key: const Key('settings-help-row'),
+                contentPadding: EdgeInsetsDirectional.zero,
+                leading: const Icon(Icons.help_outline),
+                title: Text(l10n.helpButton),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: widget.onOpenHelp,
+              ),
+            ),
+            Text(l10n.settingsKeptInMemory, style: theme.textTheme.bodySmall),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// A titled card section. The title is announced as a heading.
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Panel(
+      children: [
+        Semantics(
+          header: true,
+          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+        ),
+        const SizedBox(height: AppSpace.s),
+        ...children,
+      ],
+    );
+  }
+}
+
+Widget _switch({
+  required Key key,
+  required bool value,
+  required ValueChanged<bool>? onChanged,
+  required String title,
+  String? hint,
+}) {
+  final tile = SwitchListTile(
+    key: key,
+    contentPadding: EdgeInsetsDirectional.zero,
+    value: value,
+    onChanged: onChanged,
+    title: Text(title),
+    subtitle: hint == null ? null : Text(hint),
+  );
+  return tile;
+}
+
+class _DisplaySection extends StatelessWidget {
+  const _DisplaySection({required this.preferences});
+
+  final AppPreferences preferences;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final p = preferences;
+    return ListenableBuilder(
+      listenable: p,
+      builder: (context, _) => _Section(
+        title: l10n.settingsDisplayTitle,
+        children: [
+          _switch(
+            key: const Key('settings-easy-mode'),
+            value: p.easyMode,
+            onChanged: p.setEasyMode,
+            title: l10n.easyModeTitle,
+            hint: l10n.startEasyModeHint,
+          ),
+          const Divider(),
+          Semantics(
+            header: true,
+            child: Text(l10n.settingsThemeTitle, style: theme.textTheme.titleMedium),
+          ),
+          RadioGroup<AppThemeMode>(
+            groupValue: p.themeMode,
+            onChanged: (mode) {
+              if (mode != null) p.setThemeMode(mode);
+            },
+            child: Column(
+              children: [
+                for (final (mode, label) in [
+                  (AppThemeMode.system, l10n.themeSystem),
+                  (AppThemeMode.light, l10n.themeLight),
+                  (AppThemeMode.dark, l10n.themeDark),
+                ])
+                  RadioListTile<AppThemeMode>(
+                    key: Key('theme-${mode.name}'),
+                    value: mode,
+                    contentPadding: EdgeInsetsDirectional.zero,
+                    title: Text(label),
+                  ),
+              ],
+            ),
+          ),
+          _switch(
+            key: const Key('settings-high-contrast'),
+            value: p.highContrast,
+            onChanged: p.setHighContrast,
+            title: l10n.settingsHighContrast,
+            hint: l10n.settingsHighContrastHint,
+          ),
+          const Divider(),
+          Semantics(
+            header: true,
+            child: Text(l10n.settingsTextSize, style: theme.textTheme.titleMedium),
+          ),
+          RadioGroup<AppTextSize>(
+            groupValue: p.textSize,
+            onChanged: (size) {
+              if (size != null) p.setTextSize(size);
+            },
+            child: Column(
+              children: [
+                for (final (size, label) in [
+                  (AppTextSize.normal, l10n.textSizeNormal),
+                  (AppTextSize.large, l10n.textSizeLarge),
+                  (AppTextSize.extraLarge, l10n.textSizeExtraLarge),
+                ])
+                  RadioListTile<AppTextSize>(
+                    key: Key('text-size-${size.name}'),
+                    value: size,
+                    contentPadding: EdgeInsetsDirectional.zero,
+                    title: Text(label),
+                  ),
+              ],
+            ),
+          ),
+          const Divider(),
+          _switch(
+            key: const Key('settings-show-boxes'),
+            value: p.showBoxes,
+            onChanged: p.setShowBoxes,
+            title: l10n.settingsShowBoxes,
+            hint: l10n.settingsShowBoxesHint,
+          ),
+          _switch(
+            key: const Key('settings-speak-answers'),
+            value: p.speakAnswers,
+            onChanged: p.setSpeakAnswers,
+            title: l10n.settingsSpeakAnswers,
+            hint: l10n.settingsSpeakAnswersHint,
+          ),
+          _switch(
+            key: const Key('settings-announce-objects'),
+            value: p.announceObjects,
+            onChanged: p.setAnnounceObjects,
+            title: l10n.cameraAnnounceObjects,
+            hint: l10n.cameraAnnounceObjectsHint,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WarningsSection extends StatelessWidget {
+  const _WarningsSection({required this.preferences, required this.testButton});
+
+  final AppPreferences preferences;
+  final Widget testButton;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final p = preferences;
+    return ListenableBuilder(
+      listenable: p,
+      builder: (context, _) => _Section(
+        title: l10n.settingsWarningsTitle,
+        children: [
+          _switch(
+            key: const Key('settings-automatic-warnings'),
+            value: p.automaticWarnings,
+            onChanged: p.setAutomaticWarnings,
+            title: l10n.settingsAutomaticWarnings,
+            hint: l10n.settingsAutomaticWarningsHint,
+          ),
+          _switch(
+            key: const Key('settings-vibrate-warnings'),
+            value: p.vibrateOnWarnings,
+            onChanged: p.setVibrateOnWarnings,
+            title: l10n.settingsVibrateWarnings,
+            hint: l10n.settingsVibrateWarningsHint,
+          ),
+          _switch(
+            key: const Key('settings-warning-sounds'),
+            value: p.warningSounds,
+            onChanged: p.setWarningSounds,
+            title: l10n.settingsWarningSounds,
+            hint: l10n.settingsWarningSoundsHint,
+          ),
+          const SizedBox(height: AppSpace.s),
+          testButton,
+        ],
+      ),
+    );
+  }
+}
+
+class _PrivacySection extends StatelessWidget {
+  const _PrivacySection({required this.permissions});
+
+  final SessionPermissions permissions;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final p = permissions;
+    return ListenableBuilder(
+      listenable: p,
+      builder: (context, _) {
+        final streamAvailable = p.liveStreamAvailable != false;
+        final storageAvailable = p.imageStorageAvailable;
+        final status = switch (p.imageStorageStatus) {
+          ImageStorageStatus.revoked => l10n.imageStorageRevoked,
+          ImageStorageStatus.failed => l10n.imageStorageUpdateFailed,
+          ImageStorageStatus.none => null,
+        };
+        return _Section(
+          title: l10n.settingsPrivacyTitle,
+          children: [
+            Text(l10n.settingsSessionLabel, style: theme.textTheme.titleMedium),
+            _switch(
+              key: const Key('settings-microphone'),
+              value: p.microphone,
+              onChanged: p.setMicrophone,
+              title: l10n.assistMicrophonePermission,
+              hint: l10n.cameraConsentMicrophoneStreaming,
+            ),
+            _switch(
+              key: const Key('settings-live-stream'),
+              value: p.liveStream && streamAvailable,
+              onChanged: streamAvailable ? p.setLiveStream : null,
+              title: l10n.assistLiveStreamPermission,
+              hint: streamAvailable
+                  ? l10n.cameraConsentStreamingAvailable
+                  : l10n.cameraConsentStreamingUnavailable,
+            ),
+            Text(l10n.settingsPrivacyApplyNext, style: theme.textTheme.bodySmall),
+            const Divider(),
+            _switch(
+              key: const Key('settings-image-storage'),
+              value: p.imageStorage,
+              onChanged: p.imageStorageUpdating || (!storageAvailable && !p.imageStorage)
+                  ? null
+                  : (value) => unawaited(p.requestImageStorage(value)),
+              title: l10n.imageStorageConsent,
+              hint: l10n.imageStorageExplanation,
+            ),
+            if (!storageAvailable)
+              Text(l10n.imageStorageUnavailable, style: theme.textTheme.bodySmall),
+            if (status != null)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  status,
+                  key: const Key('settings-image-storage-status'),
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+            const Divider(),
+            Text(l10n.cameraNoTransfer, style: theme.textTheme.bodyMedium),
+            if (p.confirmed)
+              Semantics(
+                hint: l10n.settingsReviewPermissionsHint,
+                child: TextButton.icon(
+                  key: const Key('settings-review-permissions'),
+                  onPressed: p.reviewAgain,
+                  icon: const Icon(Icons.fact_check_outlined),
+                  label: Text(l10n.settingsReviewPermissions),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Share with dashboard (QR) from Settings; enabled while a session runs.
+class _ShareDashboardTile extends StatefulWidget {
+  const _ShareDashboardTile({this.client});
+
+  final ViewerGrantClient? client;
+
+  @override
+  State<_ShareDashboardTile> createState() => _ShareDashboardTileState();
+}
+
+class _ShareDashboardTileState extends State<_ShareDashboardTile> {
+  late final ViewerGrantClient _client = widget.client ?? ViewerGrantClient();
+  bool _inFlight = false;
+  bool _failed = false;
+
+  Future<void> _share() async {
+    final owner = ActiveOwnerSessionScope.read(context);
+    if (owner == null || _inFlight) return;
+    setState(() {
+      _inFlight = true;
+      _failed = false;
+    });
+    try {
+      final grant = await _client.createViewerGrant(owner);
+      if (!mounted) return;
+      setState(() => _inFlight = false);
+      await showViewerGrantDialog(context, grant);
+    } on SessionDataException {
+      if (mounted) {
+        setState(() {
+          _inFlight = false;
+          _failed = true;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final active = ActiveOwnerSessionScope.read(context) != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          hint: l10n.shareDashboardButtonHint,
+          child: OutlinedButton.icon(
+            key: const Key('settings-share-dashboard'),
+            onPressed: active && !_inFlight ? _share : null,
+            icon: const Icon(Icons.qr_code_2),
+            label: Text(l10n.shareDashboardButton),
+          ),
+        ),
+        const SizedBox(height: 4),
+        if (!active)
+          Text(l10n.shareNeedsSession, style: Theme.of(context).textTheme.bodySmall),
+        if (_failed)
+          Semantics(
+            liveRegion: true,
+            child: Text(l10n.shareErrorTitle),
+          ),
       ],
     );
   }
@@ -144,95 +532,12 @@ class _TestWarningButtonState extends State<_TestWarningButton> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Column(children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       FilledButton.icon(key: const Key('settings-test-warning'),
         onPressed: _running ? null : _test,
         icon: const Icon(Icons.volume_up_outlined), label: Text(l10n.settingsTestWarning)),
       if (_failed) Semantics(liveRegion: true, child: Text(l10n.settingsTestWarningFailed)),
     ]);
-  }
-}
-
-class _PreferencesPanel extends StatefulWidget {
-  const _PreferencesPanel({this.preferences});
-
-  final AppPreferences? preferences;
-
-  @override
-  State<_PreferencesPanel> createState() => _PreferencesPanelState();
-}
-
-class _PreferencesPanelState extends State<_PreferencesPanel> {
-  late final AppPreferences _preferences =
-      widget.preferences ?? AppPreferences();
-  late final bool _ownsPreferences = widget.preferences == null;
-
-  @override
-  void dispose() {
-    if (_ownsPreferences) _preferences.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return AnimatedBuilder(
-      animation: _preferences,
-      builder: (context, _) => _Panel(
-        children: [
-          Tooltip(
-            message: l10n.cameraAnnounceObjectsHint,
-            child: SwitchListTile(
-              key: const Key('settings-announce-objects'),
-              contentPadding: EdgeInsetsDirectional.zero,
-              value: _preferences.announceObjects,
-              onChanged: _preferences.setAnnounceObjects,
-              title: Text(l10n.cameraAnnounceObjects),
-            ),
-          ),
-          Tooltip(
-            message: l10n.settingsSpeakAnswersHint,
-            child: SwitchListTile(
-              key: const Key('settings-speak-answers'),
-              contentPadding: EdgeInsetsDirectional.zero,
-              value: _preferences.speakAnswers,
-              onChanged: _preferences.setSpeakAnswers,
-              title: Text(l10n.settingsSpeakAnswers),
-            ),
-          ),
-          Tooltip(
-            message: l10n.settingsAutomaticWarningsHint,
-            child: SwitchListTile(
-              key: const Key('settings-automatic-warnings'),
-              contentPadding: EdgeInsetsDirectional.zero,
-              value: _preferences.automaticWarnings,
-              onChanged: _preferences.setAutomaticWarnings,
-              title: Text(l10n.settingsAutomaticWarnings),
-            ),
-          ),
-          Tooltip(
-            message: l10n.settingsVibrateWarningsHint,
-            child: SwitchListTile(
-              key: const Key('settings-vibrate-warnings'),
-              contentPadding: EdgeInsetsDirectional.zero,
-              value: _preferences.vibrateOnWarnings,
-              onChanged: _preferences.setVibrateOnWarnings,
-              title: Text(l10n.settingsVibrateWarnings),
-            ),
-          ),
-          Tooltip(
-            message: l10n.settingsWarningSoundsHint,
-            child: SwitchListTile(
-              key: const Key('settings-warning-sounds'),
-              contentPadding: EdgeInsetsDirectional.zero,
-              value: _preferences.warningSounds,
-              onChanged: _preferences.setWarningSounds,
-              title: Text(l10n.settingsWarningSounds),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 
@@ -334,17 +639,18 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) {
     // A Material (not a decorated Container) so list tiles inside can paint
     // their ink splashes and focus highlights.
+    final colors = Theme.of(context).colorScheme;
     return Material(
-      color: AppColors.raised,
+      color: colors.surfaceContainer,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: const BorderSide(color: AppColors.border),
+        borderRadius: BorderRadius.circular(kCardRadius),
+        side: BorderSide(color: colors.outline),
       ),
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsetsDirectional.all(20),
+        padding: const EdgeInsetsDirectional.all(AppSpace.m),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: children,
         ),
       ),

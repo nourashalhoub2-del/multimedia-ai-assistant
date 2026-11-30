@@ -10,16 +10,25 @@ import '../livekit/livekit_publisher.dart';
 import '../session/active_owner_session.dart';
 import '../session/owner_session.dart';
 import '../settings/app_preferences.dart';
+import '../settings/session_permissions.dart';
 import '../speech/answer_playback.dart';
 
 enum AppTab { assist, history, settings }
 
 /// Bottom-tab shell. Tab order and labels mirror the Expo app.
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, this.cameraGateway, this.sessionGateway});
+  const AppShell({
+    super.key,
+    this.cameraGateway,
+    this.sessionGateway,
+    this.preferences,
+    this.permissions,
+  });
 
   final LocalCameraGateway? cameraGateway;
   final OwnerSessionGateway? sessionGateway;
+  final AppPreferences? preferences;
+  final SessionPermissions? permissions;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -30,13 +39,17 @@ class _AppShellState extends State<AppShell> {
   final ValueNotifier<OwnerSession?> _activeOwnerSession = ValueNotifier(null);
   final LiveKitPublisherController _liveKitPublisher =
       LiveKitPublisherController();
-  final AppPreferences _preferences = AppPreferences();
+  late final AppPreferences _preferences =
+      widget.preferences ?? AppPreferences();
+  late final SessionPermissions _permissions =
+      widget.permissions ?? SessionPermissions();
   final AnswerPlayback _answerPlayback = AnswerPlayback();
 
   @override
   void dispose() {
     _liveKitPublisher.dispose();
-    _preferences.dispose();
+    if (widget.preferences == null) _preferences.dispose();
+    if (widget.permissions == null) _permissions.dispose();
     _answerPlayback.dispose();
     _activeOwnerSession.dispose();
     super.dispose();
@@ -71,6 +84,7 @@ class _AppShellState extends State<AppShell> {
               onOwnerSessionChanged: (session) =>
                   _activeOwnerSession.value = session,
               preferences: _preferences,
+              permissions: _permissions,
               answerPlayback: _answerPlayback,
               onOpenHelp: _openHelp,
               isActive: _current == AppTab.assist,
@@ -79,8 +93,12 @@ class _AppShellState extends State<AppShell> {
               liveKitPublisher: _liveKitPublisher,
               onOpenAssist: () => _select(AppTab.assist),
             ),
-            SettingsScreen(preferences: _preferences, onOpenHelp: _openHelp,
-              answerPlayback: _answerPlayback),
+            SettingsScreen(
+              preferences: _preferences,
+              permissions: _permissions,
+              onOpenHelp: _openHelp,
+              answerPlayback: _answerPlayback,
+            ),
           ],
         ),
         bottomNavigationBar: NavigationBar(
@@ -89,8 +107,8 @@ class _AppShellState extends State<AppShell> {
           destinations: [
             NavigationDestination(
               key: const Key('nav-assist'),
-              icon: const Icon(Icons.photo_camera_outlined),
-              selectedIcon: const Icon(Icons.photo_camera),
+              icon: const Icon(Icons.visibility_outlined),
+              selectedIcon: const Icon(Icons.visibility),
               label: l10n.navAssist,
             ),
             NavigationDestination(

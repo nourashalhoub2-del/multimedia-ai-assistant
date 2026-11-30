@@ -39,10 +39,14 @@ void main() {
       ('nav-settings', 'Settings'),
     ]) {
       await tapTab(tester, tab);
-      final heading = find.descendant(
-        of: find.byType(ScreenHeading),
-        matching: find.text(title),
-      );
+      // Assist's start screen centres its own title; the others use
+      // ScreenHeading. Both must be announced as headings.
+      final heading = tab == 'nav-assist'
+          ? find.byKey(const Key('assist-title'))
+          : find.descendant(
+              of: find.byType(ScreenHeading),
+              matching: find.text(title),
+            );
       expect(
         tester.getSemantics(heading),
         isSemantics(isHeader: true, label: title),

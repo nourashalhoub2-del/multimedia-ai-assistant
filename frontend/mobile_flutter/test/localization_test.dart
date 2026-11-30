@@ -99,7 +99,8 @@ void main() {
 
       // Navigation labels are localized too.
       await tapTab(tester, 'nav-assist');
-      expect(find.text('أذونات الجلسة'), findsOneWidget);
+      expect(find.text('بدء'), findsOneWidget);
+      expect(find.text('وجّه الكاميرا واسأل عمّا أمامك.'), findsOneWidget);
 
       // In RTL the first destination is on the right.
       final assist = tester.getCenter(find.byKey(const Key('nav-assist')));

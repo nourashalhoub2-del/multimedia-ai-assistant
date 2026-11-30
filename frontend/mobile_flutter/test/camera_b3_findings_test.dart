@@ -20,6 +20,7 @@ import 'package:viewsense_flutter/session/owner_session.dart';
 import 'package:viewsense_flutter/settings/app_preferences.dart';
 import 'package:viewsense_flutter/speech/answer_playback_port.dart';
 
+import 'helpers.dart' show assistStartScreen;
 import 'livekit_token_client_test.dart' show FakeJsonHttpTransport;
 
 const _sessionId = '11111111-1111-4111-8111-111111111111';
@@ -303,10 +304,23 @@ Future<void> _tap(WidgetTester tester, Key key) async {
   await _settle(tester);
 }
 
-Future<void> _startStreaming(WidgetTester tester) async {
-  await _tap(tester, const Key('camera-consent-camera'));
-  await _tap(tester, const Key('camera-consent-streaming'));
+/// Start → (first time) permission sheet → Allow and start, using this
+/// file's bounded [_settle] (the LiveKit preview spinner never settles).
+Future<void> _start(
+  WidgetTester tester, {
+  bool streaming = false,
+  bool microphone = false,
+}) async {
   await _tap(tester, const Key('camera-start'));
+  if (find.byKey(const Key('consent-sheet-start')).evaluate().isEmpty) return;
+  await _tap(tester, const Key('camera-consent-camera'));
+  if (microphone) await _tap(tester, const Key('camera-consent-microphone'));
+  if (streaming) await _tap(tester, const Key('camera-consent-streaming'));
+  await _tap(tester, const Key('consent-sheet-start'));
+}
+
+Future<void> _startStreaming(WidgetTester tester) async {
+  await _start(tester, streaming: true);
 }
 
 void main() {
@@ -341,8 +355,9 @@ void main() {
       tester,
     ) async {
       await _pump(tester, _Harness(streaming: false));
-      expect(find.text('Session permissions'), findsOneWidget);
+      expect(assistStartScreen, findsOneWidget);
       expect(find.text('Start'), findsOneWidget);
+      await _tap(tester, const Key('camera-start'));
       final streaming = tester.widget<CheckboxListTile>(
         find.byKey(const Key('camera-consent-streaming')),
       );
@@ -355,6 +370,7 @@ void main() {
       await _pump(tester, _Harness(streaming: true));
       expect(find.text('Start'), findsOneWidget);
 
+      await _tap(tester, const Key('camera-start'));
       await _tap(tester, const Key('camera-consent-camera'));
       await _tap(tester, const Key('camera-consent-streaming'));
       expect(find.text('Start'), findsOneWidget);
@@ -375,17 +391,18 @@ void main() {
       (tester) async {
         final h = _Harness(streaming: false);
         await _pump(tester, h);
-        await _tap(tester, const Key('camera-consent-camera'));
-        await _tap(tester, const Key('camera-start'));
+        await _start(tester);
         expect(find.text('Local preview active'), findsOneWidget);
         expect(
           find.textContaining('Leaving the screen stops it'),
           findsNothing,
         );
+        // The Assist screen carries no long paragraphs; Stop explains itself.
         expect(
           find.textContaining('press Stop or leave the app'),
-          findsOneWidget,
+          findsNothing,
         );
+        expect(find.byKey(const Key('camera-stop')), findsOneWidget);
       },
     );
   });
@@ -412,7 +429,7 @@ void main() {
     expect(message, findsOneWidget);
     expect(find.text('Message from your helper'), findsOneWidget);
     expect(find.text('Hello, I can see your camera now.'), findsOneWidget);
-    final liveRegion = find.ancestor(
+    final liveRegion = find.descendant(
       of: message,
       matching: find.byWidgetPredicate(
         (w) => w is Semantics && (w.properties.liveRegion ?? false),
@@ -472,8 +489,7 @@ void main() {
       );
       await tester.pumpWidget(app(active: true));
       await _settle(tester);
-      await _tap(tester, const Key('camera-consent-camera'));
-      await _tap(tester, const Key('camera-start'));
+      await _start(tester);
       expect(find.byKey(const Key('fake-camera-preview')), findsOneWidget);
 
       // Another tab selected (CameraScreen stays mounted in the IndexedStack).
@@ -491,7 +507,7 @@ void main() {
       await _settle(tester);
       expect(h.gateway.session.disposeCalls, 1);
       expect(h.sessions.endCalls, 1);
-      expect(find.text('Session permissions'), findsOneWidget);
+      expect(assistStartScreen, findsOneWidget);
     },
   );
 
@@ -546,7 +562,7 @@ void main() {
     );
   });
 
-  group('streaming layout: Stop never covers the LIVE indicator', () {
+  group('streaming layout: controls never cover the LIVE indicator', () {
     for (final (name, size) in [
       ('phone', const Size(390, 844)),
       ('small phone', const Size(320, 568)),
@@ -568,11 +584,14 @@ void main() {
             find.byKey(const Key('camera-viewfinder')),
           );
 
+          final controls = tester.getRect(
+            find.byKey(const Key('assist-controls')),
+          );
           expect(live.overlaps(stop), isFalse, reason: 'live=$live stop=$stop');
           expect(
-            stop.overlaps(viewfinder),
+            live.overlaps(controls),
             isFalse,
-            reason: 'Stop is not drawn on the preview',
+            reason: 'live=$live controls=$controls',
           );
           expect(
             viewfinder.contains(live.topLeft) &&
@@ -584,13 +603,10 @@ void main() {
           // Reachable without scrolling after start.
           expect(stop.top, greaterThanOrEqualTo(0));
           expect(stop.bottom, lessThanOrEqualTo(size.height));
+          // Full-screen camera: the floating controls sit on the preview.
+          expect(viewfinder.contains(stop.center), isTrue);
           if (size.width < size.height) {
-            expect(
-              stop.width,
-              closeTo(viewfinder.width, 0.5),
-              reason: 'full width below preview',
-            );
-            expect(stop.top, greaterThanOrEqualTo(viewfinder.bottom));
+            expect(viewfinder.width, size.width);
           }
         });
       }
@@ -635,8 +651,7 @@ void main() {
     testWidgets('local preview', (tester) async {
       final h = _Harness(streaming: false);
       await _pump(tester, h);
-      await _tap(tester, const Key('camera-consent-camera'));
-      await _tap(tester, const Key('camera-start'));
+      await _start(tester);
       expect(stopLabel(tester), 'Stop');
     });
 
@@ -701,8 +716,7 @@ void main() {
     testWidgets('not used for a local-only preview', (tester) async {
       final h = _Harness(streaming: false);
       await _pump(tester, h);
-      await _tap(tester, const Key('camera-consent-camera'));
-      await _tap(tester, const Key('camera-start'));
+      await _start(tester);
       expect(find.byKey(const Key('fake-camera-preview')), findsOneWidget);
       expect(h.wakeLock.calls, isEmpty);
     });
