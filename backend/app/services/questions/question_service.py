@@ -345,7 +345,7 @@ class QuestionService:
             retrieval_notes=context.retrieval_notes)
         grounded = GroundedTemplateProvider(clock=self._clock)
         record(evidence_selection_ms=(time.perf_counter()-selection_started)*1000)
-        simple = re.fullmatch(r"(?:what (?:is|do you see|can you see) (?:in front of me|around me|here)|what objects (?:do|can) you see)[?.! ]*",
+        simple = re.fullmatch(r"(?:what (?:is|do you see|can you see) (?:in (?:the )?front of me|around me|here)|what objects (?:do|can) you see)[?.! ]*",
                               body.question_text.strip().lower()) or re.match(r"^(?:is|are) there\b|^do you see\b", body.question_text.strip().lower())
         intent, _ = classify_with_target(body.question_text,
             {d.label for frame in context.evidence_frames for d in frame.detections})

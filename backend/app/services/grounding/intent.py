@@ -97,7 +97,7 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
     (
         "scene",
         re.compile(
-            r"\b(in front|around me|what (do|can) you see|what objects|what is (this|that|here)|describe)\b"
+            r"\b(in (?:the )?front|around me|what (do|can) you see|what objects|what is (this|that|here)|describe)\b"
             r"|\b(what('?s| is) (happening|going on|visible)|explain (this|the) (scene|image|picture)|what (is|can you see) in (this|the) (image|picture)|understand (this|the) scene)\b"
             r"|\b(what am i looking at|tell me about (this|the) (scene|image|picture)|what can you tell me about (this|the) (scene|image|picture))\b"
             r"|ما الذي تراه|ماذا يوجد|شو شايف|اشرح.*(الصورة|المشهد)"
