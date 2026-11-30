@@ -10,7 +10,8 @@ from app.services.vlm.grounded_provider import GroundedTemplateProvider
 from tests.test_proactive_alerts import _frame, Clock, SID
 
 
-@pytest.mark.parametrize("text", ["&", "4", '"', ":", "\\", "٤", "  &  "])
+@pytest.mark.parametrize("text", ["&", "4", '"', ":", "\\", "٤", "  &  ",
+    "٢٢", "22", " ۲۲  ", "१२", "２２", "²²"])
 def test_noise_hidden_from_labels_events_and_signs_but_readable(text, monkeypatch):
     clock = Clock()
     source = _frame(SID, texts=[(text, .99)]).model_copy(update={"captured_at": clock()})
@@ -29,15 +30,16 @@ def test_noise_hidden_from_labels_events_and_signs_but_readable(text, monkeypatc
 
 
 @pytest.mark.parametrize("language,question", [("en", "read text"), ("ar", "اقرأ النص")])
-def test_read_text_intent_retains_single_digit(language, question):
+@pytest.mark.parametrize("text", ["4", "22", "٢٢", "۱۲"])
+def test_read_text_intent_retains_short_digits(language, question, text):
     clock = Clock()
-    source = _frame(SID, texts=[("4", .99)]).model_copy(update={"captured_at": clock()})
+    source = _frame(SID, texts=[(text, .99)]).model_copy(update={"captured_at": clock()})
     answer = GroundedTemplateProvider(clock=clock).generate_answer(QuestionContext(session_id=SID,
         question_text=question, language=language, evidence_frames=[EvidenceFrame.from_frame_evidence(source)]))
-    assert "4" in answer.answer_text
+    assert text in answer.answer_text
 
 
-@pytest.mark.parametrize("text", ["Room 4", "4 & 5", "EXIT", "خروج", "A", "ب", "12"])
+@pytest.mark.parametrize("text", ["Room 4", "4 & 5", "EXIT", "خروج", "A", "ب", "123", "٢٢٢", "2A", "2 2", "!!"])
 def test_longer_lines_and_single_letters_remain(text):
     assert not incidental_ocr_noise(text)
     source = _frame(SID, texts=[(text, .99)])
