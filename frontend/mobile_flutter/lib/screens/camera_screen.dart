@@ -146,6 +146,7 @@ class _CameraScreenState extends State<CameraScreen>
   /// Until then, and on failure, treat streaming as off (local-only).
   bool? _serverMediaStreamingEnabled;
   bool _serverAlertsEnabled = false;
+  String? _alertPollingOwnerId;
   LocalCameraSession? _session;
   OwnerSession? _ownerSession;
   Timer? _expiryTimer;
@@ -238,6 +239,7 @@ class _CameraScreenState extends State<CameraScreen>
     warningDiagnostic('dispatch events=${alerts.length} automatic=${_preferences.automaticWarnings} sound=${_preferences.warningSounds} vibration=${_preferences.vibrateOnWarnings}');
     if (!mounted || _phase != _CameraPhase.active || _ownerSession == null ||
         alerts.isEmpty || !_preferences.automaticWarnings) {
+      warningDiagnostic('dispatch suppressed inactive_or_disabled');
       return;
     }
     final owner = _ownerSession;
@@ -400,6 +402,11 @@ class _CameraScreenState extends State<CameraScreen>
           _streamingConsent = false;
         }
       });
+      warningDiagnostic('capabilities alerts=${caps.proactiveAlertsEnabled}');
+      final owner = _ownerSession;
+      if (owner != null && _phase == _CameraPhase.active && _streamingConsent) {
+        _startAlertPolling(owner);
+      }
     } on CapabilitiesException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -520,17 +527,7 @@ class _CameraScreenState extends State<CameraScreen>
       if (streamViaLiveKit) {
         _holdWakeLock();
         _detectionPoller.start(owner);
-        if (_serverAlertsEnabled) {
-          try {
-            await _sessionDataClient.setProactiveAlertsEnabled(
-              owner,
-              _preferences.automaticWarnings,
-            );
-          } on Object {
-            // Warning delivery is optional and never blocks the camera session.
-          }
-          _alertPoller.start(owner);
-        }
+        _startAlertPolling(owner);
       }
       _revealViewfinder();
     } on LiveKitConnectionException {
@@ -591,6 +588,20 @@ class _CameraScreenState extends State<CameraScreen>
         });
       }
     }
+  }
+
+  void _startAlertPolling(OwnerSession owner) {
+    if (!_serverAlertsEnabled) {
+      warningDiagnostic('poll_not_started capability_disabled');
+      return;
+    }
+    if (_alertPollingOwnerId == owner.sessionId) return;
+    _alertPollingOwnerId = owner.sessionId;
+    // A pending preferences PUT must never postpone the first warning GET.
+    _alertPoller.start(owner);
+    unawaited(_sessionDataClient.setProactiveAlertsEnabled(owner, _preferences.automaticWarnings)
+      .then((_) => warningDiagnostic('preferences_synced enabled=${_preferences.automaticWarnings}'))
+      .catchError((Object error) => warningDiagnostic('preferences_failed ${error.runtimeType}')));
   }
 
   /// Start may be pressed after scrolling (e.g. in landscape); bring the top of
@@ -723,6 +734,7 @@ class _CameraScreenState extends State<CameraScreen>
     _warningHaptics.cancel();
     unawaited(_warningSoundOutput.stop());
     _alertPoller.stop();
+    _alertPollingOwnerId = null;
     _latestObservation = null;
     _observationExpiry?.cancel();
     _latestAlert = null;

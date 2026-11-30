@@ -269,5 +269,7 @@
   "imageStorageExplanation": "Selected images are stored locally on the backend computer for up to 180 seconds. Detected faces are blurred. Face recognition is not performed. Automatic blurring may miss faces. Turn this off during the session to delete stored images.",
   "imageStorageUnavailable": "Image storage is unavailable or disabled on this backend. Camera use can continue.",
   "imageStorageUpdateFailed": "Could not update image-storage consent. Your previous choice remains active. Try again.",
-  "imageStorageRevoked": "Image-storage consent withdrawn. Stored images have been deleted."
+  "imageStorageRevoked": "Image-storage consent withdrawn. Stored images have been deleted.",
+  "settingsTestWarning": "Test warning",
+  "settingsTestWarningFailed": "Could not play the test warning."
 }

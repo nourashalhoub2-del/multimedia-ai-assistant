@@ -148,6 +148,8 @@ class ProactiveAlert {
     required this.announce,
     this.capturedAt,
     this.validUntil,
+    this.severity = 'warning',
+    this.uncertain = false,
   });
 
   final int sequence;
@@ -159,6 +161,8 @@ class ProactiveAlert {
   final bool announce;
   final DateTime? capturedAt;
   final DateTime? validUntil;
+  final String severity;
+  final bool uncertain;
 
   factory ProactiveAlert.fromJson(Map<String, Object?> json, {DateTime? serverTime, Duration roundTrip = Duration.zero}) {
     final captured = DateTime.parse((json['captured_at'] ?? json['timestamp'])! as String).toUtc();
@@ -170,6 +174,8 @@ class ProactiveAlert {
       value: json['value'] as String?,
       timestamp: DateTime.parse(json['timestamp']! as String).toUtc(),
       announce: json['announce'] == true,
+      severity: json['severity'] as String? ?? 'warning',
+      uncertain: json['uncertain'] == true,
       capturedAt: captured,
       validUntil: serverTime == null ? null : DateTime.now().toUtc().add(
           captured.add(const Duration(seconds: 5)).difference(serverTime) - roundTrip),

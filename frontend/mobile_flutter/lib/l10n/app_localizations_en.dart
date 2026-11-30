@@ -854,4 +854,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get imageStorageRevoked =>
       'Image-storage consent withdrawn. Stored images have been deleted.';
+
+  @override
+  String get settingsTestWarning => 'Test warning';
+
+  @override
+  String get settingsTestWarningFailed => 'Could not play the test warning.';
 }

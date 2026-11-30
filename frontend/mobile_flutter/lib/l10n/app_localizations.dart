@@ -1525,6 +1525,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Image-storage consent withdrawn. Stored images have been deleted.'**
   String get imageStorageRevoked;
+
+  /// No description provided for @settingsTestWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Test warning'**
+  String get settingsTestWarning;
+
+  /// No description provided for @settingsTestWarningFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not play the test warning.'**
+  String get settingsTestWarningFailed;
 }
 
 class _AppLocalizationsDelegate

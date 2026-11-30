@@ -35,6 +35,11 @@ class ProactiveAlertAnnouncer {
 
   bool get isAnnouncing => _announcing;
 
+  Future<void> testWarning(String languageCode) => announce([
+    ProactiveAlert(sequence: 0, type: 'closed_door', value: 'test_warning',
+      message: 'Test warning', spokenMessage: 'Test warning', timestamp: _clock(), announce: true),
+  ], enabled: true, languageCode: languageCode);
+
   void cancel() {
     _generation++;
     _announcing = false;
@@ -58,7 +63,10 @@ class ProactiveAlertAnnouncer {
         generation == _generation && (shouldContinue?.call() ?? true);
     bool busy() => _playback.isPlaying || (audioBusy?.call() ?? false);
     final announced = alerts.where((alert) {
-      if (!alert.announce) return false;
+      if (!alert.announce) {
+        warningDiagnostic('dispatch suppressed not_announceable type=${alert.type}');
+        return false;
+      }
       if (alert.type == 'proximity') {
         if (!freshProactiveAlert(alert, _clock())) {
           warningDiagnostic('suppressed stale_or_future'); return false;
@@ -70,7 +78,10 @@ class ProactiveAlertAnnouncer {
       }
       return true;
     }).toList();
-    if (announced.isEmpty || !active()) return;
+    if (announced.isEmpty || !active()) {
+      warningDiagnostic('dispatch suppressed empty_or_cancelled');
+      return;
+    }
     _announcing = true;
     try {
       // Deliver vibration independently: a failed/hung audio player must never
@@ -78,6 +89,7 @@ class ProactiveAlertAnnouncer {
       if (vibrate && haptics != null) {
         for (final alert in announced) {
           if (!active()) return;
+          if (alert.severity == 'information') continue;
           final pattern = warningVibrationPattern(alert);
           if (pattern != null) {
             try {
@@ -93,6 +105,7 @@ class ProactiveAlertAnnouncer {
       if (playSounds && sounds != null && !busy()) {
         for (final alert in announced) {
           if (!active() || busy()) break;
+          if (alert.severity == 'information') continue;
           if (!freshProactiveAlert(alert, _clock())) continue;
           final tone = warningToneForAlert(alert);
           if (tone != null) {
@@ -119,6 +132,7 @@ class ProactiveAlertAnnouncer {
         try {
           await _playback.speakText(spoken, languageCode: languageCode).timeout(speechTimeout);
           warningDiagnostic('speech_complete');
+          warningDiagnostic('dispatch played');
         } catch (error) {
           warningDiagnostic('speech_failed ${error.runtimeType}');
           try { await _playback.stop().timeout(const Duration(seconds: 1)); }
@@ -137,6 +151,9 @@ class ProactiveAlertAnnouncer {
   }
 
   String? _spokenMessage(ProactiveAlert alert, String languageCode) {
+    if (alert.value == 'test_warning') {
+      return languageCode.toLowerCase().startsWith('ar') ? 'تنبيه تجريبي' : 'Test warning';
+    }
     if (alert.type == 'proximity' &&
         languageCode.toLowerCase().startsWith('ar')) {
       final label =
@@ -152,8 +169,10 @@ class ProactiveAlertAnnouncer {
       if (alert.type == 'closed_door') {
         if (alert.value == 'door') return 'باب أمامك.';
         final uncertain =
-            alert.spokenMessage?.toLowerCase().startsWith('maybe') == true;
-        return uncertain ? 'ربما باب مغلق أمامك.' : 'باب مغلق أمامك.';
+            alert.uncertain || alert.spokenMessage?.toLowerCase().startsWith('maybe') == true ||
+            alert.spokenMessage?.toLowerCase().startsWith('possibly') == true;
+        final phrase = alert.value == 'open door' ? 'باب مفتوح أمامك.' : 'باب مغلق أمامك.';
+        return uncertain ? 'ربما $phrase' : phrase;
       }
       if (alert.type == 'new_object' && alert.value != null) {
         final label =

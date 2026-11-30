@@ -11,6 +11,8 @@ import 'package:viewsense_flutter/livekit/livekit_token_client.dart';
 import 'package:viewsense_flutter/screens/camera_screen.dart';
 import 'package:viewsense_flutter/session/capabilities.dart';
 import 'package:viewsense_flutter/session/owner_session.dart';
+import 'package:viewsense_flutter/api/session_data_client.dart';
+import 'package:viewsense_flutter/api/live_detections.dart';
 
 import 'helpers.dart';
 import 'livekit_token_client_test.dart' show FakeJsonHttpTransport;
@@ -204,6 +206,7 @@ Future<void> _pumpCameraScreen(
   required _FakeOwnerSessionGateway sessions,
   CapabilitiesClient? capabilitiesClient,
   LiveKitPublisherController? liveKitPublisher,
+  SessionDataClient? sessionDataClient,
   Locale locale = const Locale('en'),
 }) async {
   await tester.pumpWidget(
@@ -217,6 +220,7 @@ Future<void> _pumpCameraScreen(
           sessionGateway: sessions,
           capabilitiesClient: capabilitiesClient ?? _capabilitiesClient(),
           liveKitPublisher: liveKitPublisher,
+          sessionDataClient: sessionDataClient,
           isActive: true,
         ),
       ),
@@ -226,6 +230,30 @@ Future<void> _pumpCameraScreen(
 }
 
 void main() {
+  testWidgets('pending warning preferences do not prevent the first alert GET', (tester) async {
+    final data = _PendingWarningPreferences();
+    final tokens = FakeJsonHttpTransport()..enqueue(const JsonHttpResponse(statusCode: 200, body: {
+      'token': 'jwt', 'livekit_url': 'wss://lk.example', 'room_name': 'assist-1',
+    }));
+    final publisher = LiveKitPublisherController(tokenClient: LiveKitTokenClient(
+      baseUrl: 'https://backend.example/api/v1/', transport: tokens), roomPort: FakeLiveKitRoomPort());
+    final caps = _capabilitiesReport(streaming: true)..['proactive_alerts_enabled'] = true;
+    await _pumpCameraScreen(tester, gateway: _FakeCameraGateway(_FakeCameraSession()),
+      sessions: _FakeOwnerSessionGateway(), sessionDataClient: data, liveKitPublisher: publisher,
+      capabilitiesClient: _capabilitiesClient(transport: _FakeCapabilitiesGet(caps)));
+    await scrollAndTap(tester, find.byKey(const Key('camera-consent-camera')));
+    await scrollAndTap(tester, find.byKey(const Key('camera-consent-streaming')));
+    await tester.ensureVisible(find.byKey(const Key('camera-start')));
+    await tester.tap(find.byKey(const Key('camera-start')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(data.preferences.isCompleted, isFalse);
+    expect(data.alertGets, 1);
+    expect(data.cursors, [0]);
+    data.preferences.complete();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
   group('image-storage consent', () {
     for (final mode in ['missing', 'disabled', 'enabled', 'failed']) {
       testWidgets('default off with $mode capability', (tester) async {
@@ -1118,4 +1146,20 @@ void main() {
       expect(find.text('Session permissions'), findsOneWidget);
     });
   });
+}
+
+class _PendingWarningPreferences extends SessionDataClient {
+  final preferences = Completer<void>();
+  int alertGets = 0;
+  final cursors = <int>[];
+  @override
+  Future<void> setProactiveAlertsEnabled(OwnerSession session, bool enabled) => preferences.future;
+  @override
+  Future<LiveObservation?> latestObservation(OwnerSession session) async => null;
+  @override
+  Future<ProactiveAlertBatch> listProactiveAlerts(OwnerSession session, {int afterSequence = 0}) async {
+    alertGets++;
+    cursors.add(afterSequence);
+    return ProactiveAlertBatch(alerts: [], nextSequence: 0, enabled: true);
+  }
 }

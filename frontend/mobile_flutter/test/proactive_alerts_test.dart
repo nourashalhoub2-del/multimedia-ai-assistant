@@ -4,6 +4,9 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:viewsense_flutter/api/session_data_client.dart';
+import 'package:viewsense_flutter/api/proactive_alert_poller.dart';
+import 'package:viewsense_flutter/api/live_detections.dart';
+import 'package:viewsense_flutter/session/owner_session.dart';
 import 'package:viewsense_flutter/l10n/app_localizations.dart';
 import 'package:viewsense_flutter/localization/locale_controller.dart';
 import 'package:viewsense_flutter/localization/detector_label_localizer.dart';
@@ -16,6 +19,48 @@ import 'package:viewsense_flutter/speech/warning_sounds.dart';
 import 'package:viewsense_flutter/widgets/proactive_alert_banner.dart';
 
 void main() {
+  for (final language in ['en', 'ar']) {
+    testWidgets('Settings $language test warning uses the production announcer', (tester) async {
+      final events = <String>[];
+      final playback = _Playback(events: events);
+      final haptics = _Haptics();
+      final announcer = ProactiveAlertAnnouncer(playback, sounds: _Sounds(events), haptics: haptics);
+      await tester.pumpWidget(LocaleScope(controller: LocaleController(Locale(language)),
+        child: MaterialApp(locale: Locale(language),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: SettingsScreen(warningAnnouncer: announcer)))));
+      final button = find.byKey(const Key('settings-test-warning'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(events, ['tone:door', 'speak']);
+      expect(haptics.patterns, [WarningVibrationPattern.doorTwoShort]);
+      expect(playback.spoken, [language == 'ar' ? 'ar:تنبيه تجريبي' : 'en:Test warning']);
+    });
+  }
+  test('warning polling recovers after a hung GET without losing the cursor', () async {
+    var calls = 0;
+    final cursors = <int>[];
+    final delivered = <ProactiveAlert>[];
+    void Function()? tick;
+    final poller = ProactiveAlertPoller((session, {int afterSequence = 0}) async {
+      cursors.add(afterSequence);
+      if (++calls == 1) return Completer<ProactiveAlertBatch>().future;
+      return ProactiveAlertBatch(alerts: [ProactiveAlert(sequence: 1, type: 'wall',
+        message: 'Wall close ahead.', timestamp: DateTime.now(), announce: true)], nextSequence: 1, enabled: true);
+    }, delivered.addAll, requestTimeout: const Duration(milliseconds: 10),
+      schedule: (_, callback) { tick = callback; return _PollHandle(); });
+    poller.start(OwnerSession(sessionId: 'test-session', accessToken: 'test',
+      expiresAt: DateTime.now().add(const Duration(hours: 1)),
+      consent: const SessionConsent(camera: true, microphone: false, liveStream: true)));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    tick!();
+    await Future<void>.delayed(Duration.zero);
+    expect(cursors, [0, 0]);
+    expect(delivered.single.announce, isTrue);
+    poller.stop();
+  });
   for (final type in ['closed_door', 'wall', 'sign']) {
     for (final busy in [false, true]) {
       test('$type when busy=$busy delivers expected speech sound and vibration', () async {
@@ -366,6 +411,11 @@ class _Playback implements AnswerPlaybackPort {
 
   @override
   Future<void> stop() async {}
+}
+
+class _PollHandle implements PollingHandle {
+  @override
+  void cancel() {}
 }
 
 class _HungPlayback extends _Playback {

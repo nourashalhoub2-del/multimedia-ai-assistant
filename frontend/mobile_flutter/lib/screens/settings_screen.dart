@@ -7,6 +7,11 @@ import '../session/capabilities.dart';
 import '../settings/app_preferences.dart';
 import '../theme/app_colors.dart';
 import '../widgets/screen_layout.dart';
+import '../speech/answer_playback.dart';
+import '../speech/answer_playback_port.dart';
+import '../speech/proactive_alert_announcer.dart';
+import '../speech/warning_sounds.dart';
+import '../platform/warning_haptics.dart';
 
 /// Must match `applicationId` in android/app/build.gradle.kts.
 const String kAndroidApplicationId = 'com.viewsense.flutterdev';
@@ -17,12 +22,16 @@ class SettingsScreen extends StatelessWidget {
     this.capabilitiesClient,
     this.preferences,
     this.onOpenHelp,
+    this.answerPlayback,
+    this.warningAnnouncer,
   });
 
   /// Injected in tests; defaults to the configured backend address.
   final CapabilitiesClient? capabilitiesClient;
   final AppPreferences? preferences;
   final VoidCallback? onOpenHelp;
+  final AnswerPlaybackPort? answerPlayback;
+  final ProactiveAlertAnnouncer? warningAnnouncer;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +58,8 @@ class SettingsScreen extends StatelessWidget {
         const _LanguagePanel(),
         const SizedBox(height: 20),
         _PreferencesPanel(preferences: preferences),
+        const SizedBox(height: 16),
+        _TestWarningButton(playback: answerPlayback, announcer: warningAnnouncer),
         const SizedBox(height: 20),
         _Panel(
           children: [
@@ -90,6 +101,55 @@ class SettingsScreen extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+class _TestWarningButton extends StatefulWidget {
+  const _TestWarningButton({this.playback, this.announcer});
+  final AnswerPlaybackPort? playback;
+  final ProactiveAlertAnnouncer? announcer;
+  @override
+  State<_TestWarningButton> createState() => _TestWarningButtonState();
+}
+
+class _TestWarningButtonState extends State<_TestWarningButton> {
+  late final AnswerPlaybackPort _playback = widget.playback ?? AnswerPlayback();
+  final _sounds = SystemWarningSoundOutput();
+  final _haptics = SystemWarningHaptics();
+  late final _announcer = widget.announcer ?? ProactiveAlertAnnouncer(_playback,
+    sounds: _sounds, haptics: _haptics);
+  bool _running = false;
+  bool _failed = false;
+
+  Future<void> _test() async {
+    setState(() { _running = true; _failed = false; });
+    try {
+      await _announcer.testWarning(Localizations.localeOf(context).languageCode);
+    } on Object {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _running = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.announcer == null) _announcer.cancel();
+    _haptics.cancel();
+    _sounds.dispose();
+    if (widget.playback == null && widget.announcer == null) (_playback as AnswerPlayback).dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(children: [
+      FilledButton.icon(key: const Key('settings-test-warning'),
+        onPressed: _running ? null : _test,
+        icon: const Icon(Icons.volume_up_outlined), label: Text(l10n.settingsTestWarning)),
+      if (_failed) Semantics(liveRegion: true, child: Text(l10n.settingsTestWarningFailed)),
+    ]);
   }
 }
 

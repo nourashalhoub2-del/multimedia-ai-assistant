@@ -841,4 +841,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get imageStorageRevoked =>
       'سُحبت الموافقة على حفظ الصور وحُذفت الصور المحفوظة.';
+
+  @override
+  String get settingsTestWarning => 'تنبيه تجريبي';
+
+  @override
+  String get settingsTestWarningFailed => 'تعذر تشغيل التنبيه التجريبي.';
 }

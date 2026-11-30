@@ -10,6 +10,7 @@ import '../livekit/livekit_publisher.dart';
 import '../session/active_owner_session.dart';
 import '../session/owner_session.dart';
 import '../settings/app_preferences.dart';
+import '../speech/answer_playback.dart';
 
 enum AppTab { assist, history, settings }
 
@@ -30,11 +31,13 @@ class _AppShellState extends State<AppShell> {
   final LiveKitPublisherController _liveKitPublisher =
       LiveKitPublisherController();
   final AppPreferences _preferences = AppPreferences();
+  final AnswerPlayback _answerPlayback = AnswerPlayback();
 
   @override
   void dispose() {
     _liveKitPublisher.dispose();
     _preferences.dispose();
+    _answerPlayback.dispose();
     _activeOwnerSession.dispose();
     super.dispose();
   }
@@ -68,6 +71,7 @@ class _AppShellState extends State<AppShell> {
               onOwnerSessionChanged: (session) =>
                   _activeOwnerSession.value = session,
               preferences: _preferences,
+              answerPlayback: _answerPlayback,
               onOpenHelp: _openHelp,
               isActive: _current == AppTab.assist,
             ),
@@ -75,7 +79,8 @@ class _AppShellState extends State<AppShell> {
               liveKitPublisher: _liveKitPublisher,
               onOpenAssist: () => _select(AppTab.assist),
             ),
-            SettingsScreen(preferences: _preferences, onOpenHelp: _openHelp),
+            SettingsScreen(preferences: _preferences, onOpenHelp: _openHelp,
+              answerPlayback: _answerPlayback),
           ],
         ),
         bottomNavigationBar: NavigationBar(
