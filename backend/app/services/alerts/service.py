@@ -19,6 +19,8 @@ give directions.
 
 from __future__ import annotations
 
+import json
+import logging
 import threading
 import unicodedata
 from collections import deque
@@ -32,6 +34,8 @@ from app.schemas.alerts import AlertEvent, AlertType
 from app.schemas.evidence import FrameEvidence
 from app.services.alerts.change import FrameSignature, change_score, frame_signature
 from app.services.alerts.door import DoorPromptScorer
+
+logger = logging.getLogger(__name__)
 
 TEMPLATES: dict[tuple[AlertType, bool], str] = {
     ("proximity", True): "Large {value} in camera view. Distance unknown.",
@@ -273,9 +277,26 @@ class ProactiveAlertService:
             if signature is not None:
                 state.signature = signature
 
-            if not state.enabled:
-                return proximity_events
-            return proximity_events + self._emit(state, evidence, candidates, now)
+            emitted = self._emit(state, evidence, candidates, now) if state.enabled else []
+            trace = {
+                "frame_id": str(evidence.frame_id), "enabled": state.enabled,
+                "detections": [{"label": d.label, "confidence": d.confidence,
+                    "area": (d.bbox.x_max-d.bbox.x_min)*(d.bbox.y_max-d.bbox.y_min),
+                    "height": d.bbox.y_max-d.bbox.y_min,
+                    "door_confidence_pass": d.confidence >= p.detector_closed_door_min_confidence,
+                    "door_size_pass": self._door_is_close(d.bbox),
+                    "wall_confidence_pass": d.confidence >= p.min_confidence,
+                    "wall_size_pass": (d.bbox.x_max-d.bbox.x_min)*(d.bbox.y_max-d.bbox.y_min) >= 0.60,
+                    "warning_label": _norm(d.label) in {"door", "closed door", "wall"} | self._obstacle_labels,
+                    } for d in evidence.detections],
+                "sign_keywords": list(signs),
+                "candidates": [{"type": c[0], "confidence": c[3],
+                    "decision": "emitted" if any(e.dedup_key == f"{c[0]}:{c[1]}" for e in emitted)
+                    else "cooldown" if state.enabled else "disabled"} for c in candidates],
+                "emitted": [e.alert_type for e in proximity_events + emitted],
+            }
+            logger.debug("proactive_alert_frame %s", json.dumps(trace, ensure_ascii=False))
+            return proximity_events + emitted
 
     def observe_door(self, evidence: FrameEvidence) -> list[AlertEvent]:
         """Evaluate fresh warnings while citing the retained near-duplicate frame."""
