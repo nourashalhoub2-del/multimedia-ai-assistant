@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,8 @@ import 'package:viewsense_flutter/session/capabilities.dart';
 import 'package:viewsense_flutter/session/owner_session.dart';
 import 'package:viewsense_flutter/api/session_data_client.dart';
 import 'package:viewsense_flutter/api/live_detections.dart';
+import 'package:viewsense_flutter/speech/proactive_alert_announcer.dart';
+import 'package:viewsense_flutter/speech/answer_playback_port.dart';
 
 import 'helpers.dart';
 import 'livekit_token_client_test.dart' show FakeJsonHttpTransport;
@@ -207,6 +210,7 @@ Future<void> _pumpCameraScreen(
   CapabilitiesClient? capabilitiesClient,
   LiveKitPublisherController? liveKitPublisher,
   SessionDataClient? sessionDataClient,
+  ProactiveAlertAnnouncer? warningAnnouncer,
   Locale locale = const Locale('en'),
 }) async {
   await tester.pumpWidget(
@@ -221,6 +225,7 @@ Future<void> _pumpCameraScreen(
           capabilitiesClient: capabilitiesClient ?? _capabilitiesClient(),
           liveKitPublisher: liveKitPublisher,
           sessionDataClient: sessionDataClient,
+          warningAnnouncer: warningAnnouncer,
           isActive: true,
         ),
       ),
@@ -230,6 +235,36 @@ Future<void> _pumpCameraScreen(
 }
 
 void main() {
+  testWidgets('warning banner stays above controls and expires after three seconds', (tester) async {
+    final tokens = FakeJsonHttpTransport()..enqueue(const JsonHttpResponse(statusCode: 200, body: {
+      'token': 'jwt', 'livekit_url': 'wss://lk.example', 'room_name': 'assist-1',
+    }));
+    final publisher = LiveKitPublisherController(tokenClient: LiveKitTokenClient(
+      baseUrl: 'https://backend.example/api/v1/', transport: tokens), roomPort: FakeLiveKitRoomPort());
+    final caps = _capabilitiesReport(streaming: true)..['proactive_alerts_enabled'] = true;
+    await _pumpCameraScreen(tester, gateway: _FakeCameraGateway(_FakeCameraSession()),
+      sessions: _FakeOwnerSessionGateway(), sessionDataClient: _BannerAlerts(), liveKitPublisher: publisher,
+      warningAnnouncer: ProactiveAlertAnnouncer(_BannerPlayback()),
+      capabilitiesClient: _capabilitiesClient(transport: _FakeCapabilitiesGet(caps)));
+    await scrollAndTap(tester, find.byKey(const Key('camera-consent-camera')));
+    await scrollAndTap(tester, find.byKey(const Key('camera-consent-streaming')));
+    await tester.ensureVisible(find.byKey(const Key('camera-start')));
+    await tester.tap(find.byKey(const Key('camera-start')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final banner = find.byKey(const Key('automatic-warning-banner'));
+    expect(banner, findsOneWidget);
+    final box = tester.getRect(banner);
+    for (final key in ['camera-stop', 'camera-read-text', 'voice-hold-to-ask']) {
+      expect(box.overlaps(tester.getRect(find.byKey(Key(key)))), isFalse);
+    }
+    await tester.pump(const Duration(milliseconds: 2600));
+    expect(banner, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(banner, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
   testWidgets('pending warning preferences do not prevent the first alert GET', (tester) async {
     final data = _PendingWarningPreferences();
     final tokens = FakeJsonHttpTransport()..enqueue(const JsonHttpResponse(statusCode: 200, body: {
@@ -1162,4 +1197,24 @@ class _PendingWarningPreferences extends SessionDataClient {
     cursors.add(afterSequence);
     return ProactiveAlertBatch(alerts: [], nextSequence: 0, enabled: true);
   }
+}
+
+class _BannerAlerts extends _PendingWarningPreferences {
+  @override
+  Future<void> setProactiveAlertsEnabled(OwnerSession session, bool enabled) async {}
+  @override
+  Future<ProactiveAlertBatch> listProactiveAlerts(OwnerSession session, {int afterSequence = 0}) async =>
+    ProactiveAlertBatch(alerts: ++alertGets == 1 ? [ProactiveAlert(sequence: 1, type: 'closed_door', value: 'door',
+      message: 'Door ahead.', timestamp: DateTime.now(), announce: true)] : [], nextSequence: 1, enabled: true);
+}
+
+class _BannerPlayback implements AnswerPlaybackPort {
+  @override
+  bool get isPlaying => false;
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> playWav(Uint8List wav) async {}
+  @override
+  Future<void> speakText(String text, {required String languageCode}) async {}
 }

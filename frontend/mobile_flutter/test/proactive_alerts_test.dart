@@ -48,6 +48,22 @@ void main() {
       expect(tester.getSemantics(find.byType(ProactiveAlertBanner)).flagsCollection.isLiveRegion, isTrue);
     });
   }
+  for (final language in ['en', 'ar']) {
+    testWidgets('warning banner $language is red high contrast and localized', (tester) async {
+      final alert = ProactiveAlert(sequence: 1, type: 'closed_door', value: 'closed door',
+        message: 'Closed door ahead.', timestamp: DateTime.now(), announce: true);
+      await tester.pumpWidget(MaterialApp(locale: Locale(language),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: ProactiveAlertBanner(alert: alert))));
+      final container = tester.widget<Container>(find.byKey(const Key('automatic-warning-banner')));
+      expect((container.decoration as BoxDecoration).color, const Color(0xFFB71C1C));
+      final phrase = language == 'ar' ? 'باب مغلق أمامك.' : 'Closed door ahead.';
+      expect(find.text(phrase), findsOneWidget);
+      expect(tester.widget<Text>(find.text(phrase)).style?.color, Colors.white);
+      expect(Directionality.of(tester.element(find.text(phrase))), language == 'ar' ? TextDirection.rtl : TextDirection.ltr);
+    });
+  }
   test('GET response preserves announce and enabled through polling to output and advances cursor once', () async {
     final previousPrint = debugPrint;
     final diagnostics = <String>[];
@@ -437,7 +453,7 @@ void main() {
 
     expect(find.byKey(const Key('automatic-warning-banner')), findsOneWidget);
     expect(find.text('Warning'), findsOneWidget);
-    expect(find.text('Possibly a closed door ahead.'), findsOneWidget);
+    expect(find.text('Door ahead.'), findsOneWidget);
     final semantics = tester.getSemantics(find.byType(ProactiveAlertBanner));
     expect(semantics.label, contains('Warning'));
   });

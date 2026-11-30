@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/session_data_client.dart';
 import '../l10n/app_localizations.dart';
+import '../localization/alert_message_localizer.dart';
 
 class ProactiveAlertBanner extends StatelessWidget {
   const ProactiveAlertBanner({super.key, required this.alert});
@@ -14,20 +15,23 @@ class ProactiveAlertBanner extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final information = alert.severity == 'information';
     final title = information ? l10n.automaticInformationTitle : l10n.automaticWarningTitle;
+    final message = localizedAlertMessage(alert, Localizations.localeOf(context).languageCode);
+    const warningRed = Color(0xFFB71C1C);
+    final foreground = information ? colors.onSurface : Colors.white;
     return Semantics(
       liveRegion: true,
       label:
-          '$title: ${alert.message}',
+          '$title: $message',
       child: Container(
         key: const Key('automatic-warning-banner'),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: colors.primaryContainer,
+          color: information ? colors.surfaceContainerHighest : warningRed,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Row(
           children: [
-            Icon(information ? Icons.info_outline : Icons.warning_amber_rounded, color: colors.primary),
+            Icon(information ? Icons.info_outline : Icons.warning_amber_rounded, color: foreground, size: 32),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -35,10 +39,10 @@ class ProactiveAlertBanner extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: Theme.of(context).textTheme.titleMedium,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(color: foreground, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 4),
-                  Text(alert.message),
+                  Text(message, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: foreground)),
                 ],
               ),
             ),

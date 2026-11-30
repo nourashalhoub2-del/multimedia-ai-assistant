@@ -66,6 +66,7 @@ class CameraScreen extends StatefulWidget {
     this.onOwnerSessionChanged,
     this.onOpenHelp,
     this.isActive = true,
+    this.warningAnnouncer,
   });
 
   final LocalCameraGateway? gateway;
@@ -82,6 +83,7 @@ class CameraScreen extends StatefulWidget {
   final ValueChanged<OwnerSession?>? onOwnerSessionChanged;
   final VoidCallback? onOpenHelp;
   final bool isActive;
+  final ProactiveAlertAnnouncer? warningAnnouncer;
 
   @override
   State<CameraScreen> createState() => _CameraScreenState();
@@ -114,7 +116,7 @@ class _CameraScreenState extends State<CameraScreen>
   late final bool _ownsPreferences = widget.preferences == null;
   late final LiveDetectionPoller _detectionPoller;
   late final ProactiveAlertPoller _alertPoller;
-  late final ProactiveAlertAnnouncer _alertAnnouncer = ProactiveAlertAnnouncer(
+  late final ProactiveAlertAnnouncer _alertAnnouncer = widget.warningAnnouncer ?? ProactiveAlertAnnouncer(
     _answerPlayback,
     haptics: _warningHaptics,
     sounds: _warningSoundOutput,
@@ -151,6 +153,7 @@ class _CameraScreenState extends State<CameraScreen>
   OwnerSession? _ownerSession;
   Timer? _expiryTimer;
   Timer? _observationExpiry;
+  Timer? _alertBannerExpiry;
   _CameraPhase _phase = _CameraPhase.consent;
   SessionFailure? _sessionFailure;
   Duration? _retryAfter;
@@ -246,7 +249,14 @@ class _CameraScreenState extends State<CameraScreen>
     final announced = alerts.where((alert) => alert.announce &&
         freshProactiveAlert(alert, DateTime.now())).toList();
     if (announced.isEmpty) { warningDiagnostic('suppressed no_fresh_announceable_event'); return; }
-    setState(() => _latestAlert = announced.last);
+    final display = announced.lastWhere((alert) => alert.severity == 'warning', orElse: () => announced.last);
+    if (_latestAlert?.severity != 'warning' || display.severity == 'warning') {
+      _alertBannerExpiry?.cancel();
+      setState(() => _latestAlert = display);
+      _alertBannerExpiry = Timer(const Duration(seconds: 3), () {
+        if (mounted && identical(_latestAlert, display)) setState(() => _latestAlert = null);
+      });
+    }
     unawaited(
       _alertAnnouncer
           .announce(
@@ -279,11 +289,6 @@ class _CameraScreenState extends State<CameraScreen>
     }
     setState(() {
       _latestObservation = current;
-      if (_latestAlert?.type == 'proximity' && (current == null ||
-          !freshWarningObservation(current, DateTime.now()) ||
-          !current.detections.any(largeInView))) {
-        _latestAlert = null;
-      }
     });
     if (_announceObjects && current != null) {
       unawaited(_announceNewEvidence(current));
@@ -738,6 +743,7 @@ class _CameraScreenState extends State<CameraScreen>
     _latestObservation = null;
     _observationExpiry?.cancel();
     _latestAlert = null;
+    _alertBannerExpiry?.cancel();
     _announcementDeduplicator.clear();
     _textAnnouncementDeduplicator.clear();
     unawaited(_answerPlayback.stop());
@@ -896,6 +902,7 @@ class _CameraScreenState extends State<CameraScreen>
 
   @override
   void dispose() {
+    _alertBannerExpiry?.cancel();
     _observationExpiry?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _preferences.removeListener(_handlePreferencesChanged);
@@ -918,7 +925,11 @@ class _CameraScreenState extends State<CameraScreen>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return ScreenLayout(
+    return Column(children: [
+      if (_latestAlert case final alert?)
+        SafeArea(bottom: false, child: Padding(padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 0),
+          child: ProactiveAlertBanner(alert: alert))),
+      Expanded(child: ScreenLayout(
       children: [
         Row(
           children: [
@@ -941,7 +952,8 @@ class _CameraScreenState extends State<CameraScreen>
         else
           _buildConsentPanel(context),
       ],
-    );
+      )),
+    ]);
   }
 
   Widget _buildActivePreview(BuildContext context) {
@@ -1119,10 +1131,6 @@ class _CameraScreenState extends State<CameraScreen>
           icon: const Icon(Icons.refresh),
           label: Text(l10n.cameraStartAgain),
         ),
-      ],
-      if (_latestAlert case final alert?) ...[
-        const SizedBox(height: 16),
-        ProactiveAlertBanner(alert: alert),
       ],
       ValueListenableBuilder<OperatorMessage?>(
         valueListenable: _liveKitPublisher.operatorInboxMessage,
