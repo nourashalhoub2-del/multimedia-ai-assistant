@@ -116,6 +116,12 @@ abstract class AppLocalizations {
   /// **'ViewSense. Visual voice assistant.'**
   String get appHeaderSemantics;
 
+  /// Screen reader label for the ViewSense logo image.
+  ///
+  /// In en, this message translates to:
+  /// **'ViewSense logo'**
+  String get appLogoSemantics;
+
   /// No description provided for @navHome.
   ///
   /// In en, this message translates to:

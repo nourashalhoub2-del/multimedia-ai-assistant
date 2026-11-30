@@ -19,6 +19,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appHeaderSemantics => 'ViewSense. مساعد صوتي بصري.';
 
   @override
+  String get appLogoSemantics => 'شعار ViewSense';
+
+  @override
   String get navHome => 'الرئيسية';
 
   @override

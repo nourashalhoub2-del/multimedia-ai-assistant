@@ -6,6 +6,8 @@
   "appSubtitle": "Visual voice assistant",
   "appHeaderSemantics": "ViewSense. Visual voice assistant.",
   "@appHeaderSemantics": { "description": "Screen reader label for the Home header (name plus subtitle)." },
+  "appLogoSemantics": "ViewSense logo",
+  "@appLogoSemantics": { "description": "Screen reader label for the ViewSense logo image." },
 
   "navHome": "Home",
   "navAssist": "Assist",

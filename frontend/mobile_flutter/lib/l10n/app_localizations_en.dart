@@ -19,6 +19,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appHeaderSemantics => 'ViewSense. Visual voice assistant.';
 
   @override
+  String get appLogoSemantics => 'ViewSense logo';
+
+  @override
   String get navHome => 'Home';
 
   @override

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../widgets/app_logo.dart';
 import '../widgets/screen_layout.dart';
 
 class HelpScreen extends StatelessWidget {
@@ -25,6 +26,13 @@ class HelpScreen extends StatelessWidget {
       appBar: AppBar(title: Text(l10n.helpButton)),
       body: ScreenLayout(
         children: [
+          const Align(
+            // Aligns with the heading's start edge (right in Arabic); the
+            // logo image itself is not mirrored.
+            alignment: AlignmentDirectional.centerStart,
+            child: AppLogo(key: Key('help-logo'), width: 72),
+          ),
+          const SizedBox(height: 12),
           ScreenHeading(l10n.helpTitle),
           const SizedBox(height: 20),
           for (var index = 0; index < steps.length; index++)

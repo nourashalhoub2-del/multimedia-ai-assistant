@@ -34,7 +34,7 @@ import '../widgets/consent_sheet.dart';
 import '../widgets/detection_overlay.dart';
 import '../widgets/proactive_alert_banner.dart';
 import '../widgets/viewer_grant_dialog.dart';
-import '../widgets/viewsense_logo_mark.dart';
+import '../widgets/app_logo.dart';
 import '../widgets/voice_question_panel.dart';
 
 /// Layout width given to the plugin preview before BoxFit.cover scales it.
@@ -1112,7 +1112,7 @@ class _CameraScreenState extends State<CameraScreen>
                               alignment: AlignmentDirectional.centerEnd,
                               child: _helpButton(l10n, onCamera: false),
                             ),
-                            const Center(child: ViewSenseLogoMark(width: 96)),
+                            const Center(child: AppLogo(width: 112)),
                             const SizedBox(height: AppSpace.m),
                             Semantics(
                               header: true,
