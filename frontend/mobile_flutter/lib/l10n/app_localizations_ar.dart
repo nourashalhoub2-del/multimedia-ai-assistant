@@ -747,7 +747,8 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get assistStartHint => 'يبدأ جلسة الكاميرا بالأذونات المحددة أعلاه.';
+  String get assistStartHint =>
+      'يشغّل الكاميرا. في المرة الأولى تختار الأذونات.';
 
   @override
   String get assistStopHint => 'يوقف الكاميرا وينهي هذه الجلسة.';
@@ -850,4 +851,192 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsTestWarningFailed => 'تعذر تشغيل التنبيه التجريبي.';
+
+  @override
+  String get startLine => 'وجّه الكاميرا واسأل عمّا أمامك.';
+
+  @override
+  String get startEasyModeHint =>
+      'زر سؤال كبير جداً، وأزرار كبيرة، وكل شيء يُقرأ بصوت عالٍ.';
+
+  @override
+  String get consentSheetIntro =>
+      'اختر ما يمكن لـ ViewSense استخدامه. يمكنك تغيير ذلك لاحقاً من الإعدادات، الخصوصية.';
+
+  @override
+  String get consentSheetStart => 'السماح والبدء';
+
+  @override
+  String get consentSheetStartHint => 'يحفظ هذه الخيارات ويشغّل الكاميرا.';
+
+  @override
+  String get consentSheetCancel => 'ليس الآن';
+
+  @override
+  String get statusConnecting => 'جارٍ الاتصال…';
+
+  @override
+  String get statusNotConnected => 'غير متصل';
+
+  @override
+  String get describeButton => 'وصف';
+
+  @override
+  String get describeHint =>
+      'يصف المشهد في إجابة واحدة: الأشياء والنص والألوان.';
+
+  @override
+  String get describeQuestion => 'صف ما أمامي.';
+
+  @override
+  String get describeTitle => 'وصف المشهد';
+
+  @override
+  String get describeWorking => 'جارٍ الوصف…';
+
+  @override
+  String get describeFailed => 'لا أستطيع وصف المشهد الآن. حاول مرة أخرى.';
+
+  @override
+  String get describeNeedsStream =>
+      'يحتاج الوصف إلى البث المباشر. فعّل البث المباشر من الإعدادات، الخصوصية، ثم اضغط ابدأ مرة أخرى.';
+
+  @override
+  String describeOneColour(String colour) {
+    return 'اللون الرئيسي: $colour.';
+  }
+
+  @override
+  String describeTwoColours(String primary, String secondary) {
+    return 'الألوان الرئيسية: $primary و$secondary.';
+  }
+
+  @override
+  String get colourBlack => 'أسود';
+
+  @override
+  String get colourWhite => 'أبيض';
+
+  @override
+  String get colourGrey => 'رمادي';
+
+  @override
+  String get colourBrown => 'بني';
+
+  @override
+  String get colourPink => 'وردي';
+
+  @override
+  String get colourRed => 'أحمر';
+
+  @override
+  String get colourOrange => 'برتقالي';
+
+  @override
+  String get colourYellow => 'أصفر';
+
+  @override
+  String get colourGreen => 'أخضر';
+
+  @override
+  String get colourBlue => 'أزرق';
+
+  @override
+  String get colourPurple => 'بنفسجي';
+
+  @override
+  String get answerRepeat => 'إعادة';
+
+  @override
+  String get answerRepeatHint => 'يقرأ الإجابة مرة أخرى.';
+
+  @override
+  String get answerClose => 'إغلاق';
+
+  @override
+  String get answerCloseHint => 'يخفي الإجابة. يمكنك أيضاً سحبها للأسفل.';
+
+  @override
+  String get easyModeTitle => 'الوضع السهل';
+
+  @override
+  String get settingsDisplayTitle => 'العرض وسهولة الاستخدام';
+
+  @override
+  String get settingsThemeTitle => 'المظهر';
+
+  @override
+  String get themeSystem => 'حسب النظام';
+
+  @override
+  String get themeLight => 'فاتح';
+
+  @override
+  String get themeDark => 'داكن';
+
+  @override
+  String get settingsHighContrast => 'تباين عالٍ';
+
+  @override
+  String get settingsHighContrastHint => 'ألوان وحدود أقوى.';
+
+  @override
+  String get settingsTextSize => 'حجم النص';
+
+  @override
+  String get textSizeNormal => 'عادي';
+
+  @override
+  String get textSizeLarge => 'كبير';
+
+  @override
+  String get textSizeExtraLarge => 'كبير جداً';
+
+  @override
+  String get settingsShowBoxes => 'إظهار المربعات';
+
+  @override
+  String get settingsShowBoxesHint =>
+      'يرسم مربعات رفيعة حول الأشياء المكتشفة على صورة الكاميرا.';
+
+  @override
+  String get settingsSpeechTitle => 'الكلام';
+
+  @override
+  String get settingsWarningsTitle => 'التنبيهات';
+
+  @override
+  String get settingsPrivacyApplyNext =>
+      'تُطبَّق تغييرات الميكروفون والبث المباشر عند الضغط على ابدأ في المرة القادمة.';
+
+  @override
+  String get settingsReviewPermissions => 'اسألني مرة أخرى عند البدء القادم';
+
+  @override
+  String get settingsReviewPermissionsHint =>
+      'يعرض نافذة الأذونات عند الضغط على ابدأ في المرة القادمة.';
+
+  @override
+  String get settingsSessionLabel => 'أذونات الجلسة';
+
+  @override
+  String get settingsConnectionSection => 'الاتصال';
+
+  @override
+  String get settingsHelpTitle => 'الإرشادات';
+
+  @override
+  String get settingsKeptInMemory => 'تُحفظ هذه الإعدادات حتى إغلاق التطبيق.';
+
+  @override
+  String get shareNeedsSession =>
+      'ابدأ جلسة في المساعدة لمشاركتها مع لوحة المتابعة.';
+
+  @override
+  String get helpStepDescribe =>
+      'اضغط وصف لتسمع وصفاً كاملاً لما تراه الكاميرا: الأشياء والنص والألوان.';
+
+  @override
+  String get helpStepEasyMode =>
+      'فعّل الوضع السهل من شاشة البدء أو من الإعدادات لزر سؤال كبير جداً وأزرار أكبر.';
 }

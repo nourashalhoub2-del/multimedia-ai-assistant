@@ -8,7 +8,8 @@ void main() {
     await pumpApp(tester);
 
     expect(find.text('Assist'), findsWidgets);
-    expect(find.text('Session permissions'), findsOneWidget);
+    expect(assistStartScreen, findsOneWidget);
+    expect(find.byKey(const Key('camera-start')), findsOneWidget);
     expect(find.byType(NavigationDestination), findsNWidgets(3));
     expect(_selectedIndex(tester), 0);
     expect(find.text('Assistant not connected yet'), findsNothing);
@@ -45,7 +46,7 @@ void main() {
     );
 
     await tapTab(tester, 'nav-assist');
-    expect(find.text('Session permissions'), findsOneWidget);
+    expect(assistStartScreen, findsOneWidget);
   });
 
   testWidgets('advanced backend status is collapsed by default', (

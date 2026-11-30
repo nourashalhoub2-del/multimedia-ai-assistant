@@ -5,53 +5,84 @@ import 'app_colors.dart';
 /// Minimum interactive size used across the app (Android accessibility guideline).
 const double kMinTouchTarget = 56;
 
-ThemeData buildAppTheme() {
-  const colorScheme = ColorScheme(
-    brightness: Brightness.light,
-    primary: AppColors.accentText,
-    onPrimary: AppColors.raised,
-    primaryContainer: AppColors.accentSoft,
-    onPrimaryContainer: AppColors.text,
-    secondary: AppColors.surface,
-    onSecondary: AppColors.textOnDark,
-    error: Color(0xFFB3261E),
-    onError: AppColors.raised,
-    surface: AppColors.background,
-    onSurface: AppColors.text,
-    onSurfaceVariant: AppColors.textMuted,
-    surfaceContainer: AppColors.raised,
-    outline: AppColors.border,
+/// Builds the app theme from one [AppPalette]. Light is the default so
+/// existing callers keep the original look.
+ThemeData buildAppTheme({
+  Brightness brightness = Brightness.light,
+  bool highContrast = false,
+}) {
+  final p = AppPalette.of(brightness, highContrast: highContrast);
+  final colorScheme = ColorScheme(
+    brightness: p.brightness,
+    primary: p.primary,
+    onPrimary: p.onPrimary,
+    primaryContainer: p.primarySoft,
+    onPrimaryContainer: p.onPrimarySoft,
+    secondary: p.navy,
+    onSecondary: p.onNavy,
+    error: p.danger,
+    onError: p.onDanger,
+    surface: p.background,
+    onSurface: p.text,
+    onSurfaceVariant: p.textMuted,
+    surfaceContainer: p.card,
+    surfaceContainerHighest: p.primarySoft,
+    outline: p.border,
   );
 
   final base = ThemeData(useMaterial3: true, colorScheme: colorScheme);
   final textTheme = base.textTheme.apply(
-    bodyColor: AppColors.text,
-    displayColor: AppColors.text,
+    bodyColor: p.text,
+    displayColor: p.text,
+  );
+  final cardShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(kCardRadius),
+    side: BorderSide(color: p.border, width: highContrast ? 2 : 1),
   );
 
   return base.copyWith(
-    scaffoldBackgroundColor: AppColors.background,
+    scaffoldBackgroundColor: p.background,
+    // Clear hierarchy: headline (screen title), title (section), body, caption.
     textTheme: textTheme.copyWith(
       headlineMedium: textTheme.headlineMedium?.copyWith(
         fontWeight: FontWeight.w800,
       ),
       titleLarge: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+      titleMedium: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
       bodyLarge: textTheme.bodyLarge?.copyWith(height: 1.45),
       bodyMedium: textTheme.bodyMedium?.copyWith(
         fontSize: 16,
-        color: AppColors.textMuted,
+        color: p.textMuted,
         height: 1.45,
+      ),
+      bodySmall: textTheme.bodySmall?.copyWith(
+        fontSize: 14,
+        color: p.textMuted,
+      ),
+    ),
+    cardTheme: CardThemeData(
+      color: p.card,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: cardShape,
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: p.card,
+      modalBackgroundColor: p.card,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: AppColors.raised,
-      indicatorColor: AppColors.accentSoft,
+      backgroundColor: p.card,
+      indicatorColor: p.primarySoft,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
           color: states.contains(WidgetState.selected)
-              ? AppColors.accentText
-              : AppColors.textMuted,
+              ? p.primary
+              : p.textMuted,
         ),
       ),
       labelTextStyle: WidgetStateProperty.resolveWith(
@@ -61,19 +92,40 @@ ThemeData buildAppTheme() {
               ? FontWeight.w700
               : FontWeight.w500,
           color: states.contains(WidgetState.selected)
-              ? AppColors.accentText
-              : AppColors.textMuted,
+              ? p.primary
+              : p.textMuted,
         ),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(kMinTouchTarget, 56),
-        backgroundColor: AppColors.surface,
-        foregroundColor: AppColors.textOnDark,
+        backgroundColor: p.primary,
+        foregroundColor: p.onPrimary,
         textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(kCardRadius),
+        ),
       ),
     ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(kMinTouchTarget, 56),
+        foregroundColor: p.primary,
+        side: BorderSide(color: p.border, width: highContrast ? 2 : 1),
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(kCardRadius),
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(kMinTouchTarget, 48),
+        foregroundColor: p.primary,
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      ),
+    ),
+    dividerTheme: DividerThemeData(color: p.border, space: 1),
   );
 }
