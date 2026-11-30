@@ -10,6 +10,8 @@ def answer_door_state(context, now, assessment=None):
     candidates = sorted((f for f in context.evidence_frames
         if 0 <= (now-f.captured_at).total_seconds() <= 3
         and f.detection_status in (None, "ok")), key=lambda f: f.captured_at, reverse=True)
+    # A newer empty capture does not erase a recent candidate. Cite its original
+    # timestamp and position; this question-only fallback never emits an event.
     chosen = next(((f, max(doors, key=lambda d: d.confidence)) for f in candidates
         if (doors := [d for d in f.detections
             if d.label.strip().lower() in {"door", "closed door", "open door"}])), None)
