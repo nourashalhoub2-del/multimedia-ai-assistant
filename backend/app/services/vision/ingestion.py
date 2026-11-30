@@ -25,7 +25,8 @@ import hashlib
 import logging
 import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
+from statistics import median
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -91,6 +92,8 @@ class _SessionState:
     processing_started_at: datetime | None = None
     in_flight_done: threading.Event = field(default_factory=threading.Event)
     recent: OrderedDict[str, IngestOutcome] = field(default_factory=OrderedDict)
+    sharpness_history: deque = field(default_factory=lambda: deque(maxlen=120))
+    last_quality_capture: datetime | None = None
 
 
 class FrameIngestionService:
@@ -188,6 +191,13 @@ class FrameIngestionService:
             if previous is None and result.quality_issues:
                 self._count("quality_flagged")
             state = self._sessions.get(session_id)
+            sharpness = evidence.provenance.sharpness if evidence.provenance else None
+            if state is not None and sharpness is not None and state.last_quality_capture != evidence.captured_at:
+                state.last_quality_capture = evidence.captured_at
+                state.sharpness_history.append(sharpness)
+                values = state.sharpness_history
+                logger.debug("vision_sharpness session_id=%s min=%.4f median=%.4f max=%.4f samples=%d",
+                    str(session_id), min(values), median(values), max(values), len(values))
             if (state is not None and state.in_flight_captured_at == evidence.captured_at
                     and evidence.provenance is not None and evidence.provenance.detection.status != "skipped"):
                 state.in_flight_done.set()  # detection answers need not wait for OCR/CLIP

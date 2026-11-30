@@ -109,6 +109,12 @@ def select_evidence(
         # Keep failures (explicit uncertainty); never borrow labels from old images.
         observed = [f for f in current if f.detection_status in (None, "ok")]
         current = observed or current[:1]
+        recent = [f for f in current if timedelta(0) <= now-f.captured_at <= timedelta(seconds=2)
+                  and f.sharpness is not None]
+        usable = [f for f in recent if f.detections or "image_blurry" not in f.quality_issues]
+        if recent:
+            chosen = max(usable or recent, key=lambda f: (f.sharpness, f.captured_at))
+            current = [chosen, *(f for f in current if f is not chosen)]
     if intent in ("read_text", "text_presence") and current:
         # A newer cadence-skipped frame must not mask the OCR just completed.
         # An observed empty/failed result DOES supersede older readable text.

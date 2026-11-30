@@ -247,9 +247,9 @@ class VisionRuntime:
 
             decoder = PillowDecoder(max_pixels=self.limits.max_pixels)
             self._decoder_status = ComponentStatus("pillow", "ready", decoder.version)
-            if self._settings.vision_mild_blur_tolerance_enabled:
-                return decoder, partial(frame_quality, mild_blur_tolerance=True)
-            return decoder, frame_quality
+            return decoder, partial(frame_quality,
+                mild_blur_tolerance=self._settings.vision_mild_blur_tolerance_enabled,
+                blur_min_sharpness=self._settings.vision_blur_min_sharpness)
         except (ImportError, PreprocessingUnavailable):
             self._decoder_status = ComponentStatus("pillow", "unavailable", reason="runtime_not_installed")
             return UnavailableDecoder(), None

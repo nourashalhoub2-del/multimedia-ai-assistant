@@ -229,6 +229,7 @@ class VisionPipeline:
                 pipeline_version=PIPELINE_VERSION, processed_width=decoded.width,
                 processed_height=decoded.height, detection=pending, ocr=pending,
                 embedding=pending, quality_issues=list(quality_issues),
+                sharpness=getattr(quality, "sharpness", None),
                 decoder=getattr(self.decoder, "version", None) or getattr(self.decoder, "name", None),
             ),
         )
@@ -312,6 +313,7 @@ class VisionPipeline:
                 ocr=ocr_run,
                 embedding=embedding_run,
                 quality_issues=list(quality_issues),
+                sharpness=getattr(quality, "sharpness", None),
                 enhancement=enhancement,
                 decoder=getattr(self.decoder, "version", None) or getattr(self.decoder, "name", None),
             ),

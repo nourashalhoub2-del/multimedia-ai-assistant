@@ -349,6 +349,7 @@ class Settings(BaseSettings):
     vision_detection_class_min_confidence: str = Field(
         default="", alias="VISION_DETECTOR_CLASS_MIN_CONFIDENCE"
     )
+    vision_blur_min_sharpness: float = Field(default=0.08, alias="VISION_BLUR_MIN_SHARPNESS", ge=0.0, le=1.0)
     vision_detection_iou: float = Field(default=0.45, alias="VISION_DETECTION_IOU", ge=0.0, le=1.0)
     vision_ocr: Literal["none", "paddleocr"] = Field(default="none", alias="VISION_OCR")
     vision_ocr_language: Literal["en", "ar"] = Field(default="en", alias="VISION_OCR_LANGUAGE")

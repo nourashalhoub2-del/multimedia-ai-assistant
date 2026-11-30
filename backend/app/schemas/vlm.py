@@ -34,6 +34,7 @@ class EvidenceFrame(BaseModel):
     detection_status: AnalysisStatus | None = None
     # Content-free capture-quality signals from the pipeline, e.g. "image_too_dark".
     quality_issues: list[str] = Field(default_factory=list)
+    sharpness: float | None = Field(default=None, ge=0.0, le=1.0)
 
     @field_validator("frame_id", mode="after")
     @classmethod
@@ -63,6 +64,7 @@ class EvidenceFrame(BaseModel):
                 evidence.provenance.detection.status if evidence.provenance else None
             ),
             quality_issues=list(evidence.provenance.quality_issues) if evidence.provenance else [],
+            sharpness=evidence.provenance.sharpness if evidence.provenance else None,
         )
 
 

@@ -359,6 +359,10 @@ class QuestionService:
                 authorize=self._authorize_historical_images,
                 memory=self._memory,
             )
+        elif (primary is not None and "image_blurry" in primary.quality_issues and primary.detections
+              and intent in ("scene", "find", "count", "spatial", "unknown")):
+            draft = grounded.generate_answer(context)
+            record(answer_path="grounded_blurry_detections", smolvlm_status="not_requested_usable_detections")
         elif (self._settings.vlm_provider == "local_smol"
               and (intent != "scene" or not is_current_scene_question(body.question_text, body.language))):
             # Protected intents never reach generation, including when the

@@ -145,7 +145,7 @@ def test_dark_frame_without_text_is_not_reported_as_no_text() -> None:
 
 def test_blurry_frame_with_objects_adds_caveat() -> None:
     draft = ask("What is in front of me?", [frame(1, [det("chair")], quality=["image_blurry"])])
-    assert draft.answer_text.endswith("Note: the image is blurry, so I may have missed something.")
+    assert draft.answer_text.endswith("The image is a bit blurry.")
     assert draft.uncertainty.level == "medium"
 
 

@@ -227,6 +227,9 @@ class GroundedTemplateProvider:
             cite_labels: bool = False,
             cite_snippets: bool = False,
         ):
+            if (frames and frames[0].detections and "image_blurry" in frames[0].quality_issues
+                    and intent in ("scene", "find", "count", "spatial", "unknown")):
+                text += " " + ("الصورة غير واضحة قليلاً." if lang == "ar" else "The image is a bit blurry.")
             if lang == "ar" and level == "medium" and t["u_medium"] not in text:
                 text += " " + t["u_medium"]
             refs = [
@@ -474,7 +477,7 @@ class GroundedTemplateProvider:
             clear = all(d.confidence >= self._clear for d in frame.detections)
             level = "low" if clear and bad is None else "medium"
             reason = bad
-            if bad is not None:
+            if bad is not None and bad != "image_blurry":
                 text += t["quality_caveat"].format(problem=t[bad])
         if intent == "unknown":
             return draft(t["unknown"].format(summary=text), "medium", "intent_unclear", [frame], labels=bool(labels))
