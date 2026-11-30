@@ -1,5 +1,9 @@
 # Physical warning diagnosis
 
+The newer [Samsung retest report](physical-warnings-retest-report.md) supersedes
+the door/sign policy and records the next round of delivery fixes. This document
+retains the earlier implementation evidence.
+
 Branch: `fix/physical-warnings`. All phone outcomes below remain **needs physical test**.
 The supplied Samsung results are user observations, not reproduced here.
 

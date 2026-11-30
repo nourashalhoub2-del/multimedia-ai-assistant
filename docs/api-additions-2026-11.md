@@ -177,19 +177,41 @@ Body `{"enabled": false}` turns alerts off for this session; a viewer gets `403`
 | `ALERT_SCENE_CHANGE_THRESHOLD` | 0.35 | 16×16 thumbnail + histogram change score (0–1) |
 | `ALERT_SIGN_KEYWORDS` | EXIT, STOP, … | Comma-separated keywords eligible for announcement, including configured Arabic equivalents |
 | `ALERT_OBSTACLE_CLASSES` | person, chair, … | Comma-separated detector classes eligible for announcement |
-| `ALERT_DOOR_MIN_CONFIDENCE` | 0.35 | Both detector labels `door` and `closed door`; supersedes `ALERT_DETECTOR_CLOSED_DOOR_MIN_CONFIDENCE` |
-| `ALERT_DOOR_MIN_AREA` / `ALERT_DOOR_MIN_HEIGHT` | 0 / 0 | Door box size OR gate; stable launcher uses 0.25 / 0.7 |
-| `ALERT_WALL_MIN_AREA` | 0.40 | Wall occupancy gate, also requiring `ALERT_MIN_CONFIDENCE` |
+| `ALERT_DOOR_MIN_CONFIDENCE` | 0.35 | `door`, `closed door`, `open door`; supersedes the older detector-specific setting |
+| `ALERT_DOOR_MIN_AREA` / `ALERT_DOOR_MIN_HEIGHT` | 0.25 / 0.7 | Door close gate (area OR height) |
+| `ALERT_DOOR_INFO_MIN_AREA` | 0.08 | Minimum door area for spoken information below the close gate |
+| `ALERT_WALL_MIN_AREA` | 0.40 | Wall occupancy gate |
+| `ALERT_WALL_MIN_CONFIDENCE` | 0.35 | Dedicated wall confidence, independent of general object confidence |
+| `ALERT_SIGN_MIN_CONFIDENCE` | 0.5 | Dedicated OCR sign confidence |
 
-In full warning mode, the existing `closed_door` event type also carries plain
-doors with `value: "door"`, message/spoken message `Door ahead.`. Only
-`value: "closed door"` describes closure. Both share one door cooldown. A door
-seen in the last 3 seconds can bridge label loss when a large wall is detected;
-an already-close door can bridge an absent detection. Far doors alone do not
-cause a warning on an empty frame. The memory is per session and expires from
-the last genuine door capture; session teardown removes it. CLIP door guessing
-is disabled by the stable launcher's probability threshold of 1.0. A sign keyword
-is eligible once per cooldown, including when continuously visible.
+Full-mode door events retain `alert_type: "closed_door"` for compatibility;
+`value` is `closed door`, `open door` or `door`. Clients use the value and supplied
+wording, rather than interpreting the legacy type name as a closure assertion.
+Optional additive fields are `severity: "information" | "warning"` (default
+warning) and `uncertain: boolean` (default false). Information can have
+`announce: true`: it is spoken without warning tone/vibration. Dashboard labels
+it “Spoken information”. Medium doors use information; close closed/unsure doors
+use warning, and close open doors use information. Information and warning have
+separate cooldown keys so an informational event cannot suppress an approach warning.
+
+Existing local OpenCLIP encodes only the detected door crop. Closed/open prompt
+similarities are compared with each other and background prompts. Ties/background
+dominance or conflict with an explicit detector label yield unsure. A small
+nonzero margin uses “Possibly …”. Whole-frame door guessing is no longer used;
+the old whole-frame probability/margin settings remain accepted for compatibility.
+Crop inference uses the shared inference gate/executor with a 2 s bound; failures
+yield unsure. With no crop provider/pixels, only an explicit detector state can
+supply a label fallback; a plain door remains unsure. Pixels/crops are ephemeral.
+
+`camera_blocked` is an additional warning type: an empty blurry/dark capture
+within 3 s of a genuine large door/wall emits the generic camera description.
+Poor frames never renew the per-session memory; teardown removes it. Each warning
+type and each canonical sign keyword respects the 20 s cooldown.
+
+Latin sign words of length ≥4 allow one edit, using whole tokens no longer than
+keyword+1; short words such as WC require exact tokens. Arabic uses exact tokens
+after NFKC normalization and removal of diacritics/tatweel. Only canonical sign
+keywords are included in diagnostic logs.
 
 ### Local conservative image-occupancy warnings
 
