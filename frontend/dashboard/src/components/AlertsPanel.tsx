@@ -35,6 +35,7 @@ export function AlertsPanel({ alerts }: { alerts: ProactiveAlert[] }) {
                 <time dateTime={alert.timestamp}>{formatTime(alert.timestamp)}</time>
                 <p>{alert.message}</p>
                 {!alert.announce && <small>Information only — not announced</small>}
+                {alert.announce && alert.severity === "information" && <small>Spoken information</small>}
               </li>
             ))}
           </ol>

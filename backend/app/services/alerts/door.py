@@ -11,6 +11,7 @@ import threading
 from dataclasses import dataclass
 
 from app.services.vision.embeddings.similarity import cosine_distance
+from app.schemas.evidence import BoundingBox
 
 CLOSED_DOOR_PROMPTS = (
     "a photo of a closed door",
@@ -30,6 +31,17 @@ class DoorPromptScore:
     margin: float
     closed_similarity: float
     competing_similarity: float
+
+
+@dataclass(frozen=True)
+class DoorAssessment:
+    state: str  # closed | open | unsure
+    uncertain: bool = False
+    margin: float | None = None
+
+
+def detector_door_state(label: str) -> DoorAssessment:
+    return DoorAssessment({"closed door": "closed", "open door": "open"}.get(label, "unsure"))
 
 
 class DoorPromptScorer:
@@ -58,6 +70,31 @@ class DoorPromptScorer:
             closed_similarity=round(closed, 4),
             competing_similarity=round(competing, 4),
         )
+
+    def classify_crop(self, preview: tuple[bytes, int, int], bbox: BoundingBox, label: str) -> DoorAssessment:
+        """Encode only the detected door rectangle; never persist the crop."""
+        from PIL import Image
+
+        rgb, width, height = preview
+        image = Image.frombytes("RGB", (width, height), rgb)
+        left, top = int(bbox.x_min * width), int(bbox.y_min * height)
+        right = min(width, max(left + 1, math.ceil(bbox.x_max * width)))
+        bottom = min(height, max(top + 1, math.ceil(bbox.y_max * height)))
+        crop = image.crop((left, top, right, bottom))
+        embed = getattr(self._encoder, "embed_rgb", None)
+        if not callable(embed):
+            return detector_door_state(label)
+        vector = embed(crop.tobytes(), crop.width, crop.height)
+        similarities = [1.0 - cosine_distance(vector, prompt) for prompt in self._prompt_vectors()]
+        closed, opened, other = max(similarities[:2]), max(similarities[2:4]), max(similarities[4:])
+        margin = closed - opened
+        if max(closed, opened) <= other + 0.01 or abs(margin) <= 0.01:
+            return DoorAssessment("unsure", True, margin)
+        state = "closed" if margin > 0 else "open"
+        detector = detector_door_state(label).state
+        if detector != "unsure" and detector != state:
+            return DoorAssessment("unsure", True, margin)
+        return DoorAssessment(state, abs(margin) < 0.04, margin)
 
     def _prompt_vectors(self) -> list[list[float]]:
         with self._lock:

@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 from app.core.datetime_utils import utc_now
 
-AlertType = Literal["proximity", "closed_door", "wall", "sign", "new_text", "new_object", "scene_change"]
+AlertType = Literal["proximity", "closed_door", "camera_blocked", "wall", "sign", "new_text", "new_object", "scene_change"]
 
 
 class AlertEvent(BaseModel):
@@ -28,6 +28,8 @@ class AlertEvent(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
     dedup_key: str
     announce: bool = Field(description="Whether the phone may speak this event.")
+    severity: Literal["information", "warning"] = "warning"
+    uncertain: bool = False
 
 
 class AlertListResponse(BaseModel):

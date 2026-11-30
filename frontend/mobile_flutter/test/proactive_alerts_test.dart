@@ -19,6 +19,22 @@ import 'package:viewsense_flutter/speech/warning_sounds.dart';
 import 'package:viewsense_flutter/widgets/proactive_alert_banner.dart';
 
 void main() {
+  for (final value in ['closed door', 'open door', 'door']) {
+    test('spoken door information $value has no tone or vibration', () async {
+      final playback = _Playback();
+      final haptics = _Haptics();
+      final events = <String>[];
+      final announcer = ProactiveAlertAnnouncer(playback, sounds: _Sounds(events), haptics: haptics);
+      final alert = ProactiveAlert(sequence: 1, type: 'closed_door', value: value,
+        message: 'Door information', timestamp: DateTime.now(), announce: true, severity: 'information');
+      await announcer.announce([alert], enabled: true, languageCode: 'ar');
+      expect(haptics.patterns, isEmpty);
+      expect(events, isEmpty);
+      expect(playback.spoken.single, {
+        'closed door': 'ar:باب مغلق أمامك.', 'open door': 'ar:باب مفتوح أمامك.', 'door': 'ar:باب أمامك.',
+      }[value]);
+    });
+  }
   for (final language in ['en', 'ar']) {
     testWidgets('Settings $language test warning uses the production announcer', (tester) async {
       final events = <String>[];

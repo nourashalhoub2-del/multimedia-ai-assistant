@@ -171,6 +171,7 @@ class FrameIngestionService:
             return
         if evidence.session_id != session_id:
             return
+        early = False
         with self._lock:
             if not self._still_consented(session_id):
                 return
@@ -195,15 +196,20 @@ class FrameIngestionService:
                     and evidence.provenance.detection.status == "ok"
                     and (previous is None or previous.evidence is None
                          or previous.evidence.provenance.detection.status != "ok")):
-                # Do not delay capture-based warnings behind OCR/embedding.
-                try:
-                    observe = getattr(self._alerts, "observe_detection", self._alerts.observe_proximity)
-                    observe(evidence)
-                except Exception as exc:  # noqa: BLE001 - alerts cannot fail frame publication
-                    logger.warning("frame ingest: early proximity evaluation failed (%s)", type(exc).__name__)
+                early = True
             self._count("current_frame_published")
             if self._last_preview_capture_at is None or evidence.captured_at > self._last_preview_capture_at:
                 self._last_preview_capture_at = evidence.captured_at
+        # Crop inference must not hold the cache/session mutex.
+        if early and self._still_consented(session_id):
+            try:
+                if callable(getattr(self._alerts, "observe_detection", None)):
+                    self._alerts.observe_detection(evidence, preview_rgb=result.preview_rgb,
+                        should_continue=lambda: self._still_consented(session_id))
+                else:
+                    self._alerts.observe_proximity(evidence)
+            except Exception as exc:  # noqa: BLE001 - alert failures cannot break publication
+                logger.warning("frame ingest: early detection alert evaluation failed (%s)", type(exc).__name__)
 
     def current_frames(self, session_id: UUID) -> list[FrameEvidence]:
         if self._vlm_frame_cache is None or not self._still_consented(session_id):
@@ -329,7 +335,8 @@ class FrameIngestionService:
                     try:
                         # Use fresh detection geometry, but cite the retained
                         # observation rather than an unstored duplicate's id.
-                        self._alerts.observe_door(result.evidence.model_copy(update={"frame_id": near.frame_id}))
+                        self._alerts.observe_door(result.evidence.model_copy(update={"frame_id": near.frame_id}),
+                                                  preview_rgb=result.preview_rgb)
                     except Exception as exc:  # noqa: BLE001 - alerts are best-effort
                         logger.warning("frame ingest: near-duplicate door evaluation failed (%s)", type(exc).__name__)
                 self._count("near_duplicate")

@@ -29,7 +29,7 @@ def service(clock):
 def test_detector_door_labels_confidence_size_and_shared_cooldown(label, phrase):
     clock = Clock()
     alerts = service(clock)
-    assert alerts.observe(frame(clock, label, width=0.2, height=0.4)) == []
+    assert alerts.observe(frame(clock, label, width=0.2, height=0.4))[0].severity == "information"
     assert alerts.observe(frame(clock, label, confidence=0.349)) == []
     event = alerts.observe(frame(clock, label, confidence=0.35))[0]
     assert event.spoken_message == phrase and event.value == label and event.announce
@@ -39,13 +39,13 @@ def test_detector_door_labels_confidence_size_and_shared_cooldown(label, phrase)
     assert alerts.observe(frame(clock, "door"))[0].spoken_message == "Door ahead."
 
 
-def test_far_door_to_large_wall_bridges_label_loss_and_expires():
+def test_small_door_does_not_invent_a_door_warning_on_a_later_wall():
     clock = Clock()
     alerts = service(clock)
-    assert alerts.observe(frame(clock, "door", width=0.2, height=0.4)) == []
+    assert alerts.observe(frame(clock, "door", width=0.1, height=0.4)) == []
     clock.advance(2)
     events = alerts.observe(frame(clock, "wall", confidence=0.9, width=0.8, height=0.9))
-    assert next(e for e in events if e.alert_type == "closed_door").spoken_message == "Door ahead."
+    assert not any(e.alert_type == "closed_door" for e in events)
     assert not any(e.alert_type == "closed_door" for e in alerts.observe(frame(clock, "wall", sid=uuid4(), confidence=0.9)))
     alerts.forget_session(SID)
     assert not any(e.alert_type == "closed_door" for e in alerts.observe(frame(clock, "wall", confidence=0.9)))

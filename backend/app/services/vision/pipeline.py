@@ -344,6 +344,10 @@ class VisionPipeline:
             return decoded, None
         return image, label
 
+    def run_alert_inference(self, fn: Callable[[], Any]) -> Any:
+        """Use the shared bounded executor/gate for ephemeral door crops."""
+        return self._invoke(fn, stage="door_crop", timeout_seconds=2.0)
+
     def _invoke(
         self,
         fn: Callable[..., Any],

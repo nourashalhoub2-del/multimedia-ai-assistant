@@ -134,7 +134,9 @@ export interface ProactiveAlert {
   seq: number;
   session_id: string;
   timestamp: string;
-  alert_type: "proximity" | "closed_door" | "wall" | "sign" | "new_text" | "new_object" | "scene_change";
+  alert_type: "proximity" | "closed_door" | "camera_blocked" | "wall" | "sign" | "new_text" | "new_object" | "scene_change";
+  severity?: "information" | "warning";
+  uncertain?: boolean;
   message: string;
   spoken_message?: string | null;
   value?: string | null;

@@ -96,7 +96,7 @@ class AlertRecorder:
         self.observed.append(evidence.frame_id)
         return []
 
-    def observe_door(self, evidence):
+    def observe_door(self, evidence, *, preview_rgb=None):
         self.door_only.append(evidence.frame_id)
         return []
 

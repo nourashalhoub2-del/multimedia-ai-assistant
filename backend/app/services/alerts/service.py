@@ -33,7 +33,7 @@ from app.core.datetime_utils import utc_now
 from app.schemas.alerts import AlertEvent, AlertType
 from app.schemas.evidence import FrameEvidence
 from app.services.alerts.change import FrameSignature, change_score, frame_signature
-from app.services.alerts.door import DoorPromptScorer
+from app.services.alerts.door import DoorAssessment, DoorPromptScorer, detector_door_state
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +68,7 @@ SPOKEN_TEMPLATES: dict[tuple[AlertType, bool], str] = {
 }
 
 # Preserve the existing event type; value/wording distinguish an unspecified door.
-DOOR_LABELS = frozenset({"door", "closed door"})
+DOOR_LABELS = frozenset({"door", "closed door", "open door"})
 
 DEFAULT_SIGN_TERMS = (
     "NO ENTRY",
@@ -132,9 +132,10 @@ class AlertPolicy:
     detector_closed_door_min_confidence: float = 0.35
     # Only warn about a door that is close: its box must cover at least this
     # fraction of the frame, or this fraction of the frame height (0 = no size check).
-    door_min_area: float = 0.0
-    door_min_height: float = 0.0
+    door_min_area: float = 0.25
+    door_min_height: float = 0.7
     wall_min_area: float = 0.40
+    door_info_min_area: float = 0.08
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.possible_min_confidence <= self.min_confidence <= 1.0:
@@ -153,6 +154,8 @@ class AlertPolicy:
             raise ValueError("door size thresholds must be between 0 and 1")
         if not 0 <= self.wall_min_area <= 1:
             raise ValueError("wall area threshold must be between 0 and 1")
+        if not 0 <= self.door_info_min_area <= 1:
+            raise ValueError("door information area must be between 0 and 1")
 
 
 def _norm(value: str) -> str:
@@ -183,6 +186,8 @@ class _SessionState:
     door_seen_at: datetime | None = None
     door_confidence: float = 0.0
     door_was_close: bool = False
+    crop_key: tuple | None = None
+    crop_result: DoorAssessment | None = None
 
 
 class ProactiveAlertService:
@@ -192,12 +197,14 @@ class ProactiveAlertService:
         *,
         clock: Callable[[], datetime] = utc_now,
         clip_text_encoder: object | None = None,
+        crop_inference: Callable | None = None,
     ) -> None:
         self._policy = policy or AlertPolicy()
         self._clock = clock
         self._lock = threading.Lock()
         self._sessions: dict[UUID, _SessionState] = {}
         self._door_scorer = DoorPromptScorer(clip_text_encoder) if clip_text_encoder is not None else None
+        self._crop_inference = crop_inference or (lambda fn: fn())
         self._sign_terms = tuple((_norm(term), term) for term in self._policy.sign_terms if _norm(term))
         self._obstacle_labels = {_norm(label) for label in self._policy.obstacle_labels if _norm(label)}
 
@@ -227,6 +234,7 @@ class ProactiveAlertService:
         *,
         preview_rgb: tuple[bytes, int, int] | None = None,
         detection_only: bool = False,
+        should_continue: Callable[[], bool] | None = None,
     ) -> list[AlertEvent]:
         """Compare a stored frame with the session's previous one; return new alerts."""
         if self._policy.proximity_only:
@@ -243,22 +251,28 @@ class ProactiveAlertService:
             except ValueError:
                 signature = None
         now = self._clock()
+        door = self._assess_door(evidence, preview_rgb, should_continue)
+        if should_continue is not None and not should_continue():
+            return []
 
         with self._lock:
             state = self._state(evidence.session_id)
             candidates: list[tuple[AlertType, str, str, float, bool, bool]] = []
+            options: dict[str, dict] = {}
             for key, (display, conf) in signs.items():
                 candidates.append(("sign", key, display, conf, True, conf >= p.min_confidence))
-            detected_door = self._detected_door(evidence, state, now)
-            if detected_door is not None:
-                label, confidence = detected_door
-                candidates.append(
-                    ("closed_door", "closed", label, confidence, True, True)
-                )
-            else:
-                door_score = self._score_door(evidence)
-                if door_score is not None:
-                    candidates.append(("closed_door", "closed", "", door_score, True, False))
+            if door is not None:
+                detection, assessment = door
+                close = self._door_is_close(detection.bbox)
+                warning = close and assessment.state != "open"
+                label = {"closed": "closed door", "open": "open door", "unsure": "door"}[assessment.state]
+                key = "closed" if warning else "information"
+                candidates.append(("closed_door", key, label, detection.confidence, True, True))
+                phrase = {"closed": "Closed door ahead.", "open": "Open door ahead.", "unsure": "Door ahead."}[assessment.state]
+                if assessment.uncertain and assessment.state != "unsure":
+                    phrase = "Possibly a " + phrase[0].lower() + phrase[1:]
+                options[f"closed_door:{key}"] = {"severity": "warning" if warning else "information",
+                    "uncertain": assessment.uncertain, "message": phrase, "spoken_message": phrase}
             wall_confidence = self._large_wall_confidence(evidence)
             if wall_confidence is not None:
                 candidates.append(("wall", "large", "", wall_confidence, True, True))
@@ -267,7 +281,7 @@ class ProactiveAlertService:
                     if key not in state.texts and not any(sign_key in key for sign_key in signs):
                         candidates.append(("new_text", key, display, conf, False, conf >= p.min_confidence))
                 for key, (display, conf) in labels.items():
-                    if key not in ("wall", "door", "closed door") and key not in state.labels:
+                    if key not in ("wall", *DOOR_LABELS) and key not in state.labels:
                         announce = key in self._obstacle_labels and conf >= p.min_confidence
                         candidates.append(("new_object", key, display, conf, announce, conf >= p.min_confidence))
                 if not candidates and signature is not None and state.signature is not None:
@@ -283,7 +297,7 @@ class ProactiveAlertService:
                 if signature is not None:
                     state.signature = signature
 
-            emitted = self._emit(state, evidence, candidates, now) if state.enabled else []
+            emitted = self._emit(state, evidence, candidates, now, options=options) if state.enabled else []
             trace = {
                 "frame_id": str(evidence.frame_id), "enabled": state.enabled,
                 "captured_at": evidence.captured_at.isoformat(),
@@ -299,6 +313,8 @@ class ProactiveAlertService:
                     "warning_label": _norm(d.label) in {"door", "closed door", "wall"} | self._obstacle_labels,
                     } for d in evidence.detections],
                 "sign_keywords": list(signs),
+                "door_state": door[1].state if door else None,
+                "door_crop_margin": door[1].margin if door else None,
                 "sign_checks": [{"keyword": term, "confidence": line.confidence,
                     "confidence_pass": line.confidence >= p.min_confidence}
                     for line in evidence.ocr_lines for key, term in self._sign_terms
@@ -313,15 +329,15 @@ class ProactiveAlertService:
             logger.debug("proactive_alert_frame %s", json.dumps(trace, ensure_ascii=False))
             return proximity_events + emitted
 
-    def observe_door(self, evidence: FrameEvidence) -> list[AlertEvent]:
+    def observe_door(self, evidence: FrameEvidence, *, preview_rgb=None) -> list[AlertEvent]:
         """Evaluate fresh warnings while citing the retained near-duplicate frame."""
         if self._policy.proximity_only:
             return self.observe_proximity(evidence)
-        return self.observe(evidence)
+        return self.observe(evidence, preview_rgb=preview_rgb)
 
-    def observe_detection(self, evidence: FrameEvidence) -> list[AlertEvent]:
+    def observe_detection(self, evidence: FrameEvidence, *, preview_rgb=None, should_continue=None) -> list[AlertEvent]:
         """Publish door/wall/occupancy warnings before slow OCR or embedding."""
-        return self.observe(evidence, detection_only=True)
+        return self.observe(evidence, preview_rgb=preview_rgb, detection_only=True, should_continue=should_continue)
 
     def observe_proximity(self, evidence: FrameEvidence) -> list[AlertEvent]:
         """A large, confident box is a visual cue, never a measured distance.
@@ -370,6 +386,37 @@ class ProactiveAlertService:
 
     # ----- helpers ----------------------------------------------------------------------
 
+    def _assess_door(self, evidence: FrameEvidence, preview_rgb, should_continue=None):
+        if evidence.provenance is None or evidence.provenance.detection.status != "ok":
+            return None
+        doors = [d for d in evidence.detections if _norm(d.label) in DOOR_LABELS
+                 and d.confidence >= self._policy.detector_closed_door_min_confidence
+                 and (self._door_is_close(d.bbox) or
+                      (d.bbox.x_max-d.bbox.x_min)*(d.bbox.y_max-d.bbox.y_min) >= self._policy.door_info_min_area)]
+        if not doors:
+            return None
+        detection = max(doors, key=lambda d: (self._door_is_close(d.bbox), d.confidence))
+        label = _norm(detection.label)
+        box = detection.bbox
+        key = (evidence.frame_id, evidence.captured_at, label, box.x_min, box.y_min, box.x_max, box.y_max)
+        with self._lock:
+            state = self._state(evidence.session_id)
+            if state.crop_key == key and state.crop_result is not None:
+                return detection, state.crop_result
+        assessment = detector_door_state(label)
+        if self._door_scorer is not None and preview_rgb is not None:
+            try:
+                assessment = self._crop_inference(lambda: self._door_scorer.classify_crop(preview_rgb, box, label))
+            except Exception as exc:  # noqa: BLE001 - provider failure leaves door state uncertain
+                logger.debug("door_crop_unavailable reason=%s", type(exc).__name__)
+                assessment = DoorAssessment("unsure", True)
+        # A later progressive version may supply the same capture's pixels.
+        if preview_rgb is not None and (should_continue is None or should_continue()):
+            with self._lock:
+                state = self._state(evidence.session_id)
+                state.crop_key, state.crop_result = key, assessment
+        return detection, assessment
+
     def _usable(self, items) -> dict[str, tuple[str, float]]:
         out: dict[str, tuple[str, float]] = {}
         for value, conf in items:
@@ -393,22 +440,6 @@ class ProactiveAlertService:
                         found[key] = (term, float(line.confidence))
         return found
 
-    def _score_door(self, evidence: FrameEvidence) -> float | None:
-        # A threshold of 1.0 is the explicit off switch used by deployments that
-        # rely on detector boxes only.  Do not allow an exact/rounded 1.0 CLIP
-        # score to leak through either the normal or near-duplicate path.
-        if self._policy.closed_door_min_probability >= 1.0:
-            return None
-        if self._door_scorer is None or evidence.clip_embedding is None:
-            return None
-        score = self._door_scorer.score(evidence.clip_embedding)
-        if (
-            score.probability < self._policy.closed_door_min_probability
-            or score.margin < self._policy.closed_door_min_margin
-        ):
-            return None
-        return score.probability
-
     def _large_wall_confidence(self, evidence: FrameEvidence) -> float | None:
         candidates = [
             detection.confidence
@@ -431,34 +462,13 @@ class ProactiveAlertService:
             return True
         return p.door_min_height > 0 and height >= p.door_min_height
 
-    def _detected_door(self, evidence: FrameEvidence, state: _SessionState, now: datetime) -> tuple[str, float] | None:
-        """Bridge a brief detector label loss, never extend the last sighting's TTL."""
-        if evidence.provenance is None or evidence.provenance.detection.status != "ok":
-            return None
-        doors = [d for d in evidence.detections if _norm(d.label) in DOOR_LABELS
-                 and d.confidence >= self._policy.detector_closed_door_min_confidence]
-        if doors:
-            close = [d for d in doors if self._door_is_close(d.bbox)]
-            best = max(close or doors, key=lambda d: d.confidence)
-            if (0 <= (now - evidence.captured_at).total_seconds() <= 5
-                    and (state.door_seen_at is None or evidence.captured_at >= state.door_seen_at)):
-                state.door_seen_at = evidence.captured_at
-                state.door_confidence = best.confidence
-                state.door_was_close = bool(close)
-            return (_norm(best.label), best.confidence) if close else None
-        if (state.door_seen_at is not None
-                and 0 <= (now - evidence.captured_at).total_seconds() <= 5
-                and 0 <= (evidence.captured_at - state.door_seen_at).total_seconds() <= 3
-                and (state.door_was_close or self._large_wall_confidence(evidence) is not None)):
-            return "door", state.door_confidence
-        return None
-
     def _emit(
         self,
         state: _SessionState,
         evidence: FrameEvidence,
         candidates: list[tuple[AlertType, str, str, float, bool, bool]],
         now: datetime,
+        *, options: dict[str, dict] | None = None,
     ) -> list[AlertEvent]:
         emitted: list[AlertEvent] = []
         for alert_type, key, display, conf, announce, confident in candidates:
@@ -485,6 +495,8 @@ class ProactiveAlertService:
             )
             if alert_type == "closed_door" and display == "door":
                 event = event.model_copy(update={"message": "Door ahead.", "spoken_message": "Door ahead."})
+            if options and dedup_key in options:
+                event = event.model_copy(update=options[dedup_key])
             state.events.append(event)
             while len(state.events) > self._policy.max_events_per_session:
                 state.events.popleft()

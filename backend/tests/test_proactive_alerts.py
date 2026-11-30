@@ -87,17 +87,17 @@ SID = UUID("7c9e6679-7425-40de-944b-e07fc1f90ae7")
 
 def test_static_scene_produces_zero_alerts(service: ProactiveAlertService, clock: Clock) -> None:
     first = service.observe(_frame(SID, texts=[("EXIT", 0.9)], labels=[("door", 0.9)]), preview_rgb=_rgb())
-    assert [alert.message for alert in first] == ["Sign: EXIT"]
+    assert [alert.message for alert in first] == ["Sign: EXIT", "Door ahead."]
     for _ in range(9):
         alerts = service.observe(_frame(SID, texts=[("EXIT", 0.9)], labels=[("door", 0.9)]), preview_rgb=_rgb())
         assert alerts == []
         clock.advance(2)
-    assert len(service.list_alerts(SID)[0]) == 1
+    assert len(service.list_alerts(SID)[0]) == 2
 
 
 def test_first_frame_alerts_for_a_recognised_sign(service: ProactiveAlertService) -> None:
     alerts = service.observe(_frame(SID, texts=[("EXIT", 0.9)], labels=[("door", 0.9)]))
-    assert [(alert.alert_type, alert.message) for alert in alerts] == [("sign", "Sign: EXIT")]
+    assert [(alert.alert_type, alert.message) for alert in alerts] == [("sign", "Sign: EXIT"), ("closed_door", "Door ahead.")]
     assert alerts[0].spoken_message == "Text: EXIT"
     assert alerts[0].value == "EXIT"
 
@@ -294,7 +294,7 @@ class CloseMarginPromptEncoder:
         return [0.99, 0.141067]
 
 
-def test_closed_door_threshold_cooldown_and_wording(clock: Clock) -> None:
+def test_whole_frame_embedding_never_classifies_an_unboxed_door(clock: Clock) -> None:
     service = ProactiveAlertService(
         AlertPolicy(closed_door_min_probability=0.55, closed_door_min_margin=0.04),
         clock=clock,
@@ -302,15 +302,11 @@ def test_closed_door_threshold_cooldown_and_wording(clock: Clock) -> None:
     )
     closed = [1.0, 0.0, 0.0]
     first = service.observe(_frame(SID, embedding=closed))
-    assert [(a.alert_type, a.message) for a in first] == [
-        ("closed_door", "Possible closed door detected ahead."),
-    ]
-    assert first[0].spoken_message == "Maybe a closed door ahead."
-    assert first[0].value == "closed door"
+    assert first == []
     clock.advance(19)
     assert service.observe(_frame(SID, embedding=closed)) == []
     clock.advance(1)
-    assert len(service.observe(_frame(SID, embedding=closed))) == 1
+    assert service.observe(_frame(SID, embedding=closed)) == []
 
 
 @pytest.mark.parametrize(
@@ -327,13 +323,13 @@ def test_detected_closed_door_spoken_confidence(confidence: float, spoken: str, 
 
 def test_near_duplicate_door_only_check_respects_cooldown(clock: Clock) -> None:
     service = ProactiveAlertService(AlertPolicy(), clock=clock, clip_text_encoder=PromptEncoder())
-    closed = _frame(SID, embedding=[1.0, 0.0, 0.0])
+    closed = _frame(SID, labels=[("closed door", 0.9)], embedding=[1.0, 0.0, 0.0])
 
     assert len(service.observe_door(closed)) == 1
     clock.advance(19)
-    assert service.observe_door(_frame(SID, embedding=closed.clip_embedding)) == []
+    assert service.observe_door(_frame(SID, labels=[("closed door", 0.9)], embedding=closed.clip_embedding)) == []
     clock.advance(1)
-    assert len(service.observe_door(_frame(SID, embedding=closed.clip_embedding))) == 1
+    assert len(service.observe_door(_frame(SID, labels=[("closed door", 0.9)], embedding=closed.clip_embedding))) == 1
 
 
 def test_clip_closed_door_threshold_one_is_an_off_switch(clock: Clock) -> None:
@@ -591,8 +587,8 @@ def test_closed_door_warns_only_when_the_door_is_close(clock: Clock) -> None:
     assert [a.alert_type for a in service.observe(door_frame(tall))] == ["closed_door"]
 
 
-def test_door_size_check_is_off_by_default(clock: Clock) -> None:
-    service = ProactiveAlertService(AlertPolicy(detector_closed_door_min_confidence=0.3), clock=clock)
+def test_door_size_check_can_be_explicitly_disabled(clock: Clock) -> None:
+    service = ProactiveAlertService(AlertPolicy(detector_closed_door_min_confidence=0.3, door_min_area=0, door_min_height=0), clock=clock)
     small = BoundingBox(x_min=0.4, y_min=0.4, x_max=0.5, y_max=0.5)
     frame = _frame(SID).model_copy(update={
         "detections": [ObjectDetection(label="closed door", confidence=0.8, bbox=small)]
