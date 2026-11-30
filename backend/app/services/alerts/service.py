@@ -67,9 +67,8 @@ SPOKEN_TEMPLATES: dict[tuple[AlertType, bool], str] = {
     ("new_object", False): "Maybe a {value}.",
 }
 
-# Detector labels that mean "closed door" (YOLO-World custom vocabulary). A plain "door",
-# "open door" or "window" box is not treated as closed; it surfaces as a new_object alert.
-CLOSED_DOOR_LABELS = frozenset({"closed door"})
+# Preserve the existing event type; value/wording distinguish an unspecified door.
+DOOR_LABELS = frozenset({"door", "closed door"})
 
 DEFAULT_SIGN_TERMS = (
     "NO ENTRY",
@@ -131,7 +130,7 @@ class AlertPolicy:
     obstacle_labels: tuple[str, ...] = DEFAULT_OBSTACLE_LABELS
     # Open-vocabulary detectors (YOLO-World) can box a "closed door" directly; such a
     # box at/above this confidence also triggers the closed-door alert (CLIP stays as is).
-    detector_closed_door_min_confidence: float = 0.5
+    detector_closed_door_min_confidence: float = 0.35
     # Only warn about a closed door that is close: its box must cover at least this
     # fraction of the frame, or this fraction of the frame height (0 = no size check).
     door_min_area: float = 0.0
@@ -179,6 +178,9 @@ class _SessionState:
     last_alerted: dict[str, datetime] = field(default_factory=dict)
     events: deque = field(default_factory=deque)
     seq: int = 0
+    door_seen_at: datetime | None = None
+    door_confidence: float = 0.0
+    door_was_close: bool = False
 
 
 class ProactiveAlertService:
@@ -245,10 +247,11 @@ class ProactiveAlertService:
             for key, (display, conf) in signs.items():
                 if key not in state.signs:
                     candidates.append(("sign", key, display, conf, True, conf >= p.min_confidence))
-            detected_door = self._detected_closed_door(evidence)
+            detected_door = self._detected_door(evidence, state, now)
             if detected_door is not None:
+                label, confidence = detected_door
                 candidates.append(
-                    ("closed_door", "closed", "", detected_door, True, detected_door >= p.min_confidence)
+                    ("closed_door", "closed", label, confidence, True, True)
                 )
             else:
                 door_score = self._score_door(evidence)
@@ -262,7 +265,7 @@ class ProactiveAlertService:
                     if key not in state.texts and not any(sign_key in key for sign_key in signs):
                         candidates.append(("new_text", key, display, conf, False, conf >= p.min_confidence))
                 for key, (display, conf) in labels.items():
-                    if key not in ("wall", "closed door") and key not in state.labels:
+                    if key not in ("wall", "door", "closed door") and key not in state.labels:
                         announce = key in self._obstacle_labels and conf >= p.min_confidence
                         candidates.append(("new_object", key, display, conf, announce, conf >= p.min_confidence))
                 if not candidates and signature is not None and state.signature is not None:
@@ -412,15 +415,27 @@ class ProactiveAlertService:
             return True
         return p.door_min_height > 0 and height >= p.door_min_height
 
-    def _detected_closed_door(self, evidence: FrameEvidence) -> float | None:
-        """Highest confidence of a detector box labelled "closed door" (YOLO-World vocabulary)."""
-        best = None
-        for d in evidence.detections:
-            if _norm(d.label) in CLOSED_DOOR_LABELS and d.confidence >= self._policy.detector_closed_door_min_confidence:
-                if not self._door_is_close(d.bbox):
-                    continue
-                best = d.confidence if best is None else max(best, d.confidence)
-        return None if best is None else float(best)
+    def _detected_door(self, evidence: FrameEvidence, state: _SessionState, now: datetime) -> tuple[str, float] | None:
+        """Bridge a brief detector label loss, never extend the last sighting's TTL."""
+        if evidence.provenance is None or evidence.provenance.detection.status != "ok":
+            return None
+        doors = [d for d in evidence.detections if _norm(d.label) in DOOR_LABELS
+                 and d.confidence >= self._policy.detector_closed_door_min_confidence]
+        if doors:
+            close = [d for d in doors if self._door_is_close(d.bbox)]
+            best = max(close or doors, key=lambda d: d.confidence)
+            if (0 <= (now - evidence.captured_at).total_seconds() <= 5
+                    and (state.door_seen_at is None or evidence.captured_at >= state.door_seen_at)):
+                state.door_seen_at = evidence.captured_at
+                state.door_confidence = best.confidence
+                state.door_was_close = bool(close)
+            return (_norm(best.label), best.confidence) if close else None
+        if (state.door_seen_at is not None
+                and 0 <= (now - evidence.captured_at).total_seconds() <= 5
+                and 0 <= (evidence.captured_at - state.door_seen_at).total_seconds() <= 3
+                and (state.door_was_close or self._large_wall_confidence(evidence) is not None)):
+            return "door", state.door_confidence
+        return None
 
     def _emit(
         self,
@@ -452,6 +467,9 @@ class ProactiveAlertService:
                 dedup_key=dedup_key,
                 announce=announce,
             )
+            if alert_type == "closed_door" and display:
+                phrase = "Door ahead." if display == "door" else "Closed door ahead."
+                event = event.model_copy(update={"message": phrase, "spoken_message": phrase})
             state.events.append(event)
             while len(state.events) > self._policy.max_events_per_session:
                 state.events.popleft()

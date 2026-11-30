@@ -164,7 +164,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 scene_change_threshold=settings.alert_scene_change_threshold,
                 closed_door_min_probability=settings.alert_closed_door_min_probability,
                 closed_door_min_margin=settings.alert_closed_door_min_margin,
-                detector_closed_door_min_confidence=settings.alert_detector_closed_door_min_confidence,
+                detector_closed_door_min_confidence=settings.alert_door_min_confidence,
                 door_min_area=settings.alert_door_min_area,
                 door_min_height=settings.alert_door_min_height,
                 sign_terms=tuple(term.strip() for term in settings.alert_sign_keywords.split(",") if term.strip()),

@@ -76,7 +76,7 @@ def clock() -> Clock:
 
 @pytest.fixture
 def service(clock: Clock) -> ProactiveAlertService:
-    return ProactiveAlertService(AlertPolicy(), clock=clock)
+    return ProactiveAlertService(AlertPolicy(door_min_area=0.25, door_min_height=0.7), clock=clock)
 
 
 SID = UUID("7c9e6679-7425-40de-944b-e07fc1f90ae7")
@@ -315,7 +315,7 @@ def test_closed_door_threshold_cooldown_and_wording(clock: Clock) -> None:
 
 @pytest.mark.parametrize(
     ("confidence", "spoken"),
-    [(0.9, "Closed door ahead."), (0.45, "Maybe a closed door ahead.")],
+    [(0.9, "Closed door ahead."), (0.45, "Closed door ahead.")],
 )
 def test_detected_closed_door_spoken_confidence(confidence: float, spoken: str, clock: Clock) -> None:
     service = ProactiveAlertService(AlertPolicy(detector_closed_door_min_confidence=0.3), clock=clock)
@@ -529,9 +529,9 @@ def test_ingest_to_poll_end_to_end(alerts_client) -> None:
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["enabled"] is True
-    assert [a["message"] for a in body["alerts"]] == ["Sign: EXIT", "New text visible: Platform 3"]
-    assert body["next_after_seq"] == 2
-    again = client.get(f"/api/v1/sessions/{sid}/alerts", params={"after_seq": 2}, headers=_auth(token)).json()
+    assert [a["message"] for a in body["alerts"]] == ["Sign: EXIT", "Door ahead.", "New text visible: Platform 3"]
+    assert body["next_after_seq"] == 3
+    again = client.get(f"/api/v1/sessions/{sid}/alerts", params={"after_seq": 3}, headers=_auth(token)).json()
     assert again["alerts"] == []
 
 
@@ -569,7 +569,7 @@ def test_session_delete_purges_alerts(alerts_client) -> None:
     ocr.text = "OPEN"
     _send(client, sid, token, clock)
     service = client.app.dependency_overrides[get_alert_service]()
-    assert len(service.list_alerts(UUID(sid))[0]) == 2
+    assert len(service.list_alerts(UUID(sid))[0]) == 3
     assert client.delete(f"/api/v1/sessions/{sid}", headers=_auth(token)).status_code == 200
     assert service.list_alerts(UUID(sid))[0] == []
 

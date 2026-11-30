@@ -36,7 +36,7 @@ ParkingToneSelection? selectParkingTone(Iterable<LiveDetection> detections) {
         .clamp(0.0, 1.0);
     final WarningTone tone;
     final Duration interval;
-    if (label == 'closed door') {
+    if ((label == 'closed door' || label == 'door') && detection.confidence >= 0.35) {
       // Match the stable launcher's door-size gate for the repeating tone too.
       final height = detection.bbox.yMax - detection.bbox.yMin;
       if (area < 0.25 && height < 0.7) continue;

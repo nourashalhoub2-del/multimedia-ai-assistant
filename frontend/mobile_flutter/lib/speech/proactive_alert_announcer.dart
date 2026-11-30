@@ -141,6 +141,7 @@ class ProactiveAlertAnnouncer {
     }
     if (languageCode.toLowerCase().startsWith('ar')) {
       if (alert.type == 'closed_door') {
+        if (alert.value == 'door') return 'باب أمامك.';
         final uncertain =
             alert.spokenMessage?.toLowerCase().startsWith('maybe') == true;
         return uncertain ? 'ربما باب مغلق أمامك.' : 'باب مغلق أمامك.';
