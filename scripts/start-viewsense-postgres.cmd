@@ -38,6 +38,7 @@ set "LIVEKIT_SAMPLE_QUEUE_MAX=1"
 set "LIVEKIT_OCR_INTERVAL_MS=5000"
 set "VISION_DETECTOR=yolo_onnx"
 set "VISION_DETECTOR_MIN_CONFIDENCE=0.35"
+if not defined VISION_DETECTOR_CLASS_MIN_CONFIDENCE set "VISION_DETECTOR_CLASS_MIN_CONFIDENCE=door:0.2,closed door:0.2,open door:0.25"
 set "VISION_DEVICE=cpu"
 if not defined VISION_THREADS set "VISION_THREADS=4"
 set "VISION_OCR=paddleocr"
@@ -94,7 +95,7 @@ set "OMP_NUM_THREADS=1"
 set "MKL_NUM_THREADS=1"
 rem Dry-run validates paths/settings without starting another backend or printing credentials.
 if /I "%VIEWSENSE_DEMO_CHECK_ONLY%"=="1" (
-  "%VIEWSENSE_DEMO_PYTHON%" -B -c "from app.config import Settings; s=Settings(_env_file=None); print('Demo settings valid; threads=', s.vision_threads, 'enhancement=', s.image_enhancement_enabled, 'proactive_alerts_enabled=', s.proactive_alerts_enabled, 'proximity_only=', s.alert_proximity_only, 'door_area=', s.alert_door_min_area, 'door_height=', s.alert_door_min_height, 'door_confidence=', s.alert_door_min_confidence, 'wall_area=', s.alert_wall_min_area)"
+  "%VIEWSENSE_DEMO_PYTHON%" -B -c "from app.config import Settings; s=Settings(_env_file=None); print('Demo settings valid; threads=', s.vision_threads, 'enhancement=', s.image_enhancement_enabled, 'proactive_alerts_enabled=', s.proactive_alerts_enabled, 'proximity_only=', s.alert_proximity_only, 'door_area=', s.alert_door_min_area, 'door_height=', s.alert_door_min_height, 'door_confidence=', s.alert_door_min_confidence, 'wall_area=', s.alert_wall_min_area, 'detector_class_min_confidence=', s.vision_detection_class_min_confidence)"
   exit /b
 )
 if /I "%ALERT_DEBUG%"=="1" set "VIEWSENSE_DEMO_ALERT_DEBUG=1"

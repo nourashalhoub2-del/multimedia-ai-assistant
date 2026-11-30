@@ -21,6 +21,10 @@ For the final candidate, use `scripts/start-viewsense-postgres.cmd`. It uses
 grounded answers, bilingual OCR, all warning types and 180-second visual-memory
 retention. The `.env.example` defaults still leave streaming/frame ingestion off;
 this explicitly local demo launcher enables those gates in its child process.
+It defaults `VISION_DETECTOR_CLASS_MIN_CONFIDENCE` to
+`door:0.2,closed door:0.2,open door:0.25`, preserving a caller's explicit override,
+and uses `ALERT_DOOR_MIN_CONFIDENCE=0.2`. Effective class thresholds appear in the
+allowlisted startup/dry-run output. Model files remain local.
 Older status/test counts elsewhere in this README describe earlier checkpoints;
 see [final review](docs/final-review-report.md) for fresh results and limitations.
 
