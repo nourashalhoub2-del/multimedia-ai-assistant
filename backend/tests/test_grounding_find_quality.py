@@ -173,7 +173,7 @@ def test_read_text_keeps_reading_order() -> None:
     assert draft.answer_text == 'The text reads: "EXIT", "Platform 2".'
 
 
-def test_read_text_reads_all_usable_lines_and_skips_junk() -> None:
+def test_read_text_reads_single_letters_and_skips_low_confidence() -> None:
     lines = [
         OcrLine(text=text, confidence=confidence, bbox=BoundingBox(
             x_min=0.1, y_min=0.1 + index * 0.1, x_max=0.8, y_max=0.15 + index * 0.1
@@ -183,4 +183,4 @@ def test_read_text_reads_all_usable_lines_and_skips_junk() -> None:
         ])
     ]
     draft = ask("what does it say", [frame(1, lines=lines)])
-    assert draft.answer_text == 'The text reads: "First", "Second", "Fourth".'
+    assert draft.answer_text == 'The text reads: "First", "Second", "x", "Fourth".'
