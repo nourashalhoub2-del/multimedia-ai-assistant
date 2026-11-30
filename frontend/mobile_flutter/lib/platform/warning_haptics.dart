@@ -13,6 +13,7 @@ WarningVibrationPattern? warningVibrationPattern(ProactiveAlert alert) =>
       'sign' => WarningVibrationPattern.signOneLong,
       'new_object' => WarningVibrationPattern.obstacleThreeShort,
       'wall' => WarningVibrationPattern.obstacleThreeShort,
+      'camera_blocked' => WarningVibrationPattern.obstacleThreeShort,
       'proximity' => WarningVibrationPattern.obstacleThreeShort,
       _ => null,
     };

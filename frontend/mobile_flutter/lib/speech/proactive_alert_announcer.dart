@@ -165,6 +165,9 @@ class ProactiveAlertAnnouncer {
     if (alert.type == 'wall' && languageCode.toLowerCase().startsWith('ar')) {
       return 'حائط قريب أمامك';
     }
+    if (alert.type == 'camera_blocked' && languageCode.toLowerCase().startsWith('ar')) {
+      return 'شيء قريب جداً من الكاميرا.';
+    }
     if (languageCode.toLowerCase().startsWith('ar')) {
       if (alert.type == 'closed_door') {
         if (alert.value == 'door') return 'باب أمامك.';

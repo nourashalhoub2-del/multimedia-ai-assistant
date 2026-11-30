@@ -92,3 +92,46 @@ def test_crop_failure_is_unsure_and_consent_change_discards_result():
     image = Image.new("RGB", (10, 10), (255, 0, 0))
     assert alerts.observe(frame(clock, "door"), preview_rgb=(image.tobytes(), 10, 10),
                           should_continue=lambda: active) == []
+
+
+def poor_frame(clock, issues, sid=None):
+    evidence = frame(clock, sid=sid) if sid is not None else frame(clock)
+    return evidence.model_copy(update={"provenance": evidence.provenance.model_copy(update={"quality_issues": issues})})
+
+
+@pytest.mark.parametrize("label", ["door", "wall"])
+@pytest.mark.parametrize("issues", [["image_blurry"], ["image_too_dark"], ["image_blurry", "image_too_dark"]])
+def test_large_object_then_degraded_empty_capture_warns_once(label, issues):
+    clock = Clock()
+    alerts = service(clock)
+    alerts.observe(frame(clock, label, confidence=.9, width=.8, height=.8))
+    clock.advance(1)
+    events = alerts.observe(poor_frame(clock, issues))
+    warning = next(e for e in events if e.alert_type == "camera_blocked")
+    assert warning.spoken_message == "Something very close to the camera."
+    assert warning.severity == "warning" and warning.announce
+    clock.advance(1)
+    assert alerts.observe(poor_frame(clock, issues)) == []
+    clock.advance(20)
+    # Repeated poor frames cannot extend a genuine large-box sighting.
+    assert alerts.observe(poor_frame(clock, issues)) == []
+    alerts.observe(frame(clock, label, confidence=.9, width=.8, height=.8))
+    clock.advance(1)
+    assert any(e.alert_type == "camera_blocked" for e in alerts.observe(poor_frame(clock, issues)))
+
+
+def test_random_poor_frames_expired_memory_and_other_sessions_do_not_warn():
+    from uuid import uuid4
+    clock = Clock()
+    alerts = service(clock)
+    assert alerts.observe(poor_frame(clock, ["image_blurry"])) == []
+    alerts.observe(frame(clock, "door"))
+    clock.advance(1)
+    assert alerts.observe(poor_frame(clock, ["image_blurry"], sid=uuid4())) == []
+    assert alerts.observe(poor_frame(clock, ["image_too_bright"])) == []
+    clock.advance(3)
+    assert alerts.observe(poor_frame(clock, ["image_blurry"])) == []
+    alerts.observe(frame(clock, "door"))
+    from tests.test_proactive_alerts import SID
+    alerts.forget_session(SID)
+    assert alerts.observe(poor_frame(clock, ["image_blurry"])) == []

@@ -12,6 +12,7 @@ enum WarningTone { door, wall, sign, obstacle }
 
 WarningTone? warningToneForAlert(ProactiveAlert alert) => switch (alert.type) {
   'closed_door' => WarningTone.door,
+  'camera_blocked' => WarningTone.door,
   'wall' => WarningTone.wall,
   'sign' => WarningTone.sign,
   'new_object' => WarningTone.obstacle,

@@ -44,6 +44,8 @@ TEMPLATES: dict[tuple[AlertType, bool], str] = {
     ("closed_door", False): "Possible closed door detected ahead.",
     ("wall", True): "Wall close ahead.",
     ("wall", False): "Wall close ahead.",
+    ("camera_blocked", True): "Something very close to the camera.",
+    ("camera_blocked", False): "Something very close to the camera.",
     ("sign", True): "Sign: {value}",
     ("sign", False): "Sign: {value}",
     ("new_text", True): "New text visible: {value}",
@@ -61,6 +63,8 @@ SPOKEN_TEMPLATES: dict[tuple[AlertType, bool], str] = {
     ("closed_door", False): "Maybe a closed door ahead.",
     ("wall", True): "Wall close ahead.",
     ("wall", False): "Wall close ahead.",
+    ("camera_blocked", True): "Something very close to the camera.",
+    ("camera_blocked", False): "Something very close to the camera.",
     ("sign", True): "Text: {value}",
     ("sign", False): "Maybe text: {value}",
     ("new_object", True): "{value}.",
@@ -183,9 +187,8 @@ class _SessionState:
     last_alerted: dict[str, datetime] = field(default_factory=dict)
     events: deque = field(default_factory=deque)
     seq: int = 0
-    door_seen_at: datetime | None = None
-    door_confidence: float = 0.0
-    door_was_close: bool = False
+    last_large_at: datetime | None = None
+    last_large_confidence: float = 0.0
     crop_key: tuple | None = None
     crop_result: DoorAssessment | None = None
 
@@ -276,6 +279,13 @@ class ProactiveAlertService:
             wall_confidence = self._large_wall_confidence(evidence)
             if wall_confidence is not None:
                 candidates.append(("wall", "large", "", wall_confidence, True, True))
+            self._observe_large_box(state, evidence, now)
+            quality = set(evidence.provenance.quality_issues) if evidence.provenance else set()
+            if (not evidence.detections and quality & {"image_blurry", "image_too_dark"}
+                    and state.last_large_at is not None
+                    and 0 <= (now-evidence.captured_at).total_seconds() <= 5
+                    and 0 <= (evidence.captured_at-state.last_large_at).total_seconds() <= 3):
+                candidates.append(("camera_blocked", "recent_large", "", state.last_large_confidence, True, True))
             if state.baseline_set and not detection_only:
                 for key, (display, conf) in texts.items():
                     if key not in state.texts and not any(sign_key in key for sign_key in signs):
@@ -319,8 +329,9 @@ class ProactiveAlertService:
                     "confidence_pass": line.confidence >= p.min_confidence}
                     for line in evidence.ocr_lines for key, term in self._sign_terms
                     if key in _norm(line.text)],
-                "door_memory_age_seconds": (evidence.captured_at-state.door_seen_at).total_seconds()
-                    if state.door_seen_at is not None else None,
+                "large_box_memory_age_seconds": (evidence.captured_at-state.last_large_at).total_seconds()
+                    if state.last_large_at is not None else None,
+                "quality_issues": sorted(quality),
                 "candidates": [{"type": c[0], "confidence": c[3],
                     "decision": "emitted" if any(e.dedup_key == f"{c[0]}:{c[1]}" for e in emitted)
                     else "cooldown" if state.enabled else "disabled"} for c in candidates],
@@ -385,6 +396,20 @@ class ProactiveAlertService:
             return len(state.events) if state else 0
 
     # ----- helpers ----------------------------------------------------------------------
+
+    def _observe_large_box(self, state, evidence, now):
+        if (not 0 <= (now-evidence.captured_at).total_seconds() <= 5
+                or evidence.provenance is None or evidence.provenance.detection.status != "ok"):
+            return
+        large_doors = [d.confidence for d in evidence.detections if _norm(d.label) in DOOR_LABELS
+            and d.confidence >= self._policy.detector_closed_door_min_confidence
+            and self._door_is_close(d.bbox)]
+        wall = self._large_wall_confidence(evidence)
+        confidences = large_doors + ([wall] if wall is not None else [])
+        if confidences:
+            if state.last_large_at is None or evidence.captured_at > state.last_large_at:
+                state.last_large_at = evidence.captured_at
+                state.last_large_confidence = max(confidences)
 
     def _assess_door(self, evidence: FrameEvidence, preview_rgb, should_continue=None):
         if evidence.provenance is None or evidence.provenance.detection.status != "ok":

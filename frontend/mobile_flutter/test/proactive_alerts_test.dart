@@ -77,7 +77,7 @@ void main() {
     expect(delivered.single.announce, isTrue);
     poller.stop();
   });
-  for (final type in ['closed_door', 'wall', 'sign']) {
+  for (final type in ['closed_door', 'wall', 'sign', 'camera_blocked']) {
     for (final busy in [false, true]) {
       test('$type when busy=$busy delivers expected speech sound and vibration', () async {
         final events = <String>[];
@@ -93,6 +93,14 @@ void main() {
       });
     }
   }
+  test('camera-blocked warning uses concise Arabic speech', () async {
+    final playback = _Playback();
+    await ProactiveAlertAnnouncer(playback).announce([
+      ProactiveAlert(sequence: 1, type: 'camera_blocked', message: 'Something very close to the camera.',
+        timestamp: DateTime.now(), announce: true),
+    ], enabled: true, languageCode: 'ar');
+    expect(playback.spoken, ['ar:شيء قريب جداً من الكاميرا.']);
+  });
   test('plain door speaks Arabic without claiming closed', () async {
     final playback = _Playback();
     await ProactiveAlertAnnouncer(playback).announce([

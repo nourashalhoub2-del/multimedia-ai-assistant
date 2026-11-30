@@ -193,7 +193,7 @@ class FrameIngestionService:
                 state.in_flight_done.set()  # detection answers need not wait for OCR/CLIP
             if (self._alerts is not None
                     and callable(getattr(self._alerts, "observe_proximity", None))
-                    and evidence.provenance.detection.status == "ok"
+                    and evidence.provenance.detection.status != "skipped"
                     and (previous is None or previous.evidence is None
                          or previous.evidence.provenance.detection.status != "ok")):
                 early = True
