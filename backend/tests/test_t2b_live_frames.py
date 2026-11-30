@@ -80,8 +80,9 @@ def test_scene_change_invalidates_previous_labels_before_new_detection(sampler_s
     assert not response.evidence_refs[0].detection_labels
     find = questions(ingestion, memory_store, clock).answer_question(QuestionCreate(
         session_id=sid, question_text="Is there a door in front of me?", language="en"))
-    assert find.uncertainty.reason_code == "current_frame_analysis_pending"
-    assert not find.evidence_refs[0].detection_labels
+    assert find.uncertainty.reason_code == "door_state_absent"
+    assert find.answer_text == "I don't see a door right now."
+    assert not find.evidence_refs  # The previous scene's door is never reused.
     assert ingestion.filter_current_scene(uuid4(), [first.evidence]) == []
     # The old observation remains stored with its original capture timestamp.
     assert memory_store.list_recent_frame_evidence(sid)[0].captured_at == first.evidence.captured_at
