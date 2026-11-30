@@ -109,7 +109,8 @@ def test_sign_repeats_once_per_keyword_cooldown(text):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows stable launcher")
 @pytest.mark.parametrize("class_thresholds", [None, "door:0.3,open door:0.4"])
-def test_launcher_exports_effective_alert_flags_to_python_child(tmp_path, class_thresholds):
+@pytest.mark.parametrize("blur_threshold", [None, "0.025"])
+def test_launcher_exports_effective_alert_flags_to_python_child(tmp_path, class_thresholds, blur_threshold):
     # Existence-only dry run; no providers load these empty model placeholders.
     for name in ["yolo-world/yolo-world-s.onnx", "openclip/open_clip_pytorch_model.bin"]:
         path = tmp_path / name
@@ -124,11 +125,14 @@ def test_launcher_exports_effective_alert_flags_to_python_child(tmp_path, class_
                VIEWSENSE_DEMO_PYTHON=sys.executable, VIEWSENSE_DEMO_CHECK_ONLY="1")
     if class_thresholds is not None:
         env["VISION_DETECTOR_CLASS_MIN_CONFIDENCE"] = class_thresholds
+    if blur_threshold is not None:
+        env["VISION_BLUR_MIN_SHARPNESS"] = blur_threshold
     launcher = Path(__file__).resolve().parents[2] / "scripts/start-viewsense-postgres.cmd"
     result = subprocess.run(["cmd.exe", "/d", "/c", str(launcher)], env=env,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, "Launcher dry run failed (output omitted to protect local configuration)"
     for expected in ["proactive_alerts_enabled= True", "proximity_only= False", "door_area= 0.35",
                      "door_height= 0.0", "door_confidence= 0.2", "wall_area= 0.4",
+                     "blur_min_sharpness= " + (blur_threshold or "0.04"),
                      "detector_class_min_confidence= " + (class_thresholds or "door:0.2,closed door:0.2,open door:0.25")]:
         assert expected in result.stdout

@@ -29,8 +29,15 @@ The door warning gate now uses only box area (default 0.35). Crop-only OpenCLIP
 state needs a strict margin (default 0.08); detector state labels are ignored.
 Calibration is optional and unset by default; see
 [door-state calibration](docs/door-state-calibration.md). `VISION_BLUR_MIN_SHARPNESS`
-keeps its 0.08 default; question answering prefers a usable sharper capture from
-the last two seconds and retains a blur caveat when using detections.
+keeps its 0.08 code default; the stable launcher supplies provisional 0.04 only
+when the caller has no override, and prints the effective value at startup/dry-run.
+No SM A515F sharpness statistics were available for calibration; this value follows
+the current phone trial and **needs physical test** against unusable frames.
+`ALERT_DEBUG=1` also enables session-local numeric `vision_sharpness` min/median/max
+and sample counts. Compare ordinary door views with unusable frames before tuning.
+Question answering prefers a usable sharper capture from the last two seconds
+and retains a blur caveat when using detections. Door-state questions use the most
+recent door detection within three seconds and the warning crop classifier result.
 See the [door state and UI report](docs/door-state-and-ui-report.md) for current
 test evidence and the phone retest checklist.
 Older status/test counts elsewhere in this README describe earlier checkpoints;
