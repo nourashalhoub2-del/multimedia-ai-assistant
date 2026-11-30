@@ -90,6 +90,14 @@ class HistoryEntry {
   }
 }
 
+/// Colour names reported by the backend for the newest frame.
+class SceneAppearance {
+  const SceneAppearance({required this.primaryColour, this.secondaryColour});
+
+  final String primaryColour;
+  final String? secondaryColour;
+}
+
 class QuestionAnswer {
   const QuestionAnswer({
     required this.answerId,
@@ -251,6 +259,25 @@ class SessionDataClient {
     } on TypeError {
       throw const SessionDataException(SessionDataFailure.invalidResponse);
     }
+  }
+
+  /// Main colours of the newest frame (`GET /sessions/{id}/appearance`).
+  Future<SceneAppearance> latestAppearance(OwnerSession session) async {
+    final response = await _getAuthorized(
+      session,
+      'sessions/${session.sessionId}/appearance',
+      {'session_id': session.sessionId},
+    );
+    _expectSessionId(response['session_id'], session.sessionId);
+    final primary = response['primary_color'];
+    final secondary = response['secondary_color'];
+    if (primary is! String || (secondary != null && secondary is! String)) {
+      throw const SessionDataException(SessionDataFailure.invalidResponse);
+    }
+    return SceneAppearance(
+      primaryColour: primary,
+      secondaryColour: secondary as String?,
+    );
   }
 
   Future<ProactiveAlertBatch> listProactiveAlerts(
