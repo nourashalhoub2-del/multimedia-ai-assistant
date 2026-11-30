@@ -331,5 +331,7 @@
   "settingsConnectionSection": "Connection",
   "settingsHelpTitle": "Help",
   "settingsKeptInMemory": "These settings are kept until the app is closed.",
-  "shareNeedsSession": "Start a session in Assist to share it with the dashboard."
+  "shareNeedsSession": "Start a session in Assist to share it with the dashboard.",
+  "helpStepDescribe": "Press Describe to hear one full description of what the camera sees: objects, text and colours.",
+  "helpStepEasyMode": "Turn on Easy mode on the start screen or in Settings for one huge Ask button and larger controls."
 }

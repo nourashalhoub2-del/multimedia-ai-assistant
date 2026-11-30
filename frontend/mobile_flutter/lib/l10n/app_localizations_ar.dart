@@ -1031,4 +1031,12 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get shareNeedsSession =>
       'ابدأ جلسة في المساعدة لمشاركتها مع لوحة المتابعة.';
+
+  @override
+  String get helpStepDescribe =>
+      'اضغط وصف لتسمع وصفاً كاملاً لما تراه الكاميرا: الأشياء والنص والألوان.';
+
+  @override
+  String get helpStepEasyMode =>
+      'فعّل الوضع السهل من شاشة البدء أو من الإعدادات لزر سؤال كبير جداً وأزرار أكبر.';
 }

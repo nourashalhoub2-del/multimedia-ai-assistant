@@ -1879,6 +1879,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Start a session in Assist to share it with the dashboard.'**
   String get shareNeedsSession;
+
+  /// No description provided for @helpStepDescribe.
+  ///
+  /// In en, this message translates to:
+  /// **'Press Describe to hear one full description of what the camera sees: objects, text and colours.'**
+  String get helpStepDescribe;
+
+  /// No description provided for @helpStepEasyMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on Easy mode on the start screen or in Settings for one huge Ask button and larger controls.'**
+  String get helpStepEasyMode;
 }
 
 class _AppLocalizationsDelegate

@@ -1047,4 +1047,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get shareNeedsSession =>
       'Start a session in Assist to share it with the dashboard.';
+
+  @override
+  String get helpStepDescribe =>
+      'Press Describe to hear one full description of what the camera sees: objects, text and colours.';
+
+  @override
+  String get helpStepEasyMode =>
+      'Turn on Easy mode on the start screen or in Settings for one huge Ask button and larger controls.';
 }

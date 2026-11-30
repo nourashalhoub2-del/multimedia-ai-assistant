@@ -14,6 +14,8 @@ class HelpScreen extends StatelessWidget {
       l10n.helpStepCamera,
       l10n.helpStepVoice,
       l10n.helpStepRead,
+      l10n.helpStepDescribe,
+      l10n.helpStepEasyMode,
       l10n.helpStepWarnings,
       l10n.helpStepLanguage,
       l10n.helpStepHistory,
