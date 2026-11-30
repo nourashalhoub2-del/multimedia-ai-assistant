@@ -48,7 +48,8 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
         ),
     ),
     ("door_state", re.compile(
-        r"\bis (?:the door (?:open|closed|shut)|there a door)\b"
+        r"^(?=.*(?:\bdoor\b|باب))(?=.*(?:\b(?:open|opened|closed|close|shut|locked)\b|مفتوح|مسكر|مغلق|مقفل)).*$"
+        r"|\bis there a door\b"
         r"|(?:هل )?الباب (?:مفتوح|مغلق|مسكر)|(?:^|\s)في باب(?:\s|$|[؟?])|هل يوجد باب"
     )),
     ("read_text", re.compile(

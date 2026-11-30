@@ -17,7 +17,10 @@ from tests.test_warning_retest import CropEncoder
 
 @pytest.mark.parametrize("question", ["is the door open", "is the door closed", "is the door open or closed",
     "is the door shut", "is there a door", "هل الباب مفتوح", "هل الباب مغلق", "هل الباب مسكر",
-    "الباب مفتوح أو مسكر", "في باب", "هل يوجد باب"])
+    "الباب مفتوح أو مسكر", "في باب", "هل يوجد باب",
+    "It's the door closed or open.", "with the door closed or open.",
+    "is the door closed on open.", "was that door opened and closed", "door locked",
+    "are those door close", "هيدا باب مسكر ولا مفتوح", "باب مقفل", "الباب مُغلق", "مع الباب مفتوح"])
 def test_intent(question):
     assert classify_with_target(question, ["door"]) == ("door_state", None)
 
