@@ -1373,7 +1373,7 @@ abstract class AppLocalizations {
   /// No description provided for @assistStartHint.
   ///
   /// In en, this message translates to:
-  /// **'Starts the camera session using the permissions selected above.'**
+  /// **'Starts the camera. The first time, you choose the permissions.'**
   String get assistStartHint;
 
   /// No description provided for @assistStopHint.
@@ -1543,6 +1543,342 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not play the test warning.'**
   String get settingsTestWarningFailed;
+
+  /// No description provided for @startLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Point the camera and ask about what is in front of you.'**
+  String get startLine;
+
+  /// No description provided for @startEasyModeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One huge Ask button, large controls, and everything spoken.'**
+  String get startEasyModeHint;
+
+  /// No description provided for @consentSheetIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what ViewSense may use. You can change this later in Settings, Privacy.'**
+  String get consentSheetIntro;
+
+  /// No description provided for @consentSheetStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow and start'**
+  String get consentSheetStart;
+
+  /// No description provided for @consentSheetStartHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Saves these choices and starts the camera.'**
+  String get consentSheetStartHint;
+
+  /// No description provided for @consentSheetCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get consentSheetCancel;
+
+  /// No description provided for @statusConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get statusConnecting;
+
+  /// No description provided for @statusNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected'**
+  String get statusNotConnected;
+
+  /// No description provided for @describeButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe'**
+  String get describeButton;
+
+  /// No description provided for @describeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Describes the scene in one answer: objects, text and colours.'**
+  String get describeHint;
+
+  /// No description provided for @describeQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe what is in front of me.'**
+  String get describeQuestion;
+
+  /// No description provided for @describeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scene description'**
+  String get describeTitle;
+
+  /// No description provided for @describeWorking.
+  ///
+  /// In en, this message translates to:
+  /// **'Describing…'**
+  String get describeWorking;
+
+  /// No description provided for @describeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'I can\'t describe the scene right now. Try again.'**
+  String get describeFailed;
+
+  /// No description provided for @describeNeedsStream.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe needs the live stream. Turn on Live stream in Settings, Privacy, then press Start again.'**
+  String get describeNeedsStream;
+
+  /// No description provided for @describeOneColour.
+  ///
+  /// In en, this message translates to:
+  /// **'Main colour: {colour}.'**
+  String describeOneColour(String colour);
+
+  /// No description provided for @describeTwoColours.
+  ///
+  /// In en, this message translates to:
+  /// **'Main colours: {primary} and {secondary}.'**
+  String describeTwoColours(String primary, String secondary);
+
+  /// No description provided for @colourBlack.
+  ///
+  /// In en, this message translates to:
+  /// **'black'**
+  String get colourBlack;
+
+  /// No description provided for @colourWhite.
+  ///
+  /// In en, this message translates to:
+  /// **'white'**
+  String get colourWhite;
+
+  /// No description provided for @colourGrey.
+  ///
+  /// In en, this message translates to:
+  /// **'grey'**
+  String get colourGrey;
+
+  /// No description provided for @colourBrown.
+  ///
+  /// In en, this message translates to:
+  /// **'brown'**
+  String get colourBrown;
+
+  /// No description provided for @colourPink.
+  ///
+  /// In en, this message translates to:
+  /// **'pink'**
+  String get colourPink;
+
+  /// No description provided for @colourRed.
+  ///
+  /// In en, this message translates to:
+  /// **'red'**
+  String get colourRed;
+
+  /// No description provided for @colourOrange.
+  ///
+  /// In en, this message translates to:
+  /// **'orange'**
+  String get colourOrange;
+
+  /// No description provided for @colourYellow.
+  ///
+  /// In en, this message translates to:
+  /// **'yellow'**
+  String get colourYellow;
+
+  /// No description provided for @colourGreen.
+  ///
+  /// In en, this message translates to:
+  /// **'green'**
+  String get colourGreen;
+
+  /// No description provided for @colourBlue.
+  ///
+  /// In en, this message translates to:
+  /// **'blue'**
+  String get colourBlue;
+
+  /// No description provided for @colourPurple.
+  ///
+  /// In en, this message translates to:
+  /// **'purple'**
+  String get colourPurple;
+
+  /// No description provided for @answerRepeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat'**
+  String get answerRepeat;
+
+  /// No description provided for @answerRepeatHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Speaks the answer again.'**
+  String get answerRepeatHint;
+
+  /// No description provided for @answerClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get answerClose;
+
+  /// No description provided for @answerCloseHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hides the answer. You can also swipe it down.'**
+  String get answerCloseHint;
+
+  /// No description provided for @easyModeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Easy mode'**
+  String get easyModeTitle;
+
+  /// No description provided for @settingsDisplayTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Display & accessibility'**
+  String get settingsDisplayTitle;
+
+  /// No description provided for @settingsThemeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get settingsThemeTitle;
+
+  /// No description provided for @themeSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get themeSystem;
+
+  /// No description provided for @themeLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get themeLight;
+
+  /// No description provided for @themeDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get themeDark;
+
+  /// No description provided for @settingsHighContrast.
+  ///
+  /// In en, this message translates to:
+  /// **'High contrast'**
+  String get settingsHighContrast;
+
+  /// No description provided for @settingsHighContrastHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Stronger colours and borders.'**
+  String get settingsHighContrastHint;
+
+  /// No description provided for @settingsTextSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Text size'**
+  String get settingsTextSize;
+
+  /// No description provided for @textSizeNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get textSizeNormal;
+
+  /// No description provided for @textSizeLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Large'**
+  String get textSizeLarge;
+
+  /// No description provided for @textSizeExtraLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra large'**
+  String get textSizeExtraLarge;
+
+  /// No description provided for @settingsShowBoxes.
+  ///
+  /// In en, this message translates to:
+  /// **'Show boxes'**
+  String get settingsShowBoxes;
+
+  /// No description provided for @settingsShowBoxesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Draws thin boxes around detected objects on the camera image.'**
+  String get settingsShowBoxesHint;
+
+  /// No description provided for @settingsSpeechTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech'**
+  String get settingsSpeechTitle;
+
+  /// No description provided for @settingsWarningsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Warnings'**
+  String get settingsWarningsTitle;
+
+  /// No description provided for @settingsPrivacyApplyNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone and live-stream changes apply the next time you press Start.'**
+  String get settingsPrivacyApplyNext;
+
+  /// No description provided for @settingsReviewPermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask me again at next Start'**
+  String get settingsReviewPermissions;
+
+  /// No description provided for @settingsReviewPermissionsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows the permission sheet the next time you press Start.'**
+  String get settingsReviewPermissionsHint;
+
+  /// No description provided for @settingsSessionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Session permissions'**
+  String get settingsSessionLabel;
+
+  /// No description provided for @settingsConnectionSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection'**
+  String get settingsConnectionSection;
+
+  /// No description provided for @settingsHelpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get settingsHelpTitle;
+
+  /// No description provided for @settingsKeptInMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'These settings are kept until the app is closed.'**
+  String get settingsKeptInMemory;
+
+  /// No description provided for @shareNeedsSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a session in Assist to share it with the dashboard.'**
+  String get shareNeedsSession;
 }
 
 class _AppLocalizationsDelegate

@@ -757,7 +757,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get assistStartHint =>
-      'Starts the camera session using the permissions selected above.';
+      'Starts the camera. The first time, you choose the permissions.';
 
   @override
   String get assistStopHint => 'Stops the camera and ends this session.';
@@ -863,4 +863,188 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsTestWarningFailed => 'Could not play the test warning.';
+
+  @override
+  String get startLine =>
+      'Point the camera and ask about what is in front of you.';
+
+  @override
+  String get startEasyModeHint =>
+      'One huge Ask button, large controls, and everything spoken.';
+
+  @override
+  String get consentSheetIntro =>
+      'Choose what ViewSense may use. You can change this later in Settings, Privacy.';
+
+  @override
+  String get consentSheetStart => 'Allow and start';
+
+  @override
+  String get consentSheetStartHint =>
+      'Saves these choices and starts the camera.';
+
+  @override
+  String get consentSheetCancel => 'Not now';
+
+  @override
+  String get statusConnecting => 'Connecting…';
+
+  @override
+  String get statusNotConnected => 'Not connected';
+
+  @override
+  String get describeButton => 'Describe';
+
+  @override
+  String get describeHint =>
+      'Describes the scene in one answer: objects, text and colours.';
+
+  @override
+  String get describeQuestion => 'Describe what is in front of me.';
+
+  @override
+  String get describeTitle => 'Scene description';
+
+  @override
+  String get describeWorking => 'Describing…';
+
+  @override
+  String get describeFailed =>
+      'I can\'t describe the scene right now. Try again.';
+
+  @override
+  String get describeNeedsStream =>
+      'Describe needs the live stream. Turn on Live stream in Settings, Privacy, then press Start again.';
+
+  @override
+  String describeOneColour(String colour) {
+    return 'Main colour: $colour.';
+  }
+
+  @override
+  String describeTwoColours(String primary, String secondary) {
+    return 'Main colours: $primary and $secondary.';
+  }
+
+  @override
+  String get colourBlack => 'black';
+
+  @override
+  String get colourWhite => 'white';
+
+  @override
+  String get colourGrey => 'grey';
+
+  @override
+  String get colourBrown => 'brown';
+
+  @override
+  String get colourPink => 'pink';
+
+  @override
+  String get colourRed => 'red';
+
+  @override
+  String get colourOrange => 'orange';
+
+  @override
+  String get colourYellow => 'yellow';
+
+  @override
+  String get colourGreen => 'green';
+
+  @override
+  String get colourBlue => 'blue';
+
+  @override
+  String get colourPurple => 'purple';
+
+  @override
+  String get answerRepeat => 'Repeat';
+
+  @override
+  String get answerRepeatHint => 'Speaks the answer again.';
+
+  @override
+  String get answerClose => 'Close';
+
+  @override
+  String get answerCloseHint => 'Hides the answer. You can also swipe it down.';
+
+  @override
+  String get easyModeTitle => 'Easy mode';
+
+  @override
+  String get settingsDisplayTitle => 'Display & accessibility';
+
+  @override
+  String get settingsThemeTitle => 'Theme';
+
+  @override
+  String get themeSystem => 'System';
+
+  @override
+  String get themeLight => 'Light';
+
+  @override
+  String get themeDark => 'Dark';
+
+  @override
+  String get settingsHighContrast => 'High contrast';
+
+  @override
+  String get settingsHighContrastHint => 'Stronger colours and borders.';
+
+  @override
+  String get settingsTextSize => 'Text size';
+
+  @override
+  String get textSizeNormal => 'Normal';
+
+  @override
+  String get textSizeLarge => 'Large';
+
+  @override
+  String get textSizeExtraLarge => 'Extra large';
+
+  @override
+  String get settingsShowBoxes => 'Show boxes';
+
+  @override
+  String get settingsShowBoxesHint =>
+      'Draws thin boxes around detected objects on the camera image.';
+
+  @override
+  String get settingsSpeechTitle => 'Speech';
+
+  @override
+  String get settingsWarningsTitle => 'Warnings';
+
+  @override
+  String get settingsPrivacyApplyNext =>
+      'Microphone and live-stream changes apply the next time you press Start.';
+
+  @override
+  String get settingsReviewPermissions => 'Ask me again at next Start';
+
+  @override
+  String get settingsReviewPermissionsHint =>
+      'Shows the permission sheet the next time you press Start.';
+
+  @override
+  String get settingsSessionLabel => 'Session permissions';
+
+  @override
+  String get settingsConnectionSection => 'Connection';
+
+  @override
+  String get settingsHelpTitle => 'Help';
+
+  @override
+  String get settingsKeptInMemory =>
+      'These settings are kept until the app is closed.';
+
+  @override
+  String get shareNeedsSession =>
+      'Start a session in Assist to share it with the dashboard.';
 }
