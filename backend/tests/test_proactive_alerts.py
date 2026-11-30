@@ -387,9 +387,9 @@ def test_target_signs_are_read_without_advice(text: str, expected: str, clock: C
 
 @pytest.mark.parametrize(
     ("text", "confidence"),
-    [("EXIT", 0.59), ("WC", 0.95), ("ordinary text", 0.99)],
+    [("EXIT", 0.499), ("EXITSCREEN", 0.95), ("ordinary text", 0.99)],
 )
-def test_sign_announcement_requires_keyword_length_and_confidence(
+def test_sign_announcement_requires_bounded_keyword_and_specific_confidence(
     text: str, confidence: float, clock: Clock
 ) -> None:
     service = ProactiveAlertService(AlertPolicy(), clock=clock)

@@ -34,6 +34,7 @@ from app.schemas.alerts import AlertEvent, AlertType
 from app.schemas.evidence import FrameEvidence
 from app.services.alerts.change import FrameSignature, change_score, frame_signature
 from app.services.alerts.door import DoorAssessment, DoorPromptScorer, detector_door_state
+from app.services.alerts.signs import normalized_sign, sign_matches
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +142,7 @@ class AlertPolicy:
     wall_min_area: float = 0.40
     wall_min_confidence: float = 0.35
     door_info_min_area: float = 0.08
+    sign_min_confidence: float = 0.5
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.possible_min_confidence <= self.min_confidence <= 1.0:
@@ -163,6 +165,8 @@ class AlertPolicy:
             raise ValueError("wall confidence threshold must be between 0 and 1")
         if not 0 <= self.door_info_min_area <= 1:
             raise ValueError("door information area must be between 0 and 1")
+        if not 0 <= self.sign_min_confidence <= 1:
+            raise ValueError("sign confidence threshold must be between 0 and 1")
 
 
 def _norm(value: str) -> str:
@@ -211,7 +215,7 @@ class ProactiveAlertService:
         self._sessions: dict[UUID, _SessionState] = {}
         self._door_scorer = DoorPromptScorer(clip_text_encoder) if clip_text_encoder is not None else None
         self._crop_inference = crop_inference or (lambda fn: fn())
-        self._sign_terms = tuple((_norm(term), term) for term in self._policy.sign_terms if _norm(term))
+        self._sign_terms = tuple((normalized_sign(term), term) for term in self._policy.sign_terms if normalized_sign(term))
         self._obstacle_labels = {_norm(label) for label in self._policy.obstacle_labels if _norm(label)}
 
     # ----- configuration -------------------------------------------------------------
@@ -266,7 +270,7 @@ class ProactiveAlertService:
             candidates: list[tuple[AlertType, str, str, float, bool, bool]] = []
             options: dict[str, dict] = {}
             for key, (display, conf) in signs.items():
-                candidates.append(("sign", key, display, conf, True, conf >= p.min_confidence))
+                candidates.append(("sign", key, display, conf, True, True))
             if door is not None:
                 detection, assessment = door
                 close = self._door_is_close(detection.bbox)
@@ -291,7 +295,7 @@ class ProactiveAlertService:
                 candidates.append(("camera_blocked", "recent_large", "", state.last_large_confidence, True, True))
             if state.baseline_set and not detection_only:
                 for key, (display, conf) in texts.items():
-                    if key not in state.texts and not any(sign_key in key for sign_key in signs):
+                    if key not in state.texts and not any(sign_matches(display, sign_key) for sign_key in signs):
                         candidates.append(("new_text", key, display, conf, False, conf >= p.min_confidence))
                 for key, (display, conf) in labels.items():
                     if key not in ("wall", *DOOR_LABELS) and key not in state.labels:
@@ -329,9 +333,9 @@ class ProactiveAlertService:
                 "door_state": door[1].state if door else None,
                 "door_crop_margin": door[1].margin if door else None,
                 "sign_checks": [{"keyword": term, "confidence": line.confidence,
-                    "confidence_pass": line.confidence >= p.min_confidence}
+                    "confidence_pass": line.confidence >= p.sign_min_confidence}
                     for line in evidence.ocr_lines for key, term in self._sign_terms
-                    if key in _norm(line.text)],
+                    if sign_matches(line.text, key)],
                 "large_box_memory_age_seconds": (evidence.captured_at-state.last_large_at).total_seconds()
                     if state.last_large_at is not None else None,
                 "quality_issues": sorted(quality),
@@ -458,11 +462,10 @@ class ProactiveAlertService:
     def _signs(self, evidence: FrameEvidence) -> dict[str, tuple[str, float]]:
         found: dict[str, tuple[str, float]] = {}
         for line in evidence.ocr_lines:
-            normalised = _norm(line.text)
-            if len(normalised) < 3 or line.confidence < self._policy.min_confidence:
+            if line.confidence < self._policy.sign_min_confidence:
                 continue
             for key, term in self._sign_terms:
-                if key in normalised:
+                if sign_matches(line.text, key):
                     previous = found.get(key)
                     if previous is None or line.confidence > previous[1]:
                         found[key] = (term, float(line.confidence))

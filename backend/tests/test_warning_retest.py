@@ -147,3 +147,33 @@ def test_wall_specific_threshold_supports_low_detector_scores_and_blocked_memory
     assert alerts.observe(poor_frame(clock, ["image_blurry"]))[0].alert_type == "camera_blocked"
     other = ProactiveAlertService(AlertPolicy(wall_min_confidence=.55), clock=clock)
     assert other.observe(frame(clock, "wall", confidence=.54)) == []
+
+
+@pytest.mark.parametrize("text,keyword", [
+    ("FXIT", "EXIT"), ("GEXIT", "EXIT"), ("EXITS", "EXIT"), ("EX1T", "EXIT"),
+    ("ST0P", "STOP"), ("eXiT!", "EXIT"), ("WC", "WC"), ("خروج", "خروج"), ("خُـرُوج", "خروج"),
+])
+def test_fuzzy_signs_emit_canonical_keywords_at_specific_confidence(text, keyword):
+    from tests.test_proactive_alerts import SID, _frame
+    clock = Clock()
+    alerts = service(clock)
+    evidence = _frame(SID, texts=[(text, .5)])
+    warning = alerts.observe(evidence)[0]
+    assert warning.alert_type == "sign" and warning.value == keyword and warning.announce
+    assert alerts.observe(evidence) == []
+    clock.advance(20)
+    assert alerts.observe(evidence)[0].value == keyword
+
+
+@pytest.mark.parametrize("text", ["TEXT", "GEXITSCREEN", "STOPPING", "قالخروج", "خروخ"])
+def test_fuzzy_signs_reject_unrelated_or_embedded_words(text):
+    from tests.test_proactive_alerts import SID, _frame
+    assert service(Clock()).observe(_frame(SID, texts=[(text, .99)])) == []
+
+
+def test_sign_confidence_is_configurable():
+    from tests.test_proactive_alerts import SID, _frame
+    clock = Clock()
+    alerts = ProactiveAlertService(AlertPolicy(sign_min_confidence=.7), clock=clock)
+    assert alerts.observe(_frame(SID, texts=[("FXIT", .699)])) == []
+    assert any(e.alert_type == "sign" for e in alerts.observe(_frame(SID, texts=[("FXIT", .7)])))

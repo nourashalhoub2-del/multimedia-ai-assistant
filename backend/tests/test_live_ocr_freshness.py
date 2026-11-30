@@ -56,6 +56,20 @@ def test_progressive_detection_publishes_door_before_ocr(frame_client, ingestion
     assert [e.spoken_message for e in ingestion._alerts.list_alerts(sid)[0]] == ["Door ahead."]
 
 
+@pytest.mark.parametrize("text,expected", [("FXIT", "EXIT"), ("خُـرُوج", "خروج"), ("WC", "WC")])
+def test_explicit_ocr_alert_uses_sign_confidence_before_read_text_filter(
+    frame_client, ingestion, fake_clock, text, expected,
+):
+    from app.services.alerts import AlertPolicy, ProactiveAlertService
+    ingestion._alerts = ProactiveAlertService(AlertPolicy(), clock=fake_clock)
+    sid, _ = seed(frame_client, ingestion, fake_clock)
+    ingestion._runtime.pipeline().read_text = lambda image: (
+        [line(text).model_copy(update={"confidence": .5})], AnalysisRun(provider="fake", status="ok"))
+    ingestion.read_latest_text(sid)
+    signs = [e for e in ingestion._alerts.list_alerts(sid)[0] if e.alert_type == "sign"]
+    assert [e.value for e in signs] == [expected]
+
+
 @pytest.mark.parametrize("text", ["EXIT", "خروج"])
 @pytest.mark.parametrize("delay", [0, 7, 19])
 def test_ocr_completion_never_redates_capture(frame_client, ingestion, fake_clock, text, delay):

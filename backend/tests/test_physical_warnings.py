@@ -104,7 +104,7 @@ def test_sign_repeats_once_per_keyword_cooldown(text):
     assert alerts.observe(evidence) == []
     clock.advance(1)
     assert alerts.observe(evidence)[0].alert_type == "sign"
-    assert not any(e.announce for e in alerts.observe(_frame(SID, texts=[("STOP", 0.599)])))
+    assert not any(e.announce for e in alerts.observe(_frame(SID, texts=[("STOP", 0.499)])))
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows stable launcher")

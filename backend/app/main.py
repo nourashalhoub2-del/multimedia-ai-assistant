@@ -154,6 +154,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.alert_min_confidence, settings.alert_cooldown_seconds, settings.alert_closed_door_min_probability,
     )
     alert_service = None
+    logger.warning("Effective warning thresholds: door_info_min_area=%s wall_min_confidence=%s sign_min_confidence=%s",
+        settings.alert_door_info_min_area, settings.alert_wall_min_confidence, settings.alert_sign_min_confidence)
     if settings.proactive_alerts_enabled:
         from app.services.alerts import AlertPolicy, ProactiveAlertService
 
@@ -173,6 +175,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 wall_min_area=settings.alert_wall_min_area,
                 wall_min_confidence=settings.alert_wall_min_confidence,
                 sign_terms=tuple(term.strip() for term in settings.alert_sign_keywords.split(",") if term.strip()),
+                sign_min_confidence=settings.alert_sign_min_confidence,
                 obstacle_labels=tuple(
                     label.strip() for label in settings.alert_obstacle_classes.split(",") if label.strip()
                 ),
