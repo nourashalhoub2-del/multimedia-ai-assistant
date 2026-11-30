@@ -60,16 +60,23 @@ def test_crop_state_is_scoped_to_position_session_and_lifecycle():
 
 @pytest.mark.parametrize("label", ["door", "closed door", "open door"])
 @pytest.mark.parametrize("confidence,found", [(.41, True), (.38, True), (.2, True), (.199, False)])
-def test_overlay_analysis_survives_rgb_eviction_and_newer_empty_store(memory_store, label, confidence, found):
+@pytest.mark.parametrize("reuse_id", [False, True])
+def test_overlay_analysis_survives_rgb_eviction_and_newer_empty_store(memory_store, label, confidence, found, reuse_id):
     from app.services.vlm.frame_image_cache import EphemeralVlmFrameCache
     clock = Clock()
     cache = EphemeralVlmFrameCache(max_frames_per_session=1)
     source = frame(clock, label, confidence=confidence)
     # Progressive detection is ready while OCR/embedding are still skipped.
+    source = source.model_copy(update={"provenance": source.provenance.model_copy(update={
+        "ocr": source.provenance.ocr.model_copy(update={"status": "skipped"}),
+        "embedding": source.provenance.ocr.model_copy(update={"status": "skipped"}),
+    })})
     cache.put(source.session_id, source.frame_id, bytes(12), 2, 2, evidence=source)
     for _ in range(25):
         clock.advance(.1)
         empty = frame(clock)
+        if reuse_id:
+            empty = empty.model_copy(update={"frame_id": source.frame_id})
         cache.put(empty.session_id, empty.frame_id, bytes(12), 2, 2, evidence=empty)
     memory_store.add_frame(empty)
     service = QuestionService(store=memory_store, vlm=None, clock=clock,
