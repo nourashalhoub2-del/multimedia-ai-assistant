@@ -43,26 +43,30 @@ export function OperatorMessagingPanel({
 
   const helper =
     streamPhase === "disabled"
-      ? "Live stream off"
+      ? "Live video is off, so messages cannot be sent."
       : !operatorGrantsAvailable
-        ? "Operator grants not enabled on backend"
+        ? "Messaging is not enabled on the backend."
         : streamPhase !== "connected"
-          ? "Join the live stream first"
-          : "Text only — the dashboard never publishes camera or microphone";
+          ? "Waiting for the live video to connect…"
+          : "Type a short message for the phone user.";
 
   return (
-    <section aria-labelledby="operator-messaging-title">
-      <h3 id="operator-messaging-title">Operator message</h3>
+    <section className="card" aria-labelledby="operator-messaging-title">
+      <div className="card-head">
+        <h2 id="operator-messaging-title">Message the user</h2>
+        <span className={canSend ? "pill pill-ok" : "pill"}>{canSend ? "Ready" : "Not available"}</span>
+      </div>
       <p className="note" role="status" title={`Session ${sessionId}`}>
         {helper}
       </p>
+      <p className="note">Text only: your message is shown on the phone. The dashboard never publishes camera or microphone.</p>
       <form className="operator-form" onSubmit={(e) => void submit(e)}>
         <label htmlFor="operator-message-input" className="visually-hidden">
-          Message to phone (max 500 characters)
+          Message to the user (max 500 characters)
         </label>
         <textarea
           id="operator-message-input"
-          rows={2}
+          rows={3}
           maxLength={500}
           value={draft}
           disabled={!canSend || busy}

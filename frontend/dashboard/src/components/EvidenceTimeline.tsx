@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, type ApiErrorKind, type Observation, type ViewerClient } from "../api/client";
 import { analysisStepNote, groupTimelineRows, mergeObservations, retainTimelineRowKeys, storedTimelineItems, type TimelineRow, rowTitle, shortTime } from "../panels/dashboardView";
+import { qualityChips, readableLines } from "../panels/consoleView";
 import { type StoredImageState } from "../panels/storedImage";
 import StoredObservationImage from "./StoredObservationImage";
 
@@ -39,8 +40,14 @@ export function ObservationImages({ observations, client, imagesEnabled, session
   const fallback = states.includes("unauthorized") ? "Image access denied"
     : states.includes("loading") || states.includes("refreshing") ? "Checking image…"
     : states.includes("expired") ? "Image expired" : "Image unavailable";
+  if (selected.length === 0) {
+    // No stored photo: a small neutral icon, the wording only for screen readers.
+    return <span className="thumb-placeholder" title={imagesEnabled ? "No photo stored for this frame" : "Photos are not kept for this session"}>
+      <span aria-hidden="true">📷</span><span className="visually-hidden">{imagesEnabled ? fallback : "No photo kept"}</span>
+    </span>;
+  }
   return <div className="stored-image-group">
-    <span role="status" className="stored-image-placeholder group-image-placeholder">{fallback}</span>
+    <span role="status" className="stored-image-placeholder group-image-placeholder">{states.every(st => st === "available") ? "" : fallback}</span>
     {selected.map(observation =>
       <StoredObservationImage hideUnavailable key={observation.observation_id + ":" + observation.captured_at}
         client={client} observation={observation} enabled={imagesEnabled}
@@ -158,9 +165,9 @@ export default function EvidenceTimeline({
   const rows = state?.rows ?? [];
 
   return (
-    <section className="card" aria-labelledby="timeline-title" aria-busy={loading}>
+    <section aria-labelledby="timeline-title" aria-busy={loading}>
       <div className="card-head">
-        <h2 id="timeline-title">Evidence timeline</h2>
+        <h2 id="timeline-title">What the camera saw</h2>
         <p role="status" aria-live="polite" className="count">
           {loading ? "Loading…" : state ? `${state.items.length}${filtered ? " matching" : ""}` : ""}
         </p>
@@ -179,8 +186,8 @@ export default function EvidenceTimeline({
                    placeholder="Text: EXIT" title="Recognised text contains" autoComplete="off" maxLength={100} dir="auto" />
             <label className="visually-hidden" htmlFor="timeline-order">Order</label>
             <select id="timeline-order" value={order} onChange={(e) => setOrder(e.target.value as "desc" | "asc")}>
-              <option value="desc">Newest</option>
-              <option value="asc">Oldest</option>
+              <option value="desc">Newest first</option>
+              <option value="asc">Oldest first</option>
             </select>
             <label className="stored-only-filter"><input type="checkbox" checked={storedOnly}
               onChange={e => setStoredOnly(e.target.checked)} /> Stored images only</label>
@@ -189,9 +196,10 @@ export default function EvidenceTimeline({
               Clear
             </button>
           </form>
-          {error && <p role="alert" className="error">Could not load ({error.replaceAll("_", " ")}).</p>}
+          {error && <p role="alert" className="error">Could not load the timeline ({error.replaceAll("_", " ")}).</p>}
+          {!state && loading && <p className="empty">Loading frames…</p>}
           {state && state.items.length === 0 && (
-            <p className="empty">{filtered ? "No matches." : "Nothing recorded yet."}</p>
+            <p className="empty">{filtered ? "No frames match these filters." : "Nothing recorded yet. Frames appear here while the phone streams."}</p>
           )}
           {rows.length > 0 && (
             <ol className="rows">
@@ -202,29 +210,42 @@ export default function EvidenceTimeline({
                 const detector = first.detection?.model_version
                   ? `Detector: ${first.detection.provider} ${first.detection.model_version}`
                   : undefined;
+                const text = readableLines(row.observations.flatMap((o) => o.ocr_lines));
+                const objects = first.detections.length ? s.objects.split(", ") : [];
                 return (
-                  <li key={row.key} className={row.observations.length > 1 ? "row grouped" : "row"} title={detector}>
-                    <time dateTime={first.captured_at}>
-                      {shortTime(first.captured_at)}
-                      {row.observations.length > 1 && <> – {shortTime(last.captured_at)}</>}
-                    </time>
-                    <ObservationImages observations={row.observations} client={client}
-                      imagesEnabled={imagesEnabled} sessionExpiresAt={sessionExpiresAt} onAuthError={onAuthError} onImageStatus={onImageStatus} />
-                    <span className="row-main">{rowTitle(row)}</span>
-                    {enhancementTag(first) && (
-                      <span className="enhance-tag" title="Brightness/contrast or sharpness was adjusted on the copy used for OCR and object detection. The original frame is unchanged.">{enhancementTag(first)}</span>
-                    )}
-                    {s.text.length > 0 && (
-                      <span className="row-text">
-                        {s.text.map((t, i) => (
-                          <q key={i} dir="auto" className="ocr-snippet">{t}</q>
-                        ))}
-                      </span>
-                    )}
-                    {s.notes.map((n) => (
-                      <span key={n.text} className={n.tone === "error" ? "note note-error" : "note"}>{n.text}</span>
-                    ))}
-                    {s.quality && <span className="note">Quality: {s.quality}</span>}
+                  <li key={row.key} className={row.observations.length > 1 ? "frame-card row grouped" : "frame-card row"} title={detector}>
+                    <span className="frame-media">
+                      <ObservationImages observations={row.observations} client={client}
+                        imagesEnabled={imagesEnabled} sessionExpiresAt={sessionExpiresAt} onAuthError={onAuthError} onImageStatus={onImageStatus} />
+                    </span>
+                    <div className="frame-body">
+                      <div className="frame-head">
+                        <time dateTime={first.captured_at}>
+                          {shortTime(first.captured_at)}
+                          {row.observations.length > 1 && <> – {shortTime(last.captured_at)}</>}
+                        </time>
+                        {row.observations.length > 1 && <span className="chip">{row.observations.length} similar frames</span>}
+                        {enhancementTag(first) && (
+                          <span className="chip enhance-tag" title="Brightness/contrast or sharpness was adjusted on the copy used for reading. The original frame is unchanged.">enhanced</span>
+                        )}
+                        {qualityChips(first.quality_issues).map((q) => <span key={q} className="chip chip-quality">{q}</span>)}
+                      </div>
+                      {objects.length ? (
+                        <div className="chips">{objects.map((label) => <span key={label} className="chip chip-object">{label}</span>)}</div>
+                      ) : (
+                        <span className="row-main">{rowTitle(row)}</span>
+                      )}
+                      {text.length ? (
+                        <span className="row-text">
+                          {text.map((t) => <q key={t} dir="auto" className="ocr-snippet">{t}</q>)}
+                        </span>
+                      ) : (
+                        <span className="note">No readable text</span>
+                      )}
+                      {s.notes.map((n) => (
+                        <span key={n.text} className={n.tone === "error" ? "note note-error" : "note"}>{n.text}</span>
+                      ))}
+                    </div>
                   </li>
                 );
               })}

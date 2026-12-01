@@ -19,6 +19,7 @@ import {
   type ArrivedObservation,
   type DisplayRect,
 } from "./detectionOverlay";
+import { videoAspect } from "../panels/consoleView";
 
 export type LiveStreamPhase = "idle" | "fetching_token" | "connecting" | "connected" | "error" | "disconnected";
 
@@ -69,6 +70,8 @@ export function LiveStreamPanel({
   const [publisherIdentity, setPublisherIdentity] = useState<string | null>(null);
   const [arrivedObservation, setArrivedObservation] = useState<ArrivedObservation | null>(null);
   const [videoRect, setVideoRect] = useState<DisplayRect | null>(null);
+  const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
+  const [showBoxes, setShowBoxes] = useState(true);
   const dedupeRef = useRef(new SessionEventDedupe());
 
   useEffect(() => {
@@ -187,6 +190,10 @@ export function LiveStreamPanel({
       return;
     }
     const update = () => {
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        setVideoSize((current) => current?.width === video.videoWidth && current.height === video.videoHeight
+          ? current : { width: video.videoWidth, height: video.videoHeight });
+      }
       setVideoRect(
         containedVideoRect(
           { width: video.clientWidth, height: video.clientHeight },
@@ -289,26 +296,47 @@ export function LiveStreamPanel({
     disconnected: "Stream ended",
   };
 
+  const portrait = videoSize ? videoSize.height > videoSize.width : true;
+  const placeholder: Record<LiveStreamPhase, string> = {
+    idle: "Live video is starting…",
+    fetching_token: "Connecting to the live video…",
+    connecting: detail ? "Waiting for the phone to start the camera…" : "Connecting to the live video…",
+    connected: "",
+    error: detail ?? "The live video could not be opened.",
+    disconnected: "The live video ended. The phone may have stopped the session.",
+  };
+
   return (
     <section className="live-panel" aria-labelledby="live-stream-title" aria-busy={phase === "connecting" || phase === "fetching_token"}>
       <div className="card-head">
-        <h2 id="live-stream-title">Live monitor</h2>
-        <p
-          role="status"
-          aria-live="polite"
-          className={phase === "error" ? "pill pill-error" : phase === "connected" ? "pill pill-ok" : "pill"}
-          title={[
-            detail,
-            publisherIdentity ? `Publisher: ${publisherIdentity}` : null,
-            "Subscribe-only viewer token: the dashboard never publishes camera or microphone. Boxes may lag 1–2 s.",
-          ].filter(Boolean).join(" · ")}
-        >
-          {statusText[phase]}
-        </p>
+        <h2 id="live-stream-title">Live camera</h2>
+        <div className="live-tools">
+          <label className="toggle">
+            <input type="checkbox" checked={showBoxes} onChange={(e) => setShowBoxes(e.target.checked)} />
+            Show boxes
+          </label>
+          <p
+            role="status"
+            aria-live="polite"
+            className={phase === "error" ? "pill pill-error" : phase === "connected" ? "pill pill-live" : "pill pill-connecting"}
+            title={[
+              detail,
+              publisherIdentity ? `Publisher: ${publisherIdentity}` : null,
+              "Subscribe-only viewer token: the dashboard never publishes camera or microphone. Boxes may lag 1–2 s.",
+            ].filter(Boolean).join(" · ")}
+          >
+            <span className="dot" aria-hidden="true" />
+            {statusText[phase]}
+          </p>
+        </div>
       </div>
-      <div className="live-video-shell">
-        <video ref={videoRef} className="live-video" playsInline autoPlay muted aria-label="Remote camera preview" />
-        {observation && videoRect && (
+      <div
+        className={portrait ? "live-video-shell portrait" : "live-video-shell"}
+        style={{ aspectRatio: videoAspect(videoSize?.width ?? 0, videoSize?.height ?? 0) }}
+      >
+        <video ref={videoRef} className="live-video" playsInline autoPlay muted aria-label="Live camera from the phone" />
+        {phase === "connected" && <span className="live-badge" aria-hidden="true">LIVE</span>}
+        {showBoxes && observation && videoRect && (
           <div className="detection-overlay" aria-label="Recent visual detections">
             {observation.detections.map((detection, index) => {
               const box = scaleBoundingBox(detection.bbox, videoRect);
@@ -338,11 +366,7 @@ export function LiveStreamPanel({
         )}
         <audio ref={audioRef} autoPlay className="visually-hidden" aria-label="Remote microphone audio" />
         {phase !== "connected" && (
-          <p className="live-video-placeholder">
-            {phase === "connecting" || phase === "fetching_token"
-              ? "Connecting…"
-              : "No video yet"}
-          </p>
+          <p className="live-video-placeholder">{placeholder[phase]}</p>
         )}
       </div>
     </section>
