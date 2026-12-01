@@ -1,6 +1,7 @@
 import type { ProactiveAlert } from "../api/client";
 import { shortTime } from "../panels/dashboardView";
-import { ALERT_ICON, alertTone } from "../panels/consoleView";
+import { alertTone } from "../panels/consoleView";
+import { AlertIcon } from "./console/AlertIcon";
 
 export function alertDisplayGroups(alerts: ProactiveAlert[]): {
   latest: ProactiveAlert | null;
@@ -22,7 +23,7 @@ export function AlertsPanel({ alerts }: { alerts: ProactiveAlert[] }) {
         const tone = alertTone(alert);
         return (
           <li key={alert.event_id} className={`alert-card ${tone === "warning" ? "alert-warning" : "alert-info"}`}>
-            <span className="alert-icon" aria-hidden="true">{ALERT_ICON[alert.alert_type]}</span>
+            <span className="alert-icon"><AlertIcon type={alert.alert_type} /></span>
             <strong>
               <span className="visually-hidden">{tone === "warning" ? "Warning: " : "Information: "}</span>
               {alert.message}

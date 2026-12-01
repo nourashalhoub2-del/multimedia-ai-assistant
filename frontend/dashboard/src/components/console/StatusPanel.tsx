@@ -1,6 +1,7 @@
 import type { Observation, ProactiveAlert } from "../../api/client";
 import { countLabels, shortTime } from "../../panels/dashboardView";
-import { ALERT_ICON, alertTone, qualityChips, readableLines } from "../../panels/consoleView";
+import { alertTone, qualityChips, readableLines } from "../../panels/consoleView";
+import { AlertIcon } from "./AlertIcon";
 import { alertDisplayGroups } from "../AlertsPanel";
 
 /** Right-hand "now" panel: objects, readable text, latest warning and image quality. */
@@ -50,7 +51,7 @@ export function StatusPanel({ observation, alerts, alertsEnabled }: {
           <div aria-live="polite">
             {latest ? (
               <div className={`alert-card ${tone === "warning" ? "alert-warning" : "alert-info"}`}>
-                <span className="alert-icon" aria-hidden="true">{ALERT_ICON[latest.alert_type]}</span>
+                <span className="alert-icon"><AlertIcon type={latest.alert_type} /></span>
                 <strong>{tone === "warning" ? "Warning: " : "Information: "}{latest.message}</strong>
                 <time dateTime={latest.timestamp}>{shortTime(latest.timestamp)}</time>
               </div>

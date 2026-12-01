@@ -137,17 +137,6 @@ export function alertTone(alert: Pick<ProactiveAlert, "alert_type" | "severity" 
   return alert.alert_type === "closed_door" && alert.value === "open door" ? "info" : "warning";
 }
 
-export const ALERT_ICON: Record<ProactiveAlert["alert_type"], string> = {
-  wall: "▮",
-  closed_door: "🚪",
-  camera_blocked: "◼",
-  sign: "🪧",
-  proximity: "●",
-  new_object: "＋",
-  new_text: "T",
-  scene_change: "↻",
-};
-
 // ---------- human wording ---------------------------------------------------------------
 
 const LANGUAGE_NAMES: Record<string, string> = { en: "English", ar: "Arabic" };

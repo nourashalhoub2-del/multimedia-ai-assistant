@@ -231,7 +231,8 @@ textarea { resize: vertical; width: 100%; }
   display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.7rem; align-items: start;
   padding: 0.75rem 0.85rem; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--surface-2);
 }
-.alert-card .alert-icon { grid-row: span 2; font-size: 1.3rem; line-height: 1.4; }
+.alert-card .alert-icon { grid-row: span 2; display: inline-flex; padding-top: 0.1rem; }
+.alert-svg { display: block; flex: none; }
 .alert-card strong { overflow-wrap: anywhere; }
 .alert-card time, .alert-card small { color: var(--muted); font-size: 0.8rem; }
 .alert-card.alert-warning { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
