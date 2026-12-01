@@ -12,6 +12,7 @@ import '../session/owner_session.dart';
 import '../settings/app_preferences.dart';
 import '../settings/session_permissions.dart';
 import '../speech/answer_playback.dart';
+import '../widgets/assist_controls.dart';
 
 enum AppTab { assist, history, settings }
 
@@ -46,7 +47,17 @@ class _AppShellState extends State<AppShell> {
   final AnswerPlayback _answerPlayback = AnswerPlayback();
 
   @override
+  void initState() {
+    super.initState();
+    _preferences.addListener(_syncEasyHaptics);
+    _syncEasyHaptics();
+  }
+
+  void _syncEasyHaptics() => easyModeHaptics.value = _preferences.easyMode;
+
+  @override
   void dispose() {
+    _preferences.removeListener(_syncEasyHaptics);
     _liveKitPublisher.dispose();
     if (widget.preferences == null) _preferences.dispose();
     if (widget.permissions == null) _permissions.dispose();
@@ -56,11 +67,13 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _select(AppTab tab) {
+    easyTick();
     if (tab == _current) return;
     setState(() => _current = tab);
   }
 
   void _openHelp() {
+    easyTick();
     Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => const HelpScreen()));
   }

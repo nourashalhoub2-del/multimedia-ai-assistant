@@ -186,7 +186,7 @@ Widget _switch({
     key: key,
     contentPadding: EdgeInsetsDirectional.zero,
     value: value,
-    onChanged: onChanged,
+    onChanged: withEasyTickValue(onChanged),
     title: Text(title),
     subtitle: hint == null ? null : Text(hint),
   );
@@ -223,6 +223,7 @@ class _DisplaySection extends StatelessWidget {
           RadioGroup<AppThemeMode>(
             groupValue: p.themeMode,
             onChanged: (mode) {
+              easyTick();
               if (mode != null) p.setThemeMode(mode);
             },
             child: Column(
@@ -256,6 +257,7 @@ class _DisplaySection extends StatelessWidget {
           RadioGroup<AppTextSize>(
             groupValue: p.textSize,
             onChanged: (size) {
+              easyTick();
               if (size != null) p.setTextSize(size);
             },
             child: Column(
@@ -434,7 +436,7 @@ class _PrivacySection extends StatelessWidget {
                 hint: l10n.settingsReviewPermissionsHint,
                 child: TextButton.icon(
                   key: const Key('settings-review-permissions'),
-                  onPressed: p.reviewAgain,
+                  onPressed: withEasyTick(p.reviewAgain),
                   icon: const Icon(Icons.fact_check_outlined),
                   label: Text(l10n.settingsReviewPermissions),
                 ),
@@ -494,7 +496,7 @@ class _ShareDashboardTileState extends State<_ShareDashboardTile> {
           hint: l10n.shareDashboardButtonHint,
           child: OutlinedButton.icon(
             key: const Key('settings-share-dashboard'),
-            onPressed: active && !_inFlight ? _share : null,
+            onPressed: active && !_inFlight ? withEasyTick(_share) : null,
             icon: const Icon(Icons.qr_code_2),
             label: Text(l10n.shareDashboardButton),
           ),
@@ -554,7 +556,7 @@ class _TestWarningButtonState extends State<_TestWarningButton> {
     final l10n = AppLocalizations.of(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       FilledButton.icon(key: const Key('settings-test-warning'),
-        onPressed: _running ? null : _test,
+        onPressed: _running ? null : withEasyTick(_test),
         icon: const Icon(Icons.volume_up_outlined), label: Text(l10n.settingsTestWarning)),
       if (_failed) Semantics(liveRegion: true, child: Text(l10n.settingsTestWarningFailed)),
     ]);
@@ -589,6 +591,7 @@ class _LanguagePanel extends StatelessWidget {
         RadioGroup<String>(
           groupValue: current,
           onChanged: (code) {
+            easyTick();
             if (code != null) controller.select(Locale(code));
           },
           child: Column(
@@ -792,7 +795,7 @@ class _ConnectionPanelState extends State<_ConnectionPanel> {
           width: double.infinity,
           child: FilledButton.icon(
             key: const Key('check-connection'),
-            onPressed: _checking ? null : _check,
+            onPressed: _checking ? null : withEasyTick(_check),
             icon: const Icon(Icons.wifi_find_outlined),
             label: Text(l10n.settingsConnectionCheck),
           ),

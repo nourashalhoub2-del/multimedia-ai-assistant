@@ -2,15 +2,33 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
+import '../platform/warning_haptics.dart';
 import '../session/owner_session.dart';
 import '../speech/voice_question_controller.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 
-/// Light haptic tick used for every button press in easy mode.
+/// Whether Easy mode is on, kept in sync with AppPreferences by AppShell, so
+/// any button can give the Easy mode tick without access to the preferences.
+final ValueNotifier<bool> easyModeHaptics = ValueNotifier<bool>(false);
+
+/// Haptic tick for a button press in Easy mode: the system click plus a short
+/// (~20 ms) vibration as a reliable fallback (the click is often muted).
 void assistTick(bool enabled) {
-  if (enabled) HapticFeedback.selectionClick();
+  if (!enabled) return;
+  HapticFeedback.selectionClick();
+  SystemWarningHaptics.tick();
 }
+
+/// [assistTick] when Easy mode is on.
+void easyTick() => assistTick(easyModeHaptics.value);
+
+/// Wraps a callback so it ticks first in Easy mode.
+VoidCallback? withEasyTick(VoidCallback? action) =>
+    action == null ? null : () { easyTick(); action(); };
+
+ValueChanged<T>? withEasyTickValue<T>(ValueChanged<T>? action) =>
+    action == null ? null : (T value) { easyTick(); action(value); };
 
 /// Adds a TalkBack hint to a button, merged into the button's own node so it
 /// is read together with the button's label.

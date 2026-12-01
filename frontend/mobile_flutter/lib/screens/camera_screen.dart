@@ -1405,7 +1405,7 @@ class _CameraScreenState extends State<CameraScreen>
           text: l10n.connectionLiveStreamError,
           action: FilledButton.icon(
             key: const Key('camera-stream-start-again'),
-            onPressed: _startAgainAfterStreamFailure,
+            onPressed: withEasyTick(_startAgainAfterStreamFailure),
             icon: const Icon(Icons.refresh),
             label: Text(l10n.cameraStartAgain),
           ),
@@ -1537,7 +1537,9 @@ class _CameraScreenState extends State<CameraScreen>
         backgroundColor: kOverlayScrim,
       ),
       icon: easy ? null : const Icon(Icons.more_vert, color: Colors.white),
+      onOpened: easyTick,
       onSelected: (value) {
+        easyTick();
         if (value == 'share') unawaited(_shareWithDashboard());
       },
       itemBuilder: (context) => [

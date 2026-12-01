@@ -71,7 +71,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
             contentPadding: EdgeInsetsDirectional.zero,
             controlAffinity: ListTileControlAffinity.leading,
             value: _camera,
-            onChanged: (v) => setState(() => _camera = v ?? false),
+            onChanged: (v) { easyTick(); setState(() => _camera = v ?? false); },
             title: Text(l10n.assistCameraPermission),
             subtitle: Text(l10n.cameraConsentCamera),
           ),
@@ -80,7 +80,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
             contentPadding: EdgeInsetsDirectional.zero,
             controlAffinity: ListTileControlAffinity.leading,
             value: _microphone,
-            onChanged: (v) => setState(() => _microphone = v ?? false),
+            onChanged: (v) { easyTick(); setState(() => _microphone = v ?? false); },
             title: Text(l10n.assistMicrophonePermission),
             subtitle: Text(l10n.cameraConsentMicrophoneStreaming),
           ),
@@ -90,7 +90,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
             controlAffinity: ListTileControlAffinity.leading,
             value: _liveStream && streamAvailable,
             onChanged: streamAvailable
-                ? (v) => setState(() => _liveStream = v ?? false)
+                ? (v) { easyTick(); setState(() => _liveStream = v ?? false); }
                 : null,
             title: Text(l10n.assistLiveStreamPermission),
             subtitle: Text(
@@ -104,7 +104,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
             contentPadding: EdgeInsetsDirectional.zero,
             value: _imageStorage && storageAvailable,
             onChanged: storageAvailable
-                ? (v) => setState(() => _imageStorage = v)
+                ? (v) { easyTick(); setState(() => _imageStorage = v); }
                 : null,
             title: Text(l10n.imageStorageConsent),
             subtitle: Text(
@@ -123,6 +123,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
               ),
               onPressed: _camera
                   ? () {
+                      easyTick();
                       p.confirm(
                         microphone: _microphone,
                         liveStream: _liveStream && streamAvailable,

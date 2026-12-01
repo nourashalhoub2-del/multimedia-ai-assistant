@@ -26,6 +26,8 @@ class MainActivity : FlutterActivity() {
                                     "doorTwoShort" -> longArrayOf(0, 120, 120, 120)
                                     "signOneLong" -> longArrayOf(0, 300)
                                     "obstacleThreeShort" -> longArrayOf(0, 120, 120, 120, 120, 120)
+                                    // Easy mode button tick: one short, reliable pulse.
+                                    "tick" -> longArrayOf(0, 20)
                                     else -> null
                                 }
                                 if (timings == null) result.error("invalid_pattern", "Unknown warning pattern", null)
