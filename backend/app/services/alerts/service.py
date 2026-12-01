@@ -158,6 +158,7 @@ class AlertPolicy:
     door_info_min_area: float = 0.08
     sign_min_confidence: float = 0.5
     door_state_min_margin: float = 0.03
+    door_state_strong_margin: float = 0.08
     warning_classes: tuple[str, ...] = DEFAULT_WARNING_CLASSES
     # Camera blocked (lens almost touching a surface): a flat frame (low thumbnail
     # contrast AND few edges) that is also very unsharp, for about a second.
@@ -264,7 +265,8 @@ class ProactiveAlertService:
         self._lock = threading.Lock()
         self._sessions: dict[UUID, _SessionState] = {}
         self._door_scorer = DoorPromptScorer(clip_text_encoder, min_margin=self._policy.door_state_min_margin,
-            calibration_dir=calibration_dir) if clip_text_encoder is not None else None
+            calibration_dir=calibration_dir, strong_margin=self._policy.door_state_strong_margin,
+            ) if clip_text_encoder is not None else None
         self._crop_inference = crop_inference or (lambda fn: fn())
         self._sign_terms = tuple((normalized_sign(term), term) for term in self._policy.sign_terms if normalized_sign(term))
         self._obstacle_labels = {_norm(label) for label in self._policy.obstacle_labels} & OBSTACLE_VOCABULARY

@@ -27,10 +27,16 @@ and uses `ALERT_DOOR_MIN_CONFIDENCE=0.2`. Effective class thresholds appear in t
 allowlisted startup/dry-run output. Model files remain local.
 The door warning gate now uses only box area (default 0.35). Crop-only OpenCLIP
 state needs a strict margin (default 0.08); detector state labels are ignored.
+A strong CLIP margin (`ALERT_DOOR_STATE_STRONG_MARGIN`, default 0.08) decides
+open/closed alone when the pixel vote abstains ("The door looks open"); opposite
+or weak votes still answer "can't tell", and "closed" is never given when a dark
+gap / opening is visible. The door answer's "a bit blurry" caveat is added only
+when the sharpest door frame of the last 5 s is truly blurry (sharpness < 0.008).
 Calibration is optional and unset by default; see
 [door-state calibration](docs/door-state-calibration.md). `VISION_BLUR_MIN_SHARPNESS`
-keeps its 0.08 code default; the stable launcher supplies provisional 0.04 only
-when the caller has no override, and prints the effective value at startup/dry-run.
+keeps its 0.08 code default; the stable launcher supplies 0.01 only when the
+caller has no override (phone logs: normal scenes median 0.01-0.35, dark/blocked
+0.0004-0.0015), and prints the effective value at startup/dry-run.
 No SM A515F sharpness statistics were available for calibration; this value follows
 the current phone trial and **needs physical test** against unusable frames.
 `ALERT_DEBUG=1` also enables session-local numeric `vision_sharpness` min/median/max

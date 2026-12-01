@@ -4,6 +4,18 @@ from app.schemas.vlm import VlmAnswerDraft
 from app.services.alerts.door import DoorAssessment
 from app.services.grounding.labels import position
 
+# The blur caveat is only for truly blurry views. Phone logs: normal scenes
+# vision_sharpness median 0.01-0.35, dark/blocked 0.0004-0.0015.
+TRULY_BLURRY_SHARPNESS = 0.008
+
+
+def door_view_is_blurry(frames, max_sharpness: float = TRULY_BLURRY_SHARPNESS) -> bool:
+    """Judge the sharpest recent frame, not just the one that happened to be chosen."""
+    values = [f.sharpness for f in frames if f.sharpness is not None]
+    if values:
+        return max(values) < max_sharpness
+    return bool(frames) and all("image_blurry" in f.quality_issues for f in frames)
+
 
 def answer_door_state(context, now, assessment=None, threshold_for=lambda label: 0.0):
     ar = context.language == "ar"
@@ -40,7 +52,9 @@ def answer_door_state(context, now, assessment=None, threshold_for=lambda label:
                      "right": ("on the right", "على اليمين")}
         location = locations[position(detection.bbox)][int(ar)]
         text += (f" الباب {location}." if ar else f" It is {location}.")
-        if "image_blurry" in frame.quality_issues:
+        recent_doors = [f for f in candidates if any(
+            d.label.strip().lower() in {"door", "closed door", "open door"} for d in f.detections)]
+        if door_view_is_blurry(recent_doors or [frame]):
             text += " الصورة غير واضحة قليلاً." if ar else " The image is a bit blurry."
     return VlmAnswerDraft(answer_text=text, language=context.language,
         uncertainty=Uncertainty(level="high" if state in ("unsure", "absent") else "low",

@@ -133,6 +133,7 @@ def test_launcher_exports_effective_alert_flags_to_python_child(tmp_path, class_
     assert result.returncode == 0, "Launcher dry run failed (output omitted to protect local configuration)"
     for expected in ["proactive_alerts_enabled= True", "proximity_only= False", "door_area= 0.35",
                      "door_height= 0.0", "door_confidence= 0.2", "wall_area= 0.4",
-                     "blur_min_sharpness= " + (blur_threshold or "0.04"),
+                     "blur_min_sharpness= " + (blur_threshold or "0.01"),
+                     "warning_classes= wall,door,closed door,camera_blocked",
                      "detector_class_min_confidence= " + (class_thresholds or "door:0.2,closed door:0.2,open door:0.25")]:
         assert expected in result.stdout

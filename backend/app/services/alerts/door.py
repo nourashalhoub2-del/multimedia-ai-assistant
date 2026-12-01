@@ -30,6 +30,31 @@ STATE_CLOSED_PROMPTS = ("a closed door", "a shut wooden door", "a door that is c
 STATE_OPEN_PROMPTS = ("an open door", "an open doorway showing another room", "a door standing open")
 logger = logging.getLogger(__name__)
 
+# A CLIP margin at least this large may decide alone when the pixel vote abstains.
+DEFAULT_STRONG_MARGIN = 0.08
+# Guard: "closed" from CLIP alone needs no partial opening (dark gap / room behind).
+CLOSED_MAX_OPENING = 0.12
+
+
+def decide_door_state(margin: float, clip_vote: int, visual_vote: int, opening: float,
+                      strong_margin: float = DEFAULT_STRONG_MARGIN) -> tuple[str, bool, str]:
+    """(state, uncertain, reason) from the two votes. Never "closed" for an opening.
+
+    * both votes agree -> that state;
+    * votes opposite -> unsure;
+    * a strong CLIP margin while the pixel vote abstains -> CLIP's state ("looks");
+    * otherwise (both weak) -> unsure.
+    """
+    if clip_vote != 0 and visual_vote == clip_vote:
+        return ("closed" if clip_vote > 0 else "open"), False, "votes_agree"
+    if clip_vote != 0 and visual_vote == -clip_vote:
+        return "unsure", False, "votes_opposite"
+    if visual_vote == 0 and abs(margin) >= strong_margin:
+        if margin > 0 and opening >= CLOSED_MAX_OPENING:
+            return "unsure", False, "closed_blocked_by_opening"
+        return ("closed" if margin > 0 else "open"), True, "strong_clip_visual_abstains"
+    return "unsure", False, "votes_weak"
+
 
 def visual_door_vote(crop, surroundings) -> tuple[int, float]:
     """Coarse connected contrast region: +1 uniform, -1 opening, 0 ambiguous.
@@ -95,7 +120,7 @@ class DoorPromptScorer:
     """Scores an existing image vector against fixed, local text prompts."""
 
     def __init__(self, text_encoder: object, *, temperature: float = 100.0, min_margin: float = 0.03,
-                 calibration_dir: str | None = None) -> None:
+                 calibration_dir: str | None = None, strong_margin: float = DEFAULT_STRONG_MARGIN) -> None:
         if temperature <= 0:
             raise ValueError("temperature must be positive")
         self._encoder = text_encoder
@@ -104,6 +129,7 @@ class DoorPromptScorer:
         self._vectors: list[list[float]] | None = None
         self._state_vectors = None
         self._min_margin = min_margin
+        self._strong_margin = max(strong_margin, min_margin)
         self._calibration_dir = calibration_dir
         self._prototypes = None
 
@@ -153,12 +179,12 @@ class DoorPromptScorer:
         padding = max(1, (right-left)//4)
         surroundings = image.crop((max(0, left-padding), top, min(width, right+padding), bottom))
         visual_vote, region_fraction = visual_door_vote(crop, surroundings)
+        state, uncertain, reason = decide_door_state(margin, clip_vote, visual_vote, region_fraction,
+                                                     self._strong_margin)
+        logger.debug("door_decision state=%s reason=%s strong_margin=%.3f", state, reason, self._strong_margin)
         logger.debug("door_votes %.6f %.6f %.6f %d %d %.6f",
             closed, opened, margin, clip_vote, visual_vote, region_fraction)
-        state = "unsure"
-        if clip_vote == visual_vote and clip_vote != 0:
-            state = "closed" if clip_vote > 0 else "open"
-        return DoorAssessment(state, False, margin)
+        return DoorAssessment(state, uncertain, margin)
 
     def _prompt_vectors(self) -> list[list[float]]:
         with self._lock:
