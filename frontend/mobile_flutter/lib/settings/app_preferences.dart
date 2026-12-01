@@ -44,6 +44,7 @@ class AppPreferences extends ChangeNotifier {
   AppTextSize _textSize = AppTextSize.normal;
   bool _easyMode = false;
   bool _showBoxes = true;
+  final Map<String, String> _voices = {};
 
   bool get announceObjects => _announceObjects;
   bool get speakAnswers => _speakAnswers;
@@ -97,6 +98,21 @@ class AppPreferences extends ChangeNotifier {
 
   void setEasyMode(bool value) =>
       _set(_easyMode, value, () => _easyMode = value);
+
+  /// The TTS voice chosen for 'en' or 'ar'; null = automatic (most natural).
+  String? voiceFor(String languageCode) =>
+      _voices[languageCode.toLowerCase().startsWith('ar') ? 'ar' : 'en'];
+
+  void setVoice(String languageCode, String? name) {
+    final key = languageCode.toLowerCase().startsWith('ar') ? 'ar' : 'en';
+    if (_voices[key] == name) return;
+    if (name == null) {
+      _voices.remove(key);
+    } else {
+      _voices[key] = name;
+    }
+    notifyListeners();
+  }
 
   void setShowBoxes(bool value) =>
       _set(_showBoxes, value, () => _showBoxes = value);

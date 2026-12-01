@@ -16,7 +16,6 @@ class HelpScreen extends StatelessWidget {
       l10n.helpStepVoice,
       l10n.helpStepRead,
       l10n.helpStepDescribe,
-      l10n.helpStepEasyMode,
       l10n.helpStepWarnings,
       l10n.helpStepLanguage,
       l10n.helpStepHistory,
@@ -34,6 +33,25 @@ class HelpScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           ScreenHeading(l10n.helpTitle),
+          const SizedBox(height: 20),
+          // Easy mode in four plain sentences, first, before the full steps.
+          Card(
+            key: const Key('help-easy-mode'),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(l10n.helpEasyTitle, style: Theme.of(context).textTheme.titleLarge),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(l10n.helpEasyText, style: Theme.of(context).textTheme.bodyLarge),
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: 20),
           for (var index = 0; index < steps.length; index++)
             Semantics(

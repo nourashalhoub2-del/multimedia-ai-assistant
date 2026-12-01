@@ -236,7 +236,7 @@
   "helpStepCamera": "In Assist, allow the camera and press Start.",
   "helpStepVoice": "Hold the microphone button while asking a question, then release.",
   "helpStepRead": "Press Read text to hear the text currently detected by the camera.",
-  "helpStepWarnings": "Warnings use a door ding-dong, a wall tick, and vibration. Spoken warnings wait while an answer is playing.",
+  "helpStepWarnings": "Red warnings (sound and vibration) are only for a wall, a closed door, or something touching the camera. A warning that arrives during an answer vibrates at once and is spoken after the answer.",
   "helpStepLanguage": "Switch English or Arabic in Settings; the whole layout follows the selected language.",
   "helpStepHistory": "Open History to review this session's questions, answers, and warnings.",
   "helpStepShare": "Use Share with dashboard to show a trusted helper the session QR and viewer details.",
@@ -336,5 +336,16 @@
   "helpStepDescribe": "Press Describe to hear one full description of what the camera sees: objects, text and colours.",
   "helpStepEasyMode": "Turn on Easy mode on the start screen or in Settings for one huge Ask button and larger controls.",
   "textSizePreview": "Preview: this is how text looks in ViewSense.",
-  "textSizePreviewLabel": "Text size preview"
+  "textSizePreviewLabel": "Text size preview",
+
+  "settingsMoreTitle": "More settings",
+  "settingsMoreDisplayTitle": "Screen and speech",
+  "settingsWarningOptionsTitle": "Warning options",
+  "settingsVoiceTitle": "Voice",
+  "settingsVoiceHint": "Pick the voice that sounds clearest to you.",
+  "settingsVoiceAutomatic": "Automatic (most natural)",
+  "settingsVoiceTest": "Test voice",
+  "settingsVoiceNone": "No voices found on this phone.",
+  "helpEasyTitle": "Easy mode",
+  "helpEasyText": "Hold the big button and ask. Let go to hear the answer. Tap Read text to read signs. Tap Stop to end."
 }

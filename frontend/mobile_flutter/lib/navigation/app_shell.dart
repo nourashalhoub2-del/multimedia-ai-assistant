@@ -44,7 +44,8 @@ class _AppShellState extends State<AppShell> {
       widget.preferences ?? AppPreferences();
   late final SessionPermissions _permissions =
       widget.permissions ?? SessionPermissions();
-  final AnswerPlayback _answerPlayback = AnswerPlayback();
+  late final AnswerPlayback _answerPlayback =
+      AnswerPlayback(preferredVoice: (language) => _preferences.voiceFor(language));
 
   @override
   void initState() {

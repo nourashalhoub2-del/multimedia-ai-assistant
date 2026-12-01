@@ -727,7 +727,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get helpStepWarnings =>
-      'تستخدم التحذيرات رنة للباب، ونقرة للحائط، والاهتزاز. ينتظر التحذير المنطوق أثناء تشغيل الإجابة.';
+      'التنبيه الأحمر (صوت واهتزاز) هو فقط للحائط أو الباب المغلق أو لشيء يلامس الكاميرا. إذا وصل تنبيه أثناء الإجابة، يهتز الهاتف فوراً ويُنطق التنبيه بعد الإجابة.';
 
   @override
   String get helpStepLanguage =>
@@ -1045,4 +1045,35 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get textSizePreviewLabel => 'معاينة حجم النص';
+
+  @override
+  String get settingsMoreTitle => 'إعدادات إضافية';
+
+  @override
+  String get settingsMoreDisplayTitle => 'الشاشة والكلام';
+
+  @override
+  String get settingsWarningOptionsTitle => 'خيارات التنبيهات';
+
+  @override
+  String get settingsVoiceTitle => 'الصوت';
+
+  @override
+  String get settingsVoiceHint => 'اختر الصوت الأوضح لك.';
+
+  @override
+  String get settingsVoiceAutomatic => 'تلقائي (الأكثر طبيعية)';
+
+  @override
+  String get settingsVoiceTest => 'تجربة الصوت';
+
+  @override
+  String get settingsVoiceNone => 'لم يُعثر على أصوات في هذا الهاتف.';
+
+  @override
+  String get helpEasyTitle => 'الوضع السهل';
+
+  @override
+  String get helpEasyText =>
+      'اضغط مطولاً على الزر الكبير واسأل. ارفع إصبعك لتسمع الإجابة. اضغط قراءة النص لقراءة اللافتات. اضغط إيقاف للإنهاء.';
 }

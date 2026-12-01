@@ -1343,7 +1343,7 @@ abstract class AppLocalizations {
   /// No description provided for @helpStepWarnings.
   ///
   /// In en, this message translates to:
-  /// **'Warnings use a door ding-dong, a wall tick, and vibration. Spoken warnings wait while an answer is playing.'**
+  /// **'Red warnings (sound and vibration) are only for a wall, a closed door, or something touching the camera. A warning that arrives during an answer vibrates at once and is spoken after the answer.'**
   String get helpStepWarnings;
 
   /// No description provided for @helpStepLanguage.
@@ -1903,6 +1903,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Text size preview'**
   String get textSizePreviewLabel;
+
+  /// No description provided for @settingsMoreTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'More settings'**
+  String get settingsMoreTitle;
+
+  /// No description provided for @settingsMoreDisplayTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen and speech'**
+  String get settingsMoreDisplayTitle;
+
+  /// No description provided for @settingsWarningOptionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Warning options'**
+  String get settingsWarningOptionsTitle;
+
+  /// No description provided for @settingsVoiceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice'**
+  String get settingsVoiceTitle;
+
+  /// No description provided for @settingsVoiceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the voice that sounds clearest to you.'**
+  String get settingsVoiceHint;
+
+  /// No description provided for @settingsVoiceAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic (most natural)'**
+  String get settingsVoiceAutomatic;
+
+  /// No description provided for @settingsVoiceTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Test voice'**
+  String get settingsVoiceTest;
+
+  /// No description provided for @settingsVoiceNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No voices found on this phone.'**
+  String get settingsVoiceNone;
+
+  /// No description provided for @helpEasyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Easy mode'**
+  String get helpEasyTitle;
+
+  /// No description provided for @helpEasyText.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold the big button and ask. Let go to hear the answer. Tap Read text to read signs. Tap Stop to end.'**
+  String get helpEasyText;
 }
 
 class _AppLocalizationsDelegate

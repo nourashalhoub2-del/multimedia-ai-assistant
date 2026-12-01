@@ -75,6 +75,7 @@ Future<void> pumpSettings(
     ),
   );
   await tester.pumpAndSettle();
+  await openMoreSettings(tester);
   await scrollAndTap(tester, find.byKey(const Key('settings-advanced')));
 }
 
@@ -278,6 +279,7 @@ void main() {
     ) async {
       await pumpApp(tester);
       await tapTab(tester, 'nav-settings');
+      await openMoreSettings(tester);
       await scrollAndTap(tester, find.byKey(const Key('settings-advanced')));
       await scrollAndTap(tester, find.byKey(const Key('check-connection')));
       expect(

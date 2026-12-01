@@ -125,6 +125,7 @@ void main() {
     testWidgets('high contrast uses the high-contrast palette', (tester) async {
       await pumpApp(tester);
       await _openSettings(tester);
+      await openMoreSettings(tester);
       await scrollAndTap(
         tester,
         find.byKey(const Key('settings-high-contrast')),
@@ -230,9 +231,13 @@ void main() {
           'Language',
           'Display & accessibility',
           'Warnings',
+          'Help',
+          'More settings',
+          'Screen and speech',
+          'Warning options',
+          'Voice',
           'Privacy and consent',
           'Connection',
-          'Help',
         ],
       ),
       (
@@ -241,9 +246,13 @@ void main() {
           'اللغة',
           'العرض وسهولة الاستخدام',
           'التنبيهات',
+          'الإرشادات',
+          'إعدادات إضافية',
+          'الشاشة والكلام',
+          'خيارات التنبيهات',
+          'الصوت',
           'الخصوصية والموافقة',
           'الاتصال',
-          'الإرشادات',
         ],
       ),
     ]) {
@@ -253,6 +262,7 @@ void main() {
         final handle = tester.ensureSemantics();
         await pumpApp(tester, locale: locale);
         await _openSettings(tester);
+        await openMoreSettings(tester);
         for (final title in titles) {
           final finder = find.text(title);
           await tester.ensureVisible(finder.first);
@@ -294,6 +304,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await _openSettings(tester);
+      await openMoreSettings(tester);
 
       await scrollAndTap(
         tester,
@@ -320,6 +331,7 @@ void main() {
     ) async {
       await pumpApp(tester);
       await _openSettings(tester);
+      await openMoreSettings(tester);
       final share = find.byKey(const Key('settings-share-dashboard'));
       await tester.ensureVisible(share);
       expect(tester.widget<OutlinedButton>(share).onPressed, isNull);

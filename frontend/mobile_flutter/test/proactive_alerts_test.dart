@@ -19,6 +19,8 @@ import 'package:viewsense_flutter/speech/warning_sounds.dart';
 import 'package:viewsense_flutter/widgets/proactive_alert_banner.dart';
 import 'package:viewsense_flutter/localization/alert_message_localizer.dart';
 
+import 'helpers.dart';
+
 void main() {
   for (final language in ['en', 'ar']) {
     test('door crop-state wording $language has explicit closed open and generic outcomes', () {
@@ -489,6 +491,7 @@ void main() {
       ),
     );
 
+    await openMoreSettings(tester);
     final toggle = find.byKey(const Key('settings-automatic-warnings'));
     expect(toggle, findsOneWidget);
     expect(preferences.automaticWarnings, isTrue);

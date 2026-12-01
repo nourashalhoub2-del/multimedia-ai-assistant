@@ -17,6 +17,7 @@ import '../widgets/screen_layout.dart';
 import '../widgets/viewer_grant_dialog.dart';
 import '../speech/answer_playback.dart';
 import '../speech/answer_playback_port.dart';
+import '../speech/voice_selection.dart';
 import '../speech/proactive_alert_announcer.dart';
 import '../speech/warning_sounds.dart';
 import '../platform/warning_haptics.dart';
@@ -90,43 +91,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: AppSpace.m),
         _DisplaySection(preferences: _preferences),
         const SizedBox(height: AppSpace.m),
-        _WarningsSection(
-          preferences: _preferences,
-          testButton: _TestWarningButton(
-            playback: widget.answerPlayback,
-            announcer: widget.warningAnnouncer,
-          ),
-        ),
-        const SizedBox(height: AppSpace.m),
-        _PrivacySection(permissions: _permissions),
-        const SizedBox(height: AppSpace.m),
         _Section(
-          title: l10n.settingsConnectionSection,
+          title: l10n.settingsWarningsTitle,
           children: [
-            _ShareDashboardTile(client: widget.viewerGrantClient),
-            const SizedBox(height: AppSpace.s),
-            ExpansionTile(
-              key: const Key('settings-advanced'),
-              tilePadding: EdgeInsetsDirectional.zero,
-              childrenPadding: const EdgeInsetsDirectional.only(top: 8),
-              title: Text(
-                l10n.settingsAdvancedTitle,
-                style: theme.textTheme.titleMedium,
-              ),
-              children: [
-                _ConnectionPanel(client: widget.capabilitiesClient),
-                const SizedBox(height: AppSpace.m),
-                _InfoRow(
-                  label: l10n.settingsBuildLabel,
-                  value: l10n.settingsBuildValue,
-                ),
-                const SizedBox(height: AppSpace.s),
-                _InfoRow(
-                  label: l10n.settingsAppIdLabel,
-                  value: kAndroidApplicationId,
-                  valueIsLtr: true,
-                ),
-              ],
+            _TestWarningButton(
+              playback: widget.answerPlayback,
+              announcer: widget.warningAnnouncer,
             ),
           ],
         ),
@@ -146,6 +116,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             Text(l10n.settingsKeptInMemory, style: theme.textTheme.bodySmall),
+          ],
+        ),
+        const SizedBox(height: AppSpace.m),
+        // Everything else, collapsed: fewer choices on the first screen.
+        _Panel(
+          children: [
+            ExpansionTile(
+              key: const Key('settings-more'),
+              tilePadding: EdgeInsetsDirectional.zero,
+              childrenPadding: const EdgeInsetsDirectional.only(top: AppSpace.s),
+              title: Semantics(
+                header: true,
+                child: Text(l10n.settingsMoreTitle, style: theme.textTheme.titleLarge),
+              ),
+              onExpansionChanged: (_) => easyTick(),
+              children: [
+                _MoreDisplaySection(preferences: _preferences),
+                const SizedBox(height: AppSpace.m),
+                _WarningOptionsSection(preferences: _preferences),
+                const SizedBox(height: AppSpace.m),
+                _VoicePanel(preferences: _preferences, playback: widget.answerPlayback),
+                const SizedBox(height: AppSpace.m),
+                _PrivacySection(permissions: _permissions),
+                const SizedBox(height: AppSpace.m),
+                _Section(
+                  title: l10n.settingsConnectionSection,
+                  children: [
+                    _ShareDashboardTile(client: widget.viewerGrantClient),
+                    const SizedBox(height: AppSpace.s),
+                    ExpansionTile(
+                      key: const Key('settings-advanced'),
+                      tilePadding: EdgeInsetsDirectional.zero,
+                      childrenPadding: const EdgeInsetsDirectional.only(top: 8),
+                      title: Text(
+                        l10n.settingsAdvancedTitle,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      children: [
+                        _ConnectionPanel(client: widget.capabilitiesClient),
+                        const SizedBox(height: AppSpace.m),
+                        _InfoRow(
+                          label: l10n.settingsBuildLabel,
+                          value: l10n.settingsBuildValue,
+                        ),
+                        const SizedBox(height: AppSpace.s),
+                        _InfoRow(
+                          label: l10n.settingsAppIdLabel,
+                          value: kAndroidApplicationId,
+                          valueIsLtr: true,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ],
         ),
       ],
@@ -242,13 +268,6 @@ class _DisplaySection extends StatelessWidget {
               ],
             ),
           ),
-          _switch(
-            key: const Key('settings-high-contrast'),
-            value: p.highContrast,
-            onChanged: p.setHighContrast,
-            title: l10n.settingsHighContrast,
-            hint: l10n.settingsHighContrastHint,
-          ),
           const Divider(),
           Semantics(
             header: true,
@@ -295,7 +314,34 @@ class _DisplaySection extends StatelessWidget {
               ),
             ),
           ),
-          const Divider(),
+        ],
+      ),
+    );
+  }
+}
+
+/// High contrast, boxes and speech options (inside "More settings").
+class _MoreDisplaySection extends StatelessWidget {
+  const _MoreDisplaySection({required this.preferences});
+
+  final AppPreferences preferences;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final p = preferences;
+    return ListenableBuilder(
+      listenable: p,
+      builder: (context, _) => _Section(
+        title: l10n.settingsMoreDisplayTitle,
+        children: [
+          _switch(
+            key: const Key('settings-high-contrast'),
+            value: p.highContrast,
+            onChanged: p.setHighContrast,
+            title: l10n.settingsHighContrast,
+            hint: l10n.settingsHighContrastHint,
+          ),
           _switch(
             key: const Key('settings-show-boxes'),
             value: p.showBoxes,
@@ -323,11 +369,11 @@ class _DisplaySection extends StatelessWidget {
   }
 }
 
-class _WarningsSection extends StatelessWidget {
-  const _WarningsSection({required this.preferences, required this.testButton});
+/// Warning on/off, vibration and sound (inside "More settings").
+class _WarningOptionsSection extends StatelessWidget {
+  const _WarningOptionsSection({required this.preferences});
 
   final AppPreferences preferences;
-  final Widget testButton;
 
   @override
   Widget build(BuildContext context) {
@@ -336,7 +382,7 @@ class _WarningsSection extends StatelessWidget {
     return ListenableBuilder(
       listenable: p,
       builder: (context, _) => _Section(
-        title: l10n.settingsWarningsTitle,
+        title: l10n.settingsWarningOptionsTitle,
         children: [
           _switch(
             key: const Key('settings-automatic-warnings'),
@@ -359,8 +405,136 @@ class _WarningsSection extends StatelessWidget {
             title: l10n.settingsWarningSounds,
             hint: l10n.settingsWarningSoundsHint,
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Voice choice for the current app language, with a sample (round 2, A7).
+class _VoicePanel extends StatefulWidget {
+  const _VoicePanel({required this.preferences, this.playback});
+
+  final AppPreferences preferences;
+  final AnswerPlaybackPort? playback;
+
+  @override
+  State<_VoicePanel> createState() => _VoicePanelState();
+}
+
+class _VoicePanelState extends State<_VoicePanel> {
+  List<TtsVoiceOption>? _voices;
+  String? _loadedFor;
+  bool _testing = false;
+
+  VoiceCatalog? get _catalog {
+    final playback = widget.playback;
+    return playback is VoiceCatalog ? playback as VoiceCatalog : null;
+  }
+
+  bool _open = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final language = Localizations.localeOf(context).languageCode;
+    if (_open && _loadedFor != language) _startLoad(language);
+  }
+
+  /// Voices are listed only when the Voice row is opened.
+  void _startLoad(String language) {
+    _loadedFor = language;
+    _voices = null;
+    unawaited(_load(language));
+  }
+
+  Future<void> _load(String language) async {
+    final catalog = _catalog;
+    List<TtsVoiceOption> voices = const [];
+    if (catalog != null) {
+      try {
+        voices = await catalog.availableVoices(language);
+      } on Object {
+        voices = const [];
+      }
+    }
+    if (mounted && _loadedFor == language) setState(() => _voices = voices.take(8).toList());
+  }
+
+  Future<void> _test(String language) async {
+    final catalog = _catalog;
+    if (catalog == null) return;
+    setState(() => _testing = true);
+    try {
+      await catalog.previewVoice(language, widget.preferences.voiceFor(language));
+    } on Object {
+      // The sample simply does not play; the choice is still saved.
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final language = Localizations.localeOf(context).languageCode;
+    final voices = _voices;
+    return ListenableBuilder(
+      listenable: widget.preferences,
+      builder: (context, _) => ExpansionTile(
+        key: const Key('settings-voice'),
+        tilePadding: EdgeInsetsDirectional.zero,
+        title: Semantics(
+          header: true,
+          child: Text(l10n.settingsVoiceTitle, style: theme.textTheme.titleLarge),
+        ),
+        onExpansionChanged: (open) {
+          easyTick();
+          _open = open;
+          if (open && _loadedFor != language) setState(() => _startLoad(language));
+        },
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.settingsVoiceHint, style: theme.textTheme.bodyMedium),
+          // "Automatic" is available at once; the phone's voices are added
+          // when the TTS engine has listed them (no spinner to wait on).
+          ...[
+            RadioGroup<String>(
+              groupValue: widget.preferences.voiceFor(language) ?? '',
+              onChanged: (name) {
+                easyTick();
+                widget.preferences.setVoice(language, name == null || name.isEmpty ? null : name);
+              },
+              child: Column(
+                children: [
+                  RadioListTile<String>(
+                    key: const Key('settings-voice-automatic'),
+                    value: '',
+                    contentPadding: EdgeInsetsDirectional.zero,
+                    title: Text(l10n.settingsVoiceAutomatic),
+                  ),
+                  for (final voice in voices ?? const <TtsVoiceOption>[])
+                    RadioListTile<String>(
+                      key: Key('settings-voice-${voice.name}'),
+                      value: voice.name,
+                      contentPadding: EdgeInsetsDirectional.zero,
+                      // Voice ids are Latin identifiers: keep them left-to-right.
+                      title: Text(voice.label, textDirection: TextDirection.ltr),
+                    ),
+                ],
+              ),
+            ),
+            if (voices != null && voices.isEmpty)
+              Text(l10n.settingsVoiceNone, style: theme.textTheme.bodySmall),
+          ],
           const SizedBox(height: AppSpace.s),
-          testButton,
+          OutlinedButton.icon(
+            key: const Key('settings-voice-test'),
+            onPressed: _catalog == null || _testing ? null : withEasyTick(() => unawaited(_test(language))),
+            icon: const Icon(Icons.record_voice_over_outlined),
+            label: Text(l10n.settingsVoiceTest),
+          ),
         ],
       ),
     );

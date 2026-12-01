@@ -179,6 +179,8 @@ void main() {
 
             await tapTab(tester, 'nav-settings');
             expectTextFits(tester, 'Settings, $where');
+            await openMoreSettings(tester);
+            expectTextFits(tester, 'More settings, $where');
             await scrollAndTap(
               tester,
               find.byKey(const Key('settings-advanced')),

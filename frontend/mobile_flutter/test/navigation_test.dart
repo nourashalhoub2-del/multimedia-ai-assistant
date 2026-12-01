@@ -34,6 +34,9 @@ void main() {
 
     await tapTab(tester, 'nav-settings');
     expect(find.text('Language'), findsOneWidget);
+    // Speech options live in the collapsed "More settings".
+    expect(find.text('Announce objects'), findsNothing);
+    await openMoreSettings(tester);
     expect(find.text('Announce objects'), findsOneWidget);
     expect(find.text('Speak answers'), findsOneWidget);
     expect(
@@ -54,6 +57,7 @@ void main() {
   ) async {
     await pumpApp(tester);
     await tapTab(tester, 'nav-settings');
+    await openMoreSettings(tester);
 
     expect(find.text('Advanced / backend status'), findsOneWidget);
     expect(find.byKey(const Key('check-connection')), findsNothing);

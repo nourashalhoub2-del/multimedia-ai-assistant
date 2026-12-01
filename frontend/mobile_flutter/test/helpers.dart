@@ -122,3 +122,10 @@ Future<void> scrollAndTap(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
+
+/// Expands Settings > "More settings" (collapsed by default since round 2).
+Future<void> openMoreSettings(WidgetTester tester) async {
+  final more = find.byKey(const Key('settings-more'));
+  if (find.byKey(const Key('settings-high-contrast')).evaluate().isNotEmpty) return;
+  await scrollAndTap(tester, more);
+}

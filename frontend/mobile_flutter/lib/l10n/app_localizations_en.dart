@@ -736,7 +736,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get helpStepWarnings =>
-      'Warnings use a door ding-dong, a wall tick, and vibration. Spoken warnings wait while an answer is playing.';
+      'Red warnings (sound and vibration) are only for a wall, a closed door, or something touching the camera. A warning that arrives during an answer vibrates at once and is spoken after the answer.';
 
   @override
   String get helpStepLanguage =>
@@ -1061,4 +1061,35 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get textSizePreviewLabel => 'Text size preview';
+
+  @override
+  String get settingsMoreTitle => 'More settings';
+
+  @override
+  String get settingsMoreDisplayTitle => 'Screen and speech';
+
+  @override
+  String get settingsWarningOptionsTitle => 'Warning options';
+
+  @override
+  String get settingsVoiceTitle => 'Voice';
+
+  @override
+  String get settingsVoiceHint => 'Pick the voice that sounds clearest to you.';
+
+  @override
+  String get settingsVoiceAutomatic => 'Automatic (most natural)';
+
+  @override
+  String get settingsVoiceTest => 'Test voice';
+
+  @override
+  String get settingsVoiceNone => 'No voices found on this phone.';
+
+  @override
+  String get helpEasyTitle => 'Easy mode';
+
+  @override
+  String get helpEasyText =>
+      'Hold the big button and ask. Let go to hear the answer. Tap Read text to read signs. Tap Stop to end.';
 }

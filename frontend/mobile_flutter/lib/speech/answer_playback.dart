@@ -1,18 +1,38 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
+import 'package:flutter/foundation.dart';
+
 import 'answer_playback_port.dart';
+import 'voice_selection.dart';
+import '../diagnostics/warning_diagnostics.dart';
+
+/// Lists the phone's voices and previews one (Settings > Voice).
+abstract interface class VoiceCatalog {
+  Future<List<TtsVoiceOption>> availableVoices(String languageCode);
+
+  /// Speaks a short sample with [voiceName] (null = automatic choice).
+  Future<void> previewVoice(String languageCode, String? voiceName);
+}
 
 /// Plays server WAV when present; otherwise optional on-device TTS fallback.
-class AnswerPlayback implements AnswerPlaybackPort {
+class AnswerPlayback implements AnswerPlaybackPort, VoiceCatalog {
   AnswerPlayback({
     this._player,
     this._tts,
     this.playbackTimeout = const Duration(seconds: 90),
+    this.preferredVoice,
   });
+
+  /// The voice the user picked in Settings for a language (null = automatic).
+  final String? Function(String languageCode)? preferredVoice;
+
+  /// Slightly slower than the engine default (0.5), normal pitch: calmer and
+  /// less robotic on Google/Samsung TTS.
+  static const double speechRate = 0.47;
+  static const double speechPitch = 1.0;
 
   AudioPlayer? _player;
   FlutterTts? _tts;
@@ -52,7 +72,11 @@ class AnswerPlayback implements AnswerPlaybackPort {
   }
 
   @override
-  Future<void> speakText(String text, {required String languageCode}) async {
+  Future<void> speakText(String text, {required String languageCode}) =>
+      _speak(text, languageCode: languageCode);
+
+  Future<void> _speak(String text, {required String languageCode, String? voiceOverride,
+      bool useOverride = false}) async {
     if (text.trim().isEmpty) return;
     await _runPlayback((current) async {
       final tts = _tts ??= FlutterTts();
@@ -68,6 +92,7 @@ class AnswerPlayback implements AnswerPlaybackPort {
             _activeEngine != _defaultEngine) {
           await tts.setEngine(_defaultEngine!);
           _activeEngine = _defaultEngine;
+          _engineChanged();
           installed = await _installedArabicLocale(tts);
         }
         if (installed == null) throw ArabicVoiceUnavailable();
@@ -76,10 +101,94 @@ class AnswerPlayback implements AnswerPlaybackPort {
       if (await tts.setLanguage(locale) != 1) {
         throw StateError('tts_locale_unavailable');
       }
+      final language = arabic ? 'ar' : 'en';
+      final voice = await _applyVoice(tts, language,
+          wanted: useOverride ? voiceOverride : preferredVoice?.call(language));
+      await _applyProsody(tts);
       if (!current()) return;
-      if (await tts.speak(text) != 1) throw StateError('tts_playback_failed');
+      // Sentence by sentence: a short natural pause between sentences.
+      for (final sentence in speechSentences(text)) {
+        if (!current()) return;
+        var result = await tts.speak(sentence);
+        if (result != 1 && voice != null) {
+          // A chosen voice may need data/network the phone lacks: fall back
+          // to the language's default voice instead of staying silent.
+          warningDiagnostic('tts_voice_failed name=${voice.name} using_default_voice');
+          _voiceFailed.add(voice.name);
+          _appliedVoice.remove(language);
+          await tts.setLanguage(locale);
+          result = await tts.speak(sentence);
+        }
+        if (result != 1) throw StateError('tts_playback_failed');
+      }
     });
   }
+
+  final Map<String, List<TtsVoiceOption>> _voices = {};
+  final Map<String, String> _appliedVoice = {};
+  final Set<String> _voiceFailed = {};
+  bool _prosodySet = false;
+
+  /// A new engine has its own voices and resets rate/pitch.
+  void _engineChanged() {
+    _voices.clear();
+    _appliedVoice.clear();
+    _prosodySet = false;
+  }
+
+  Future<List<TtsVoiceOption>> _voicesFor(FlutterTts tts, String language) async {
+    final cached = _voices[language];
+    if (cached != null) return cached;
+    try {
+      return _voices[language] = rankVoices(await tts.getVoices, language);
+    } on Object {
+      return const [];
+    }
+  }
+
+  /// Sets the chosen voice, else the most natural one. Logs the choice.
+  Future<TtsVoiceOption?> _applyVoice(FlutterTts tts, String language, {String? wanted}) async {
+    final voices = (await _voicesFor(tts, language))
+        .where((v) => !_voiceFailed.contains(v.name)).toList();
+    if (voices.isEmpty) return null;
+    final voice = voices.firstWhere((v) => v.name == wanted, orElse: () => voices.first);
+    if (_appliedVoice[language] == voice.name) return voice;
+    try {
+      await tts.setVoice(voice.asMap);
+      _appliedVoice[language] = voice.name;
+      warningDiagnostic('tts_voice_selected language=$language name=${voice.name} '
+          'locale=${voice.locale} score=${voice.score} '
+          '${wanted == null ? 'automatic' : 'user_choice'}');
+      return voice;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> _applyProsody(FlutterTts tts) async {
+    if (_prosodySet) return;
+    try {
+      await tts.setSpeechRate(speechRate);
+      await tts.setPitch(speechPitch);
+      _prosodySet = true;
+    } on Object {
+      // Engine defaults stay.
+    }
+  }
+
+  @override
+  Future<List<TtsVoiceOption>> availableVoices(String languageCode) async {
+    final tts = _tts ??= FlutterTts();
+    final language = languageCode.toLowerCase().startsWith('ar') ? 'ar' : 'en';
+    if (language == 'ar') await _selectEngineFor(tts, arabic: true);
+    _voices.remove(language);
+    return _voicesFor(tts, language);
+  }
+
+  @override
+  Future<void> previewVoice(String languageCode, String? voiceName) =>
+      _speak(voiceSample(languageCode), languageCode: languageCode,
+          voiceOverride: voiceName, useOverride: true);
 
   Future<void> _runPlayback(
     Future<void> Function(bool Function()) operation,
@@ -143,6 +252,7 @@ class AnswerPlayback implements AnswerPlaybackPort {
       if (wanted != null && wanted != _activeEngine) {
         await tts.setEngine(wanted);
         _activeEngine = wanted;
+        _engineChanged();
       }
     } on Object {
       // Keep whatever engine is active.
