@@ -35,6 +35,14 @@ void main() {
     expect(speechSentences('في الصورة كرسيان. هل تريد المزيد؟'), ['في الصورة كرسيان.', 'هل تريد المزيد؟']);
   });
 
+  test('speech chunks preserve punctuation and sentence context without oversized requests', () {
+    expect(speechChunks('Hello there. How are you?'), ['Hello there. How are you?']);
+    final text = List.filled(100, 'a word.').join(' ');
+    final chunks = speechChunks(text);
+    expect(chunks.every((chunk) => chunk.length <= 350), isTrue);
+    expect(chunks.join(' '), text);
+  });
+
   group('device TTS', () {
     const channel = MethodChannel('flutter_tts');
     final calls = <MethodCall>[];
@@ -56,20 +64,28 @@ void main() {
     tearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null));
 
-    test('best voice, calm rate, normal pitch, one utterance per sentence', () async {
+    test('automatic voice uses local speech with calm rate and normal pitch', () async {
       await AnswerPlayback().speakText('Hello there. Two sentences.', languageCode: 'en');
       expect(calls.where((c) => c.method == 'setVoice').single.arguments,
-          {'name': 'en-us-x-tpf-network', 'locale': 'en-US'});
+          {'name': 'en-us-x-sfg-local', 'locale': 'en-US'});
       expect(calls.where((c) => c.method == 'setSpeechRate').single.arguments, AnswerPlayback.speechRate);
       expect(calls.where((c) => c.method == 'setPitch').single.arguments, 1.0);
       expect(calls.where((c) => c.method == 'speak').map((c) => c.arguments),
-          ['Hello there.', 'Two sentences.']);
+          ['Hello there. Two sentences.']);
     });
 
     test('the voice picked in Settings wins', () async {
-      await AnswerPlayback(preferredVoice: (_) => 'en-us-x-sfg-local')
+      await AnswerPlayback(preferredVoice: (_) => 'en-us-x-tpf-network')
           .speakText('Hi.', languageCode: 'en');
-      expect((calls.firstWhere((c) => c.method == 'setVoice').arguments as Map)['name'], 'en-us-x-sfg-local');
+      expect((calls.firstWhere((c) => c.method == 'setVoice').arguments as Map)['name'], 'en-us-x-tpf-network');
+    });
+
+    test('repeated speech keeps the selected voice instead of resetting its language', () async {
+      final playback = AnswerPlayback(preferredVoice: (_) => 'en-us-x-sfg-local');
+      await playback.speakText('First answer.', languageCode: 'en');
+      await playback.speakText('Second answer.', languageCode: 'en');
+      expect(calls.where((call) => call.method == 'setLanguage').length, 1);
+      expect(calls.where((call) => call.method == 'setVoice').length, 1);
     });
   });
 

@@ -98,16 +98,25 @@ class AnswerPlayback implements AnswerPlaybackPort, VoiceCatalog {
         if (installed == null) throw ArabicVoiceUnavailable();
         locale = installed;
       }
-      if (await tts.setLanguage(locale) != 1) {
-        throw StateError('tts_locale_unavailable');
+      if (_activeLocale != locale) {
+        var result = await tts.setLanguage(locale);
+        if (result != 1 && _defaultEngine != null && _activeEngine != _defaultEngine) {
+          await tts.setEngine(_defaultEngine!);
+          _activeEngine = _defaultEngine;
+          _engineChanged();
+          result = await tts.setLanguage(locale);
+        }
+        if (result != 1) throw StateError('tts_locale_unavailable');
+        _activeLocale = locale;
+        _appliedVoice.clear();
       }
       final language = arabic ? 'ar' : 'en';
       final voice = await _applyVoice(tts, language,
           wanted: useOverride ? voiceOverride : preferredVoice?.call(language));
       await _applyProsody(tts);
       if (!current()) return;
-      // Sentence by sentence: a short natural pause between sentences.
-      for (final sentence in speechSentences(text)) {
+      // Let the engine carry intonation across ordinary sentences.
+      for (final sentence in speechChunks(text)) {
         if (!current()) return;
         var result = await tts.speak(sentence);
         if (result != 1 && voice != null) {
@@ -128,12 +137,14 @@ class AnswerPlayback implements AnswerPlaybackPort, VoiceCatalog {
   final Map<String, String> _appliedVoice = {};
   final Set<String> _voiceFailed = {};
   bool _prosodySet = false;
+  String? _activeLocale;
 
   /// A new engine has its own voices and resets rate/pitch.
   void _engineChanged() {
     _voices.clear();
     _appliedVoice.clear();
     _prosodySet = false;
+    _activeLocale = null;
   }
 
   Future<List<TtsVoiceOption>> _voicesFor(FlutterTts tts, String language) async {
@@ -151,7 +162,7 @@ class AnswerPlayback implements AnswerPlaybackPort, VoiceCatalog {
     final voices = (await _voicesFor(tts, language))
         .where((v) => !_voiceFailed.contains(v.name)).toList();
     if (voices.isEmpty) return null;
-    final voice = voices.firstWhere((v) => v.name == wanted, orElse: () => voices.first);
+    final voice = voices.firstWhere((v) => v.name == wanted, orElse: () => automaticVoice(voices));
     if (_appliedVoice[language] == voice.name) return voice;
     try {
       await tts.setVoice(voice.asMap);
@@ -180,7 +191,7 @@ class AnswerPlayback implements AnswerPlaybackPort, VoiceCatalog {
   Future<List<TtsVoiceOption>> availableVoices(String languageCode) async {
     final tts = _tts ??= FlutterTts();
     final language = languageCode.toLowerCase().startsWith('ar') ? 'ar' : 'en';
-    if (language == 'ar') await _selectEngineFor(tts, arabic: true);
+    await _selectEngineFor(tts, arabic: language == 'ar');
     _voices.remove(language);
     return _voicesFor(tts, language);
   }
@@ -233,8 +244,8 @@ class AnswerPlayback implements AnswerPlaybackPort, VoiceCatalog {
   }
 
   /// Some phones (e.g. Samsung) default to an engine with no Arabic voice. For Arabic,
-  /// switch to Google's engine when it is installed; for other languages, keep the
-  /// phone's default engine. Best-effort: any failure keeps the current engine.
+  /// prefer the installed Google engine for both languages. Missing language
+  /// data falls back to the installed default; no voice data is downloaded.
   static const _googleEngine = 'com.google.android.tts';
   String? _defaultEngine;
   String? _activeEngine;
@@ -243,11 +254,9 @@ class AnswerPlayback implements AnswerPlaybackPort, VoiceCatalog {
     try {
       _defaultEngine ??= (await tts.getDefaultEngine) as String?;
       String? wanted = _defaultEngine;
-      if (arabic) {
-        final engines = await tts.getEngines;
-        if (engines is List && engines.contains(_googleEngine)) {
-          wanted = _googleEngine;
-        }
+      final engines = await tts.getEngines;
+      if (engines is List && engines.contains(_googleEngine)) {
+        wanted = _googleEngine;
       }
       if (wanted != null && wanted != _activeEngine) {
         await tts.setEngine(wanted);

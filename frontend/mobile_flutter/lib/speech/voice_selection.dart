@@ -5,11 +5,12 @@
 /// Google / network / neural / WaveNet / high quality first; "local",
 /// "compact" and low quality last. Only voices of the asked language count.
 class TtsVoiceOption {
-  const TtsVoiceOption({required this.name, required this.locale, required this.score});
+  const TtsVoiceOption({required this.name, required this.locale, required this.score, this.networkRequired = false});
 
   final String name;
   final String locale;
   final int score;
+  final bool networkRequired;
 
   Map<String, String> get asMap => {'name': name, 'locale': locale};
 
@@ -64,7 +65,10 @@ List<TtsVoiceOption> rankVoices(Object? voices, String languageCode) {
     final locale = voice['locale'];
     if (name is! String || locale is! String) continue;
     if (_languageOf(locale) != wanted || !seen.add(name)) continue;
-    options.add(TtsVoiceOption(name: name, locale: locale.replaceAll('_', '-'), score: voiceScore(voice)));
+    options.add(TtsVoiceOption(name: name, locale: locale.replaceAll('_', '-'), score: voiceScore(voice),
+        networkRequired: voice['network_required'] == true || '${voice['network_required']}' == '1' ||
+            '${voice['network_required']}'.toLowerCase() == 'true' ||
+            name.toLowerCase().contains('network') || name.toLowerCase().contains('online')));
   }
   options.sort((a, b) {
     final byScore = b.score.compareTo(a.score);
@@ -72,6 +76,10 @@ List<TtsVoiceOption> rankVoices(Object? voices, String languageCode) {
   });
   return options;
 }
+
+/// Automatic speech starts locally when possible; explicit selections still win.
+TtsVoiceOption automaticVoice(List<TtsVoiceOption> ranked) =>
+    ranked.firstWhere((voice) => !voice.networkRequired, orElse: () => ranked.first);
 
 /// Splits an answer into sentences, so TTS pauses briefly between them
 /// instead of reading one long run-on. Keeps the punctuation.
@@ -87,3 +95,19 @@ List<String> speechSentences(String text) {
 String voiceSample(String languageCode) => _languageOf(languageCode) == 'ar'
     ? 'مرحباً. هكذا سأقرأ لك الإجابات.'
     : 'Hello. This is how I will read your answers.';
+
+/// Preserve sentence context for prosody while bounding each engine request.
+List<String> speechChunks(String text, {int maxCharacters = 350}) {
+  final chunks = <String>[];
+  var current = '';
+  for (final word in text.trim().split(RegExp(r'\s+'))) {
+    if (word.isEmpty) continue;
+    if (current.isNotEmpty && current.length + 1 + word.length > maxCharacters) {
+      chunks.add(current);
+      current = '';
+    }
+    current = current.isEmpty ? word : '$current $word';
+  }
+  if (current.isNotEmpty) chunks.add(current);
+  return chunks;
+}
