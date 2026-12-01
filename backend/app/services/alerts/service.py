@@ -105,6 +105,9 @@ DEFAULT_SIGN_TERMS = (
     "سلالم",
 )
 
+# Detector labels that suggest readable text: read the next frames, not every 5 s.
+_TEXT_HINT_LABELS = frozenset({"sign", "exit sign", "poster", "paper", "notice", "board", "label", "signboard"})
+
 DEFAULT_OBSTACLE_LABELS = (
     "person",
     "chair",
@@ -168,6 +171,12 @@ class AlertPolicy:
     # memory_seconds, then vanished while the frame turned flat/unsharp.
     memory_seconds: float = 2.5
     memory_min_area: float = 0.15
+    # A flat paper sign must never be called a wall: a sign keyword in this frame or
+    # in the last sign_wall_suppress_seconds suppresses the wall candidate, and a
+    # current-frame wall waits for OCR on that frame (at most wall_ocr_wait_seconds).
+    sign_wall_suppress_seconds: float = 4.0
+    wall_ocr_wait_seconds: float = 4.0
+    ocr_boost_seconds: float = 6.0
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.possible_min_confidence <= self.min_confidence <= 1.0:
@@ -234,6 +243,10 @@ class _SessionState:
     blocked_since: datetime | None = None
     blocked_last: datetime | None = None
     blocked_frames: int = 0
+    last_sign_at: datetime | None = None
+    ocr_configured: bool | None = None
+    wall_deferred_since: datetime | None = None
+    ocr_wanted_until: datetime | None = None
 
 
 class ProactiveAlertService:
@@ -329,8 +342,10 @@ class ProactiveAlertService:
                 phrase = {"closed": "Closed door ahead.", "open": "Open door ahead.", "unsure": "Door ahead."}[assessment.state]
                 options[f"closed_door:{key}"] = {"severity": "warning" if warning else "information",
                     "uncertain": assessment.uncertain, "message": phrase, "spoken_message": phrase}
+            self._note_text_signals(state, evidence, signs, now)
             wall_confidence = self._large_wall_confidence(evidence)
-            if wall_confidence is not None:
+            wall_gate = self._wall_gate(state, evidence, signs, wall_confidence)
+            if wall_confidence is not None and wall_gate == "allowed":
                 candidates.append(("wall", "large", "", wall_confidence, True, True))
             self._observe_large_box(state, evidence, now)
             quality = set(evidence.provenance.quality_issues) if evidence.provenance else set()
@@ -349,7 +364,9 @@ class ProactiveAlertService:
             memory = self._box_memory(state, evidence, now, door, texture, sharpness, quality)
             if memory.get("candidate") is not None:
                 kind, value, confidence = memory.pop("candidate")
-                if kind == "wall" and not any(c[0] == "wall" for c in candidates):
+                if kind == "wall" and self._recent_sign(state, evidence, signs):
+                    memory["reason"] = "wall_memory_suppressed_by_sign"
+                elif kind == "wall" and not any(c[0] == "wall" for c in candidates):
                     candidates.append(("wall", "large", "", confidence, True, True))
                     sources["wall:large"] = "large_box_memory"
                 elif kind == "door" and "closed_door:closed" not in options:
@@ -396,6 +413,9 @@ class ProactiveAlertService:
                     "warning_label": _norm(d.label) in {"door", "closed door", "wall"} | self._obstacle_labels,
                     } for d in evidence.detections],
                 "sign_keywords": list(signs),
+                "wall_gate": wall_gate,
+                "ocr_status": evidence.provenance.ocr.status if evidence.provenance else None,
+                "ocr_boost": state.ocr_wanted_until is not None and now < state.ocr_wanted_until,
                 "door_state": door[1].state if door else None,
                 "door_crop_margin": door[1].margin if door else None,
                 "sign_checks": [{"keyword": term, "confidence": line.confidence,
@@ -490,6 +510,53 @@ class ProactiveAlertService:
             if state.last_large_at is None or evidence.captured_at > state.last_large_at:
                 state.last_large_at = evidence.captured_at
                 state.last_large_confidence = max(confidences)
+
+    def wants_ocr(self, session_id: UUID) -> bool:
+        """True while a sign is likely in view: read every sampled frame, not every 5 s."""
+        with self._lock:
+            state = self._sessions.get(session_id)
+            return bool(state is not None and state.enabled and state.ocr_wanted_until is not None
+                        and self._clock() < state.ocr_wanted_until)
+
+    def _note_text_signals(self, state, evidence, signs, now) -> None:
+        provenance = evidence.provenance
+        if provenance is not None and provenance.ocr.issue != "analysis_pending":
+            state.ocr_configured = provenance.ocr.provider != "none"
+        if signs:
+            state.last_sign_at = evidence.captured_at
+        boost = bool(signs) or any(
+            _norm(d.label) in _TEXT_HINT_LABELS
+            or (_norm(d.label) == "wall" and (d.bbox.x_max - d.bbox.x_min) * (d.bbox.y_max - d.bbox.y_min) >= 0.2)
+            for d in evidence.detections)
+        if boost:
+            state.ocr_wanted_until = now + timedelta(seconds=self._policy.ocr_boost_seconds)
+
+    def _recent_sign(self, state, evidence, signs) -> bool:
+        if signs:
+            return True
+        last = state.last_sign_at
+        return last is not None and 0 <= (evidence.captured_at - last).total_seconds() <= self._policy.sign_wall_suppress_seconds
+
+    def _wall_gate(self, state, evidence, signs, wall_confidence) -> str | None:
+        """'allowed', or why a current-frame wall candidate is held back (logged)."""
+        if wall_confidence is None:
+            state.wall_deferred_since = None
+            return None
+        if signs:
+            return "suppressed_sign_in_frame"
+        if self._recent_sign(state, evidence, signs):
+            return "suppressed_recent_sign"
+        provenance = evidence.provenance
+        ocr_ran = provenance is not None and provenance.ocr.status == "ok"
+        if ocr_ran or state.ocr_configured is False:
+            state.wall_deferred_since = None
+            return "allowed"
+        if state.wall_deferred_since is None:
+            state.wall_deferred_since = evidence.captured_at
+        waited = (evidence.captured_at - state.wall_deferred_since).total_seconds()
+        if waited >= self._policy.wall_ocr_wait_seconds:
+            return "allowed"  # OCR is not producing results: never silence a real wall for long
+        return "waiting_for_ocr"
 
     def is_flat(self, texture: FrameTexture | None, sharpness: float | None) -> bool | None:
         """Lens-against-a-surface look: flat AND unsharp. None when not measurable.

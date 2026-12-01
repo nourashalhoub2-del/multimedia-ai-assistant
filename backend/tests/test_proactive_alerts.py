@@ -637,5 +637,11 @@ def test_full_warning_mode_keeps_proximity_wall_and_sign(clock):
             bbox=BoundingBox(x_min=0.1, y_min=0.1, x_max=0.9, y_max=0.9))
             for label in ("chair", "wall")],
     })
-    assert {a.alert_type for a in service.observe(evidence)} == {"proximity", "wall", "sign"}
+    # Round 2 (B4): a "wall" box on a frame whose OCR reads a sign keyword is the
+    # paper sign itself, so the wall candidate is suppressed for that frame.
+    assert {a.alert_type for a in service.observe(evidence)} == {"proximity", "sign"}
     assert service.observe(evidence) == []
+    clock.advance(5)
+    wall_only = evidence.model_copy(update={"captured_at": clock(), "ocr_lines": [],
+        "detections": [d for d in evidence.detections if d.label == "wall"]})
+    assert {a.alert_type for a in service.observe(wall_only)} == {"wall"}

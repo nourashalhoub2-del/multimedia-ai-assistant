@@ -167,6 +167,12 @@ class LiveKitFrameSampler:
             return
 
         now = self._monotonic()
+        # B4: while a sign is likely (wall-like box, recent sign keyword), read text on
+        # every analysed frame instead of every ocr_interval_ms.
+        wants_ocr = getattr(self._ingestion, "wants_ocr", None)
+        ocr_interval_ms = self._limits.ocr_interval_ms
+        if callable(wants_ocr) and wants_ocr(session_id):
+            ocr_interval_ms = self._limits.sample_interval_ms
         with self._lock:
             state = self._sessions.get(session_id)
             if state is None or state.subscription != subscription:
@@ -195,7 +201,7 @@ class LiveKitFrameSampler:
             previous_ocr_monotonic = state.last_ocr_monotonic
             run_ocr = (
                 state.last_ocr_monotonic is None
-                or now - state.last_ocr_monotonic >= self._limits.ocr_interval_ms / 1000.0
+                or now - state.last_ocr_monotonic >= ocr_interval_ms / 1000.0
             )
             if run_ocr:
                 state.last_ocr_monotonic = now

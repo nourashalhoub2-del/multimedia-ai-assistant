@@ -149,6 +149,14 @@ class FrameIngestionService:
 
     # ----- public ---------------------------------------------------------------------
 
+    def wants_ocr(self, session_id: UUID) -> bool:
+        """Alert hint: a sign is likely in view, so read text on every sampled frame."""
+        wants = getattr(self._alerts, "wants_ocr", None)
+        try:
+            return bool(callable(wants) and wants(session_id))
+        except Exception:  # noqa: BLE001 - a hint must never break sampling
+            return False
+
     def door_assessment(self, session_id, captured_at, bbox):
         from app.services.alerts.door import DoorAssessment
         if self._alerts is None:

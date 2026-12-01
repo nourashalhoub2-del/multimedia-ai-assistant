@@ -63,6 +63,14 @@ that are also very unsharp (`ALERT_CAMERA_BLOCKED_MAX_SHARPNESS`, default
 to the camera". Darkness alone never counts, so a dim room stays quiet. The
 `proactive_alert_frame` debug line records texture, sharpness, the blocked timer,
 the memory decision and each candidate's source. Thresholds **need a phone test**.
+
+**Signs are never walls.** A sign keyword (EXIT, خروج, ...) read in the frame,
+or in the last 4 s, suppresses the wall candidate; a wall seen before OCR has
+read that frame waits for OCR (at most 4 s, so a real wall is never silenced for
+long). While a wall-like box or a recent sign is in view, the LiveKit sampler
+reads text on every analysed frame (about 1 s) instead of every
+`LIVEKIT_OCR_INTERVAL_MS`. Signs are spoken information, never a red warning.
+The `wall_gate` field of `proactive_alert_frame` shows the decision.
 Older status/test counts elsewhere in this README describe earlier checkpoints;
 see [final review](docs/final-review-report.md) for fresh results and limitations.
 
