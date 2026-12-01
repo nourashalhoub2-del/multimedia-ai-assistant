@@ -149,10 +149,37 @@ bool freshCurrentObservation(LiveObservation observation, DateTime now) {
 /// Boxes and Describe fallbacks must follow the live picture, not old captures.
 const liveOverlayMaxAge = Duration(seconds: 3);
 
-bool freshOverlayObservation(LiveObservation observation, DateTime now) {
+/// On-screen boxes stay until a newer result replaces them, and are removed
+/// only when no newer result came for this long (no flicker between frames).
+const liveBoxHoldAge = Duration(seconds: 5);
+
+bool freshOverlayObservation(LiveObservation observation, DateTime now,
+    {Duration maxAge = liveOverlayMaxAge}) {
   final age = now.toUtc().difference(observation.capturedAt.toUtc());
-  return age >= const Duration(seconds: -5) && age <= liveOverlayMaxAge;
+  return age >= const Duration(seconds: -5) && age <= maxAge;
 }
+
+/// Which boxes to draw when a poll result arrives: a newer fresh result
+/// replaces the current one; an empty, stale or older result keeps the
+/// current boxes while they are within [liveBoxHoldAge].
+LiveObservation? nextOverlayObservation(
+    LiveObservation? current, LiveObservation? incoming, DateTime now) {
+  final usable = incoming != null &&
+          freshOverlayObservation(incoming, now, maxAge: liveBoxHoldAge)
+      ? incoming
+      : null;
+  final keep = current != null &&
+          freshOverlayObservation(current, now, maxAge: liveBoxHoldAge)
+      ? current
+      : null;
+  if (usable == null) return keep;
+  if (keep != null && usable.capturedAt.isBefore(keep.capturedAt)) return keep;
+  return usable;
+}
+
+/// Read text: the backend answers within 6 s (it waits for busy OCR itself);
+/// the phone allows a little more for the network, then gives a final answer.
+const readTextPhoneBudget = Duration(seconds: 9);
 
 class LiveTextReading {
   const LiveTextReading({required this.lines, required this.refreshed, this.reasonCode});

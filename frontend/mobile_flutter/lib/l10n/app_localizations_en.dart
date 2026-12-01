@@ -914,7 +914,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get readTextPending =>
-      'I\'m still reading the text. Hold the camera steady and try again shortly.';
+      'I couldn\'t read the text this time. Hold the camera steady and press Read text again.';
+
+  @override
+  String get readTextNone => 'I can\'t see any text.';
 
   @override
   String get describeNeedsStream =>

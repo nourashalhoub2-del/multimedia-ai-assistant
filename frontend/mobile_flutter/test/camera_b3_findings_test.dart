@@ -129,11 +129,17 @@ class _FakeDetectionClient extends SessionDataClient {
   bool noObservation = false;
   int pendingReads = 0;
   bool alwaysPending = false;
+  bool noText = false;
+  int readCalls = 0;
 
   @override
   Future<LiveTextReading> readLatestText(
     OwnerSession session,
   ) async {
+    readCalls++;
+    if (noText) {
+      return const LiveTextReading(lines: [], refreshed: true, reasonCode: 'no_readable_text');
+    }
     if (alwaysPending || pendingReads > 0) {
       pendingReads--;
       return const LiveTextReading(lines: [], refreshed: false, reasonCode: 'ocr_busy');
@@ -376,13 +382,39 @@ void main() {
 
   testWidgets('Read text waits through busy OCR and then reads without a false failure', (tester) async {
     final h = _Harness(streaming: true);
-    h.detections.pendingReads = 2;
+    // The backend now waits for busy OCR itself; the phone retries at most once.
+    h.detections.pendingReads = 1;
     await _pump(tester, h);
     await _startStreaming(tester);
     await _tap(tester, const Key('camera-read-text'));
     await _settle(tester);
     expect(h.playback.spoken, ['en:EXIT MAIN HALL', 'ar:خروج']);
   });
+
+  testWidgets('Read text never loops: at most two requests, then one final answer', (tester) async {
+    final h = _Harness(streaming: true);
+    h.detections.alwaysPending = true;
+    await _pump(tester, h);
+    await _startStreaming(tester);
+    final before = h.detections.readCalls;
+    await _tap(tester, const Key('camera-read-text'));
+    await _settle(tester);
+    expect(h.detections.readCalls - before, lessThanOrEqualTo(2));
+    expect(h.playback.spoken, hasLength(1));
+  });
+
+  for (final locale in [const Locale('en'), const Locale('ar')]) {
+    testWidgets('no text says clearly that there is no text in ${locale.languageCode}', (tester) async {
+      final h = _Harness(streaming: true);
+      h.detections.noText = true;
+      await _pump(tester, h, locale: locale);
+      await _startStreaming(tester);
+      await _tap(tester, const Key('camera-read-text'));
+      await _settle(tester);
+      final l10n = lookupAppLocalizations(locale);
+      expect(h.playback.spoken, ['${locale.languageCode}:${l10n.readTextNone}']);
+    });
+  }
 
   for (final locale in [const Locale('en'), const Locale('ar')]) {
     testWidgets('busy Read text gives an honest pending response in ${locale.languageCode}', (tester) async {

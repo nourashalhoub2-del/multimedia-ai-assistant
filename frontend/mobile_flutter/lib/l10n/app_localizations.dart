@@ -1631,8 +1631,14 @@ abstract class AppLocalizations {
   /// No description provided for @readTextPending.
   ///
   /// In en, this message translates to:
-  /// **'I\'m still reading the text. Hold the camera steady and try again shortly.'**
+  /// **'I couldn\'t read the text this time. Hold the camera steady and press Read text again.'**
   String get readTextPending;
+
+  /// No description provided for @readTextNone.
+  ///
+  /// In en, this message translates to:
+  /// **'I can\'t see any text.'**
+  String get readTextNone;
 
   /// No description provided for @describeNeedsStream.
   ///

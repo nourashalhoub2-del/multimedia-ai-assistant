@@ -181,6 +181,10 @@ class _CameraScreenState extends State<CameraScreen>
   bool _wakeLockHeld = false;
   bool _shareInFlight = false;
   bool _readTextInFlight = false;
+  // Yellow boxes for what Read text just read, kept on screen for a few seconds.
+  List<LiveOcrLine> _readTextLines = const [];
+  Size _readTextSourceSize = const Size(1280, 720);
+  Timer? _readTextBoxesExpiry;
   bool _describeInFlight = false;
   _AnswerView? _answer;
   Object? _lastVoiceAnswer;
@@ -413,9 +417,12 @@ class _CameraScreenState extends State<CameraScreen>
         !_liveKitPublisher.isConnected) {
       return;
     }
+    final previous = _latestObservation;
+    final current = nextOverlayObservation(previous, observation, DateTime.now());
+    // Keep the boxes already on screen (and their expiry timer) until a newer
+    // result arrives: an empty or slow poll must not make them blink.
+    if (current != null && identical(current, previous)) return;
     _observationExpiry?.cancel();
-    if (observation != null && !freshOverlayObservation(observation, DateTime.now())) observation = null;
-    final current = observation;
     if (current != null && !_firstObservationLogged && _sessionStartClock != null) {
       _firstObservationLogged = true;
       warningDiagnostic('session_start stage=first_observation elapsed_ms=${_sessionStartClock!.elapsedMilliseconds} detections=${current.detections.length}');
@@ -425,9 +432,9 @@ class _CameraScreenState extends State<CameraScreen>
       warningDiagnostic('session_start stage=first_boxes elapsed_ms=${_sessionStartClock!.elapsedMilliseconds} capture_age_ms=${DateTime.now().toUtc().difference(current.capturedAt).inMilliseconds}');
     }
     if (current != null) {
-      final remaining = current.capturedAt.add(liveOverlayMaxAge).difference(DateTime.now().toUtc());
+      final remaining = current.capturedAt.add(liveBoxHoldAge).difference(DateTime.now().toUtc());
       _observationExpiry = Timer(remaining.isNegative ? Duration.zero : remaining, () {
-        if (mounted && identical(_latestObservation, current)) _handleObservation(null);
+        if (mounted && identical(_latestObservation, current)) setState(() => _latestObservation = null);
       });
     }
     setState(() {
@@ -478,6 +485,18 @@ class _CameraScreenState extends State<CameraScreen>
     );
   }
 
+  void _showReadTextBoxes(List<LiveOcrLine> lines) {
+    _readTextBoxesExpiry?.cancel();
+    setState(() {
+      _readTextLines = lines;
+      _readTextSourceSize = _latestObservation?.sourceSize ?? _readTextSourceSize;
+    });
+    if (lines.isEmpty) return;
+    _readTextBoxesExpiry = Timer(liveBoxHoldAge, () {
+      if (mounted) setState(() => _readTextLines = const []);
+    });
+  }
+
   Future<void> _readAllText() async {
     final owner = _ownerSession;
     if (owner == null || _readTextInFlight) return;
@@ -486,28 +505,29 @@ class _CameraScreenState extends State<CameraScreen>
     await _warningSoundOutput.stop();
     try {
       final started = Stopwatch()..start();
+      // The backend waits for busy OCR itself (bounded at 6 s), so one request
+      // normally gives the final answer; at most one retry, never a loop.
       var reading = const LiveTextReading(lines: [], refreshed: false, reasonCode: 'ocr_busy');
-      for (var attempt = 0; attempt < 3; attempt++) {
-        final remaining = const Duration(seconds: 6) - started.elapsed;
-        if (remaining <= Duration.zero) break;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        final remaining = readTextPhoneBudget - started.elapsed;
+        if (remaining <= const Duration(seconds: 1)) break;
         reading = await _sessionDataClient.readLatestText(owner).timeout(remaining,
             onTimeout: () => const LiveTextReading(lines: [], refreshed: false, reasonCode: 'ocr_busy'));
         if (!reading.isPending || reading.lines.isNotEmpty) break;
         if (!mounted || !identical(_ownerSession, owner)) return;
-        if (attempt < 2) await Future<void>.delayed(const Duration(milliseconds: 250));
       }
-      warningDiagnostic('read_text_ready elapsed_ms=${started.elapsedMilliseconds} pending=${reading.isPending} lines=${reading.lines.length}');
+      warningDiagnostic('read_text_ready elapsed_ms=${started.elapsedMilliseconds} pending=${reading.isPending} reason=${reading.reasonCode} lines=${reading.lines.length}');
       if (!mounted || !widget.isActive || !identical(_ownerSession, owner)) return;
       final lines = reading.lines
           .where(
             (line) => line.text.trim().length >= 2 && line.confidence >= 0.5,
           )
           .toList(growable: false);
+      _showReadTextBoxes(lines);
       if (lines.isEmpty) {
+        final l10n = AppLocalizations.of(context);
         await _answerPlayback.speakText(
-          reading.isPending ? AppLocalizations.of(context).readTextPending : Localizations.localeOf(context).languageCode == 'ar'
-              ? 'لا أستطيع قراءة أي نص الآن.'
-              : "I can't read any text right now.",
+          reading.isPending ? l10n.readTextPending : l10n.readTextNone,
           languageCode: Localizations.localeOf(context).languageCode,
         );
       } else {
@@ -983,6 +1003,8 @@ class _CameraScreenState extends State<CameraScreen>
     _alertPollingOwnerId = null;
     _latestObservation = null;
     _observationExpiry?.cancel();
+    _readTextBoxesExpiry?.cancel();
+    _readTextLines = const [];
     _latestAlert = null;
     _alertBannerExpiry?.cancel();
     _answerExpiry?.cancel();
@@ -1151,6 +1173,7 @@ class _CameraScreenState extends State<CameraScreen>
     _alertBannerExpiry?.cancel();
     _warningQueueTimer?.cancel();
     _observationExpiry?.cancel();
+    _readTextBoxesExpiry?.cancel();
     _answerExpiry?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _preferences.removeListener(_handlePreferencesChanged);
@@ -1355,6 +1378,7 @@ class _CameraScreenState extends State<CameraScreen>
     final session = _session;
     final streaming = _liveKitPublisher.isConnected;
     final observation = _latestObservation;
+    final readTextLines = _readTextLines;
     final size = MediaQuery.sizeOf(context);
     final landscape = size.width > size.height;
     final answer = _answer;
@@ -1387,17 +1411,19 @@ class _CameraScreenState extends State<CameraScreen>
               ),
             ),
           ),
-          if (streaming && observation != null && _preferences.showBoxes)
+          if (streaming && (observation != null || readTextLines.isNotEmpty) && _preferences.showBoxes)
             DetectionOverlay(
-              detections: observation.detections,
-              ocrLines: observation.ocrLines,
-              sourceSize: observation.sourceSize,
+              detections: observation?.detections ?? const [],
+              // Yellow text boxes: the live frame's text, or what Read text just read.
+              ocrLines: observation?.ocrLines.isNotEmpty == true ? observation!.ocrLines : readTextLines,
+              sourceSize: observation?.sourceSize ?? _readTextSourceSize,
               labelTranslations: _labelLocalizer.arabicLabels,
               languageCode: Localizations.localeOf(context).languageCode,
               safePadding: MediaQuery.paddingOf(context),
               warnLargeObjects:
                   _serverAlertsEnabled &&
                   _preferences.automaticWarnings &&
+                  observation != null &&
                   freshWarningObservation(observation, DateTime.now()),
             ),
           if (landscape)
