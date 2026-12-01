@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../api/live_detections.dart';
 import '../api/proactive_alert_poller.dart';
 import '../api/session_data_client.dart';
+import '../api/warning_policy.dart';
 import '../api/viewer_grant_client.dart';
 import '../camera/local_camera.dart';
 import '../l10n/app_localizations.dart';
@@ -199,6 +200,7 @@ class _CameraScreenState extends State<CameraScreen>
   Timer? _expiryTimer;
   Timer? _observationExpiry;
   Timer? _alertBannerExpiry;
+  Timer? _warningQueueTimer;
   _CameraPhase _phase = _CameraPhase.consent;
   SessionFailure? _sessionFailure;
   Duration? _retryAfter;
@@ -222,11 +224,15 @@ class _CameraScreenState extends State<CameraScreen>
     WidgetsBinding.instance.addObserver(this);
     _preferences.addListener(_handlePreferencesChanged);
     _liveKitPublisher.phaseNotifier.addListener(_handlePublisherPhaseChanged);
-    _voice.onStateChanged = (_) {
+    _voice.onStateChanged = (state) {
       if (!mounted) return;
-      _alertAnnouncer.cancel();
-      _warningHaptics.cancel();
-      unawaited(_warningSoundOutput.stop());
+      // Warnings keep arriving during a question: vibration is never cancelled
+      // here; a warning sound stops while recording and the spoken warning
+      // waits in the announcer's queue until the answer has been spoken.
+      if (state.phase == VoiceQuestionPhase.recording) {
+        unawaited(_warningSoundOutput.stop());
+      }
+      _resumeQueuedWarnings();
       final answer = _voice.state.lastAnswer;
       if (answer != null && !identical(answer, _lastVoiceAnswer)) {
         _lastVoiceAnswer = answer;
@@ -305,8 +311,9 @@ class _CameraScreenState extends State<CameraScreen>
     final announced = alerts.where((alert) => alert.announce &&
         freshProactiveAlert(alert, DateTime.now())).toList();
     if (announced.isEmpty) { warningDiagnostic('suppressed no_fresh_announceable_event'); return; }
-    final display = announced.lastWhere((alert) => alert.severity == 'warning', orElse: () => announced.last);
-    if (_latestAlert?.severity != 'warning' || display.severity == 'warning') {
+    final display = announced.lastWhere(isRedWarning, orElse: () => announced.last);
+    final current = _latestAlert;
+    if (current == null || !isRedWarning(current) || isRedWarning(display)) {
       _alertBannerExpiry?.cancel();
       setState(() => _latestAlert = display);
       _alertBannerExpiry = Timer(const Duration(seconds: 3), () {
@@ -324,8 +331,30 @@ class _CameraScreenState extends State<CameraScreen>
             shouldContinue: () => mounted && identical(_ownerSession, owner) &&
                 _phase == _CameraPhase.active && _preferences.automaticWarnings,
           )
-          .catchError((Object error) => warningDiagnostic('dispatch_failed ${error.runtimeType}')),
+          .catchError((Object error) => warningDiagnostic('dispatch_failed ${error.runtimeType}'))
+          .whenComplete(_resumeQueuedWarnings),
     );
+  }
+
+  /// Plays warnings queued behind an answer, a recording or a text reading as
+  /// soon as the audio is free. Ticks only while something is queued.
+  void _resumeQueuedWarnings() {
+    if (!mounted || !_alertAnnouncer.hasQueued) {
+      _warningQueueTimer?.cancel();
+      _warningQueueTimer = null;
+      return;
+    }
+    unawaited(_alertAnnouncer.resume().catchError(
+        (Object error) => warningDiagnostic('queued_dispatch_failed ${error.runtimeType}')));
+    _warningQueueTimer ??= Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (!mounted || !_alertAnnouncer.hasQueued) {
+        _warningQueueTimer?.cancel();
+        _warningQueueTimer = null;
+        return;
+      }
+      unawaited(_alertAnnouncer.resume().catchError(
+          (Object error) => warningDiagnostic('queued_dispatch_failed ${error.runtimeType}')));
+    });
   }
 
   void _handleObservation(LiveObservation? observation) {
@@ -395,8 +424,7 @@ class _CameraScreenState extends State<CameraScreen>
     final owner = _ownerSession;
     if (owner == null || _readTextInFlight) return;
     setState(() => _readTextInFlight = true);
-    _alertAnnouncer.cancel();
-    _warningHaptics.cancel();
+    // Queued warnings wait for the reading; vibration is not cancelled.
     await _warningSoundOutput.stop();
     try {
       final reading = await _sessionDataClient.readLatestText(owner);
@@ -447,6 +475,7 @@ class _CameraScreenState extends State<CameraScreen>
       }
     } finally {
       if (mounted) setState(() => _readTextInFlight = false);
+      _resumeQueuedWarnings();
     }
   }
 
@@ -800,8 +829,7 @@ class _CameraScreenState extends State<CameraScreen>
     final language = _answerLanguageCode(context);
     final answerL10n = lookupAppLocalizations(Locale(language));
     setState(() => _describeInFlight = true);
-    _alertAnnouncer.cancel();
-    _warningHaptics.cancel();
+    // Queued warnings wait for the description; vibration is not cancelled.
     await _warningSoundOutput.stop();
     await _answerPlayback.stop();
     try {
@@ -825,6 +853,7 @@ class _CameraScreenState extends State<CameraScreen>
       }
     } finally {
       if (mounted) setState(() => _describeInFlight = false);
+      _resumeQueuedWarnings();
     }
   }
 
@@ -861,6 +890,8 @@ class _CameraScreenState extends State<CameraScreen>
     _warningHaptics.cancel();
     unawaited(_warningSoundOutput.stop());
     _alertPoller.stop();
+    _warningQueueTimer?.cancel();
+    _warningQueueTimer = null;
     _alertPollingOwnerId = null;
     _latestObservation = null;
     _observationExpiry?.cancel();
@@ -1030,6 +1061,7 @@ class _CameraScreenState extends State<CameraScreen>
   @override
   void dispose() {
     _alertBannerExpiry?.cancel();
+    _warningQueueTimer?.cancel();
     _observationExpiry?.cancel();
     _answerExpiry?.cancel();
     WidgetsBinding.instance.removeObserver(this);

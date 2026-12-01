@@ -124,11 +124,12 @@ class LiveObservation {
 }
 
 /// Image occupancy cue only. It is not depth, meters, or navigation clearance.
+///
+/// Red boxes follow the warning policy: only hazards that can be a red warning
+/// (wall, closed or unknown-state door). A large chair, TV or person is drawn
+/// in the normal colour.
 bool largeInView(LiveDetection detection) {
-  const labels = {
-    'person', 'chair', 'bench', 'bicycle', 'car', 'dog', 'suitcase',
-    'potted plant', 'dining table', 'couch', 'bed', 'tv', 'bottle', 'cup', 'laptop',
-  };
+  const labels = {'wall', 'door', 'closed door'};
   final box = detection.bbox;
   return labels.contains(detection.label.trim().toLowerCase().replaceAll('_', ' ')) &&
       detection.confidence >= 0.6 &&

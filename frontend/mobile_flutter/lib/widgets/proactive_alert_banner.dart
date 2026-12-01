@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/session_data_client.dart';
+import '../api/warning_policy.dart';
 import '../l10n/app_localizations.dart';
 import '../localization/alert_message_localizer.dart';
 
@@ -13,7 +14,8 @@ class ProactiveAlertBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
-    final information = alert.severity == 'information';
+    // Only allow-listed hazards are red (see warning_policy.dart).
+    final information = !isRedWarning(alert);
     final title = information ? l10n.automaticInformationTitle : l10n.automaticWarningTitle;
     final message = localizedAlertMessage(alert, Localizations.localeOf(context).languageCode);
     const warningRed = Color(0xFFB71C1C);

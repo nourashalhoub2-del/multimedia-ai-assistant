@@ -168,9 +168,19 @@ void main() {
         final alert = ProactiveAlert(sequence: 1, type: type, message: 'Warning',
           spokenMessage: 'Warning', timestamp: DateTime.now(), announce: true);
         await announcer.announce([alert], enabled: true, languageCode: 'en');
-        expect(haptics.patterns, hasLength(1));
+        // Warning policy: a sign is spoken information (no vibration, no tone).
+        final red = type != 'sign';
+        expect(haptics.patterns, hasLength(red ? 1 : 0));
         expect(playback.spoken, hasLength(busy ? 0 : 1));
-        expect(events.where((event) => event.startsWith('tone:')), hasLength(busy ? 0 : 1));
+        expect(events.where((event) => event.startsWith('tone:')), hasLength(busy || !red ? 0 : 1));
+        if (busy) {
+          // Queued behind the answer, then spoken once the answer has finished.
+          expect(announcer.hasQueued, isTrue);
+          playback.playing = false;
+          await announcer.resume();
+          expect(playback.spoken, hasLength(1));
+          expect(events.where((event) => event.startsWith('tone:')), hasLength(red ? 1 : 0));
+        }
       });
     }
   }
@@ -218,7 +228,7 @@ void main() {
     late ProactiveAlertAnnouncer announcer;
     final sounds = _FocusSounds(events, () => expect(announcer.isAnnouncing, isTrue));
     announcer = ProactiveAlertAnnouncer(_Playback(events: events), sounds: sounds, clock: () => now);
-    final alert = ProactiveAlert(sequence: 1, type: 'proximity', message: 'Large chair in view.',
+    final alert = ProactiveAlert(sequence: 1, type: 'wall', message: 'Wall close ahead.',
         timestamp: now, announce: true);
     await announcer.announce([alert], enabled: true, languageCode: 'en');
     expect(events, ['tone', 'release_focus', 'speak']);
@@ -228,13 +238,14 @@ void main() {
   test('warning expiring during beep is not spoken or replayed', () async {
     final events = <String>[];
     var now = DateTime.utc(2026, 11, 26);
-    final alert = ProactiveAlert(sequence: 1, type: 'proximity', message: 'Large chair in view.',
+    final alert = ProactiveAlert(sequence: 1, type: 'wall', message: 'Wall close ahead.',
         timestamp: now, announce: true);
     final sounds = _FocusSounds(events, () => now = now.add(const Duration(seconds: 6)));
-    final announcer = ProactiveAlertAnnouncer(_Playback(events: events), sounds: sounds, clock: () => now);
-    await announcer.announce([alert], enabled: true, languageCode: 'en');
+    final announcer = ProactiveAlertAnnouncer(_Playback(events: events), sounds: sounds, clock: () => now,
+        maxQueuedAge: const Duration(seconds: 5));
     await announcer.announce([alert], enabled: true, languageCode: 'en');
     expect(events, ['tone', 'release_focus']);
+    expect(announcer.hasQueued, isFalse);
   });
   test('server capture expiry tolerates clock offset without replaying stale alerts', () {
     final server = DateTime.utc(2026, 11, 26, 12);
@@ -315,10 +326,15 @@ void main() {
       ),
     ];
 
-    await announcer.announce(alerts, enabled: true, languageCode: 'en');
+    await announcer.announce([
+      ...alerts,
+      ProactiveAlert(sequence: 5, type: 'wall', message: 'Wall close ahead.',
+          timestamp: alert.timestamp, announce: true),
+    ], enabled: true, languageCode: 'en');
+    // Warning policy: only the door and the wall vibrate; a sign and a new
+    // object are spoken information.
     expect(haptics.patterns, [
       WarningVibrationPattern.doorTwoShort,
-      WarningVibrationPattern.signOneLong,
       WarningVibrationPattern.obstacleThreeShort,
     ]);
     haptics.patterns.clear();
@@ -384,7 +400,7 @@ void main() {
         announce: true,
       );
       await announcer.announce([wall], enabled: true, languageCode: 'ar');
-      expect(playback.spoken, ['ar:حائط قريب أمامك']);
+      expect(playback.spoken, ['ar:حائط قريب أمامك.']);
     },
   );
 
@@ -500,7 +516,7 @@ class _Playback implements AnswerPlaybackPort {
 
   final List<String> spoken = [];
   final List<String>? events;
-  final bool playing;
+  bool playing;
 
   @override
   bool get isPlaying => playing;
