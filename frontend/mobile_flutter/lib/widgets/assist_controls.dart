@@ -60,7 +60,11 @@ class AskButton extends StatelessWidget {
     this.easy = false,
     this.easyHeight = 200,
     this.onDark = true,
+    this.compactLabel = false,
   });
+
+  /// Smaller label for a narrow Easy mode Ask (landscape, beside the buttons).
+  final bool compactLabel;
 
   final OwnerSession session;
   final VoiceQuestionController controller;
@@ -140,8 +144,13 @@ class AskButton extends StatelessWidget {
     if (easy) {
       // Keeps its huge size at every text size; grows only if a very large
       // label needs more room (never clips).
+      // Full width with the glyph and label centred on it (also in RTL and at
+      // Extra large text); the label wraps rather than being cut.
       visual = AnimatedContainer(
+        key: const Key('voice-ask-easy'),
         duration: const Duration(milliseconds: 150),
+        width: double.infinity,
+        alignment: Alignment.center,
         constraints: BoxConstraints(minHeight: easyHeight),
         padding: const EdgeInsets.all(AppSpace.m),
         decoration: BoxDecoration(
@@ -150,16 +159,22 @@ class AskButton extends StatelessWidget {
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
             glyph,
             const SizedBox(height: AppSpace.s),
+            // A narrow Ask (landscape, side by side) uses a smaller heading
+            // so a long label (Arabic) still fits without being cut.
             Text(
               label,
+              key: const Key('voice-ask-label'),
               textAlign: TextAlign.center,
-              maxLines: 2,
+              maxLines: 4,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.headlineSmall
+              style: (compactLabel
+                      ? Theme.of(context).textTheme.titleLarge
+                      : Theme.of(context).textTheme.headlineSmall)
                   ?.copyWith(color: foreground, fontWeight: FontWeight.w800),
             ),
             if (level != null) ...[const SizedBox(height: AppSpace.s), level],

@@ -81,61 +81,118 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final size = MediaQuery.sizeOf(context);
+    final landscape = size.width > size.height;
+    final tabs = [
+      (AppTab.assist, 'nav-assist', Icons.visibility_outlined, Icons.visibility, l10n.navAssist),
+      (AppTab.history, 'nav-history', Icons.history_outlined, Icons.history, l10n.navHistory),
+      (AppTab.settings, 'nav-settings', Icons.settings_outlined, Icons.settings, l10n.navSettings),
+    ];
+
+    // IndexedStack keeps each tab's state; inactive tabs are offstage and
+    // excluded from the semantics tree, so screen readers only see one screen.
+    final body = IndexedStack(
+      index: _current.index,
+      children: [
+        CameraScreen(
+          gateway: widget.cameraGateway,
+          sessionGateway: widget.sessionGateway,
+          liveKitPublisher: _liveKitPublisher,
+          onOwnerSessionChanged: (session) =>
+              _activeOwnerSession.value = session,
+          preferences: _preferences,
+          permissions: _permissions,
+          answerPlayback: _answerPlayback,
+          onOpenHelp: _openHelp,
+          isActive: _current == AppTab.assist,
+        ),
+        HistoryScreen(
+          liveKitPublisher: _liveKitPublisher,
+          onOpenAssist: () => _select(AppTab.assist),
+        ),
+        SettingsScreen(
+          preferences: _preferences,
+          permissions: _permissions,
+          onOpenHelp: _openHelp,
+          answerPlayback: _answerPlayback,
+        ),
+      ],
+    );
+
+    if (landscape) {
+      // Landscape: a compact side rail instead of a tall bottom bar. It takes
+      // the display cutout/inset on its own side only; the body does not
+      // count that inset again.
+      final rtl = Directionality.of(context) == TextDirection.rtl;
+      final rail = SafeArea(
+        left: !rtl,
+        right: rtl,
+        // Compact: small labels even at Extra large text (icons stay large).
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.2,
+          child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: NavigationRail(
+                  key: const Key('nav-rail'),
+                  selectedIndex: _current.index,
+                  onDestinationSelected: (i) => _select(AppTab.values[i]),
+                  labelType: NavigationRailLabelType.all,
+                  groupAlignment: 0,
+                  minWidth: 64,
+                  destinations: [
+                    for (final (_, key, icon, selected, label) in tabs)
+                      NavigationRailDestination(
+                        icon: Icon(icon, key: Key(key)),
+                        selectedIcon: Icon(selected, key: Key(key)),
+                        label: Text(label),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        ),
+      );
+      return ActiveOwnerSessionScope(
+        sessionListenable: _activeOwnerSession,
+        child: Scaffold(
+          body: Row(
+            children: [
+              rail,
+              const VerticalDivider(width: 1),
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeLeft: !rtl,
+                  removeRight: rtl,
+                  child: body,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return ActiveOwnerSessionScope(
       sessionListenable: _activeOwnerSession,
       child: Scaffold(
-        // IndexedStack keeps each tab's state; inactive tabs are offstage and
-        // excluded from the semantics tree, so screen readers only see one screen.
-        body: IndexedStack(
-          index: _current.index,
-          children: [
-            CameraScreen(
-              gateway: widget.cameraGateway,
-              sessionGateway: widget.sessionGateway,
-              liveKitPublisher: _liveKitPublisher,
-              onOwnerSessionChanged: (session) =>
-                  _activeOwnerSession.value = session,
-              preferences: _preferences,
-              permissions: _permissions,
-              answerPlayback: _answerPlayback,
-              onOpenHelp: _openHelp,
-              isActive: _current == AppTab.assist,
-            ),
-            HistoryScreen(
-              liveKitPublisher: _liveKitPublisher,
-              onOpenAssist: () => _select(AppTab.assist),
-            ),
-            SettingsScreen(
-              preferences: _preferences,
-              permissions: _permissions,
-              onOpenHelp: _openHelp,
-              answerPlayback: _answerPlayback,
-            ),
-          ],
-        ),
+        body: body,
         bottomNavigationBar: NavigationBar(
           selectedIndex: _current.index,
           onDestinationSelected: (i) => _select(AppTab.values[i]),
           destinations: [
-            NavigationDestination(
-              key: const Key('nav-assist'),
-              icon: const Icon(Icons.visibility_outlined),
-              selectedIcon: const Icon(Icons.visibility),
-              label: l10n.navAssist,
-            ),
-            NavigationDestination(
-              key: const Key('nav-history'),
-              icon: const Icon(Icons.history_outlined),
-              selectedIcon: const Icon(Icons.history),
-              label: l10n.navHistory,
-            ),
-            NavigationDestination(
-              key: const Key('nav-settings'),
-              icon: const Icon(Icons.settings_outlined),
-              selectedIcon: const Icon(Icons.settings),
-              label: l10n.navSettings,
-            ),
+            for (final (_, key, icon, selected, label) in tabs)
+              NavigationDestination(
+                key: Key(key),
+                icon: Icon(icon),
+                selectedIcon: Icon(selected),
+                label: label,
+              ),
           ],
         ),
       ),

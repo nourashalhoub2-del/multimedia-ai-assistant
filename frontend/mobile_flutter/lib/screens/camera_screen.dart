@@ -1101,6 +1101,8 @@ class _CameraScreenState extends State<CameraScreen>
     final theme = Theme.of(context);
     final easy = _preferences.easyMode;
     final starting = _phase == _CameraPhase.starting;
+    final size = MediaQuery.sizeOf(context);
+    final landscape = size.width > size.height;
     final errorMessage = switch (_phase) {
       _CameraPhase.denied => l10n.cameraPermissionDenied,
       _CameraPhase.restricted => l10n.cameraPermissionRestricted,
@@ -1111,127 +1113,146 @@ class _CameraScreenState extends State<CameraScreen>
       _ => null,
     };
 
-    // Start (and the Easy mode switch) stay pinned above the navigation bar
-    // at every text size; only the logo, title and explanation scroll.
+    final intro = <Widget>[
+      Center(child: AppLogo(width: landscape ? 88 : 112)),
+      const SizedBox(height: AppSpace.m),
+      Semantics(
+        header: true,
+        child: Text(
+          l10n.appName,
+          key: const Key('assist-title'),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.headlineMedium,
+        ),
+      ),
+      const SizedBox(height: AppSpace.s),
+      Text(
+        l10n.startLine,
+        textAlign: TextAlign.center,
+        style: theme.textTheme.bodyLarge?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      if (errorMessage != null) ...[
+        const SizedBox(height: AppSpace.l),
+        Semantics(
+          liveRegion: true,
+          child: _StatusMessage(
+            icon: Icons.info_outline,
+            title: _phase == _CameraPhase.streamConnectError
+                ? l10n.cameraStreamConnectErrorTitle
+                : l10n.cameraCouldNotStart,
+            body: errorMessage,
+          ),
+        ),
+      ],
+      const SizedBox(height: AppSpace.m),
+    ];
+    final actions = <Widget>[
+      WithHint(
+        hint: l10n.assistStartHint,
+        child: FilledButton.icon(
+          key: const Key('camera-start'),
+          style: FilledButton.styleFrom(
+            minimumSize: Size.fromHeight(easy ? 96 : 72),
+            textStyle:
+                (easy ? theme.textTheme.headlineSmall : theme.textTheme.titleLarge)
+                    ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          onPressed: starting ? null : _onStartPressed,
+          icon: starting
+              ? const SizedBox.square(
+                  dimension: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Icon(Icons.play_arrow_rounded, size: easy ? 40 : 32),
+          label: Text(
+            starting ? l10n.cameraStartingPreview : l10n.assistStart,
+          ),
+        ),
+      ),
+      const SizedBox(height: AppSpace.m),
+      Card(
+        child: SwitchListTile(
+          key: const Key('start-easy-mode'),
+          value: easy,
+          onChanged: (value) {
+            assistTick(true);
+            _preferences.setEasyMode(value);
+          },
+          title: Text(l10n.easyModeTitle),
+          subtitle: Text(
+            l10n.startEasyModeHint,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(kCardRadius),
+          ),
+        ),
+      ),
+    ];
+
+    Widget centered(List<Widget> children) => LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
+      ),
+    );
+
+    // Help sits at the top end with the same margin as the camera's top bar.
+    // Portrait: logo and text scroll, Start and Easy mode stay pinned below.
+    // Landscape: logo and text on one side, Start and Easy mode on the other,
+    // so nothing overlaps at any text size.
     return SafeArea(
       key: const Key('assist-start-screen'),
       bottom: false,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: Padding(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(
-              AppSpace.l,
-              AppSpace.s,
-              AppSpace.l,
-              AppSpace.m,
+              AppSpace.m, AppSpace.s, AppSpace.m, 0),
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: _helpButton(l10n, onCamera: false),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) => SingleChildScrollView(
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                AppSpace.l, 0, AppSpace.l, AppSpace.m),
+              child: landscape
+                  ? Row(
+                      key: const Key('assist-start-landscape'),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: centered(intro)),
+                        const SizedBox(width: AppSpace.l),
+                        Expanded(child: centered(actions)),
+                      ],
+                    )
+                  : Center(
                       child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: constraints.maxHeight,
-                        ),
+                        constraints: const BoxConstraints(maxWidth: 520),
                         child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: _helpButton(l10n, onCamera: false),
-                            ),
-                            const Center(child: AppLogo(width: 112)),
-                            const SizedBox(height: AppSpace.m),
-                            Semantics(
-                              header: true,
-                              child: Text(
-                                l10n.appName,
-                                key: const Key('assist-title'),
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.headlineMedium,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpace.s),
-                            Text(
-                              l10n.startLine,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpace.l),
-                            if (errorMessage != null) ...[
-                              Semantics(
-                                liveRegion: true,
-                                child: _StatusMessage(
-                                  icon: Icons.info_outline,
-                                  title:
-                                      _phase == _CameraPhase.streamConnectError
-                                      ? l10n.cameraStreamConnectErrorTitle
-                                      : l10n.cameraCouldNotStart,
-                                  body: errorMessage,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpace.m),
-                            ],
+                            Expanded(child: centered(intro)),
+                            ...actions,
                           ],
                         ),
                       ),
                     ),
-                  ),
-                ),
-                WithHint(
-                  hint: l10n.assistStartHint,
-                  child: FilledButton.icon(
-                    key: const Key('camera-start'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: Size.fromHeight(easy ? 96 : 72),
-                      textStyle:
-                          (easy
-                                  ? theme.textTheme.headlineSmall
-                                  : theme.textTheme.titleLarge)
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                    onPressed: starting ? null : _onStartPressed,
-                    icon: starting
-                        ? const SizedBox.square(
-                            dimension: 24,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Icon(Icons.play_arrow_rounded, size: easy ? 40 : 32),
-                    label: Text(
-                      starting ? l10n.cameraStartingPreview : l10n.assistStart,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpace.m),
-                Card(
-                  child: SwitchListTile(
-                    key: const Key('start-easy-mode'),
-                    value: easy,
-                    onChanged: (value) {
-                      assistTick(true);
-                      _preferences.setEasyMode(value);
-                    },
-                    title: Text(l10n.easyModeTitle),
-                    subtitle: Text(
-                      l10n.startEasyModeHint,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(kCardRadius),
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -1284,71 +1305,159 @@ class _CameraScreenState extends State<CameraScreen>
               sourceSize: observation.sourceSize,
               labelTranslations: _labelLocalizer.arabicLabels,
               languageCode: Localizations.localeOf(context).languageCode,
+              safePadding: MediaQuery.paddingOf(context),
               warnLargeObjects:
                   _serverAlertsEnabled &&
                   _preferences.automaticWarnings &&
                   freshWarningObservation(observation, DateTime.now()),
             ),
-          // Top: status chip, help, warning banner and short notices.
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(
-                  AppSpace.m,
-                  AppSpace.s,
-                  AppSpace.m,
-                  0,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: _buildTopArea(context, l10n),
-                ),
-              ),
-            ),
-          ),
-          // Bottom: answer card and the floating control bar.
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsetsDirectional.all(AppSpace.m),
-                child: landscape
-                    ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Expanded(child: bottomInfo ?? const SizedBox()),
-                          const SizedBox(width: AppSpace.m),
-                          SizedBox(width: 360, child: controls),
-                        ],
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (bottomInfo != null) ...[
-                            bottomInfo,
-                            const SizedBox(height: AppSpace.s),
+          if (landscape)
+            // Landscape: the top bar spans the width (⋮ and ? at the top end);
+            // notices and the answer sit on the start side; the controls panel
+            // sits on the end side below the top bar and scrolls if needed.
+            Positioned.fill(
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    AppSpace.m, AppSpace.s, AppSpace.m, AppSpace.m),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildTopBar(l10n),
+                      const SizedBox(height: AppSpace.s),
+                      Expanded(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: SingleChildScrollView(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: _buildNotices(context, l10n),
+                                      ),
+                                    ),
+                                  ),
+                                  if (bottomInfo != null) ...[
+                                    const SizedBox(height: AppSpace.s),
+                                    bottomInfo,
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: AppSpace.m),
+                            SizedBox(
+                              width: (size.width * 0.42).clamp(260.0, 360.0),
+                              child: Align(
+                                alignment: Alignment.bottomCenter,
+                                child: SingleChildScrollView(child: controls),
+                              ),
+                            ),
                           ],
-                          controls,
-                        ],
+                        ),
                       ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else ...[
+            // Top: status chip, help, warning banner and short notices.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    AppSpace.m,
+                    AppSpace.s,
+                    AppSpace.m,
+                    0,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: _buildTopArea(context, l10n),
+                  ),
+                ),
               ),
             ),
-          ),
+            // Bottom: answer card and the floating control bar.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.all(AppSpace.m),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (bottomInfo != null) ...[
+                        bottomInfo,
+                        const SizedBox(height: AppSpace.s),
+                      ],
+                      controls,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  List<Widget> _buildTopArea(BuildContext context, AppLocalizations l10n) {
+  /// Status chip at the start; ⋮ and ? at the end, with the same margin on
+  /// both sides and vertically centred. Labelled Easy mode buttons wrap onto a
+  /// second line at the end instead of drifting to the middle.
+  Widget _buildTopBar(AppLocalizations l10n) {
+    final owner = _ownerSession;
+    return Row(
+      key: const Key('assist-top-bar'),
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Flexible(
+          flex: 2,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _buildStatusChip(l10n),
+          ),
+        ),
+        const SizedBox(width: AppSpace.s),
+        Flexible(
+          flex: 3,
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpace.s,
+              runSpacing: AppSpace.s,
+              children: [
+                if (owner != null) _shareMenu(l10n),
+                _helpButton(l10n, onCamera: true),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _buildTopArea(BuildContext context, AppLocalizations l10n) =>
+      [_buildTopBar(l10n), ..._buildNotices(context, l10n)];
+
+  List<Widget> _buildNotices(BuildContext context, AppLocalizations l10n) {
     final streaming = _liveKitPublisher.isConnected;
     final owner = _ownerSession;
     final voiceStatus = owner == null
@@ -1362,38 +1471,7 @@ class _CameraScreenState extends State<CameraScreen>
     final configurationError = owner == null
         ? null
         : _voiceConfigurationError(l10n);
-    final topBar = _preferences.easyMode
-        // Labelled buttons are wide: let them wrap on narrow screens.
-        ? LayoutBuilder(
-            builder: (context, constraints) => Wrap(
-              spacing: AppSpace.s,
-              runSpacing: AppSpace.s,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final item in [
-                  _buildStatusChip(l10n),
-                  if (owner != null) _shareMenu(l10n),
-                  _helpButton(l10n, onCamera: true),
-                ])
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-                    child: item,
-                  ),
-              ],
-            ),
-          )
-        : Row(
-            children: [
-              Flexible(child: _buildStatusChip(l10n)),
-              const Spacer(),
-              if (owner != null) _shareMenu(l10n),
-              const SizedBox(width: AppSpace.s),
-              _helpButton(l10n, onCamera: true),
-            ],
-          );
     return [
-      topBar,
       if (_latestAlert case final alert?) ...[
         const SizedBox(height: AppSpace.s),
         ProactiveAlertBanner(alert: alert),
@@ -1504,7 +1582,11 @@ class _CameraScreenState extends State<CameraScreen>
     final style = TextButton.styleFrom(
       minimumSize: const Size.square(kMinTouchTarget),
       foregroundColor: foreground,
-      backgroundColor: onCamera ? kOverlayScrim : null,
+      // A filled background on both screens, so the visible edge of the
+      // button is the margin (an icon-only button looked inset by 12 px).
+      backgroundColor: onCamera
+          ? kOverlayScrim
+          : Theme.of(context).colorScheme.surfaceContainerHighest,
       shape: const StadiumBorder(),
     );
     return WithHint(
@@ -1515,7 +1597,7 @@ class _CameraScreenState extends State<CameraScreen>
               style: style,
               onPressed: open,
               icon: const Icon(Icons.help_outline),
-              label: Text(l10n.helpButton),
+              label: Text(l10n.helpButton, maxLines: 1, overflow: TextOverflow.ellipsis),
             )
           : IconButton(
               key: const Key('assist-help'),
@@ -1532,6 +1614,7 @@ class _CameraScreenState extends State<CameraScreen>
     return PopupMenuButton<String>(
       key: const Key('camera-menu'),
       tooltip: l10n.assistMoreOptions,
+      padding: EdgeInsets.zero,
       style: IconButton.styleFrom(
         minimumSize: const Size.square(kMinTouchTarget),
         backgroundColor: kOverlayScrim,
@@ -1568,6 +1651,8 @@ class _CameraScreenState extends State<CameraScreen>
                   Flexible(
                     child: Text(
                       l10n.assistMoreOptions,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white),
                     ),
                   ),
@@ -1611,6 +1696,8 @@ class _CameraScreenState extends State<CameraScreen>
     final easy = _preferences.easyMode;
     final owner = _ownerSession;
     final theme = Theme.of(context);
+    final stackActions = easy && MediaQuery.textScalerOf(context).scale(10) / 10 >= 1.3;
+    final landscape = size.width > size.height;
 
     final readText = AssistActionButton(
       key: const Key('camera-read-text'),
@@ -1645,7 +1732,10 @@ class _CameraScreenState extends State<CameraScreen>
             speakAnswers: _speakEverything,
             recordEnabled: _voiceRecordEnabled(owner),
             easy: easy,
-            easyHeight: (size.height * 0.26).clamp(140.0, 260.0),
+            compactLabel: size.width > size.height,
+            easyHeight: size.width > size.height
+                ? (size.height * 0.36).clamp(140.0, 180.0)
+                : (size.height * 0.26).clamp(140.0, 260.0),
           );
     final stop = WithHint(
       hint: l10n.assistStopHint,
@@ -1678,17 +1768,55 @@ class _CameraScreenState extends State<CameraScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
-          children: easy
+          children: easy && landscape && !stackActions
+              // Landscape: the huge Ask beside one column of Read text,
+              // Describe and Stop, so everything fits below the top bar.
+              // (Large text uses the single column below, which scrolls.)
+              ? [
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: ask),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              readText,
+                              const SizedBox(height: 12),
+                              describe,
+                              const SizedBox(height: 12),
+                              stop,
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ]
+              : easy
               ? [
                   ask,
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(child: readText),
-                      const SizedBox(width: 12),
-                      Expanded(child: describe),
-                    ],
-                  ),
+                  // Large text: one clean column, so labels are never cut.
+                  if (stackActions) ...[
+                    readText,
+                    const SizedBox(height: 12),
+                    describe,
+                  ] else
+                    // Equal heights, so the two buttons line up as one row.
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: readText),
+                          const SizedBox(width: 12),
+                          Expanded(child: describe),
+                        ],
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   stop,
                 ]

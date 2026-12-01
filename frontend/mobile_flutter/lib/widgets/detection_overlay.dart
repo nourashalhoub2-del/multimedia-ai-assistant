@@ -11,8 +11,11 @@ class DetectionOverlay extends StatelessWidget {
     this.labelTranslations = const {},
     this.languageCode = 'en',
     this.warnLargeObjects = false,
+    this.safePadding = EdgeInsets.zero,
   });
 
+  /// Status bar / display cutout insets: labels are kept inside this area.
+  final EdgeInsets safePadding;
   final List<LiveDetection> detections;
   final List<LiveOcrLine> ocrLines;
   final Size sourceSize;
@@ -34,11 +37,26 @@ class DetectionOverlay extends StatelessWidget {
             labelTranslations: labelTranslations,
             languageCode: languageCode,
             warnLargeObjects: warnLargeObjects,
+            safePadding: safePadding,
           ),
         ),
       ),
     );
   }
+}
+
+/// Where a box label goes: above the box, or inside it when the box touches
+/// the top; always below the status bar and inside the safe area.
+Rect detectionLabelRect(Rect box, Size label, Size viewport, EdgeInsets safe) {
+  final minTop = safe.top;
+  final maxTop = (viewport.height - safe.bottom - label.height).clamp(minTop, double.infinity);
+  var top = box.top - label.height;
+  if (top < minTop) top = box.top < minTop ? minTop : box.top; // inside the box
+  top = top.clamp(minTop, maxTop).toDouble();
+  final minLeft = safe.left;
+  final maxLeft = (viewport.width - safe.right - label.width).clamp(minLeft, double.infinity);
+  final left = box.left.clamp(minLeft, maxLeft).toDouble();
+  return Rect.fromLTWH(left, top, label.width, label.height);
 }
 
 class _DetectionPainter extends CustomPainter {
@@ -50,7 +68,10 @@ class _DetectionPainter extends CustomPainter {
     required this.labelTranslations,
     required this.languageCode,
     required this.warnLargeObjects,
+    required this.safePadding,
   });
+
+  final EdgeInsets safePadding;
 
   final List<LiveDetection> detections;
   final List<LiveOcrLine> ocrLines;
@@ -96,19 +117,11 @@ class _DetectionPainter extends CustomPainter {
         textDirection: textDirection,
       )..layout(maxWidth: size.width.clamp(80, 180));
       const padding = 4.0;
-      final labelTop = (rect.top - text.height - padding * 2).clamp(
-        0.0,
-        size.height,
-      );
-      final labelLeft = rect.left.clamp(
-        0.0,
-        (size.width - text.width - padding * 2).clamp(0.0, size.width),
-      );
-      final labelRect = Rect.fromLTWH(
-        labelLeft,
-        labelTop,
-        text.width + padding * 2,
-        text.height + padding * 2,
+      final labelRect = detectionLabelRect(
+        rect,
+        Size(text.width + padding * 2, text.height + padding * 2),
+        size,
+        safePadding,
       );
       canvas.drawRect(labelRect, labelBackground);
       text.paint(
@@ -158,16 +171,11 @@ class _DetectionPainter extends CustomPainter {
       textDirection: textDirection,
     )..layout(maxWidth: size.width.clamp(80, 220));
     const padding = 4.0;
-    final labelTop = (rect.top - text.height - padding * 2).clamp(0.0, size.height);
-    final labelLeft = rect.left.clamp(
-      0.0,
-      (size.width - text.width - padding * 2).clamp(0.0, size.width),
-    );
-    final labelRect = Rect.fromLTWH(
-      labelLeft,
-      labelTop,
-      text.width + padding * 2,
-      text.height + padding * 2,
+    final labelRect = detectionLabelRect(
+      rect,
+      Size(text.width + padding * 2, text.height + padding * 2),
+      size,
+      safePadding,
     );
     canvas.drawRect(labelRect, Paint()..color = color.withAlpha(238));
     text.paint(canvas, Offset(labelRect.left + padding, labelRect.top + padding));
@@ -181,6 +189,7 @@ class _DetectionPainter extends CustomPainter {
         oldDelegate.textDirection != textDirection ||
         oldDelegate.labelTranslations != labelTranslations ||
         oldDelegate.languageCode != languageCode ||
-        oldDelegate.warnLargeObjects != warnLargeObjects;
+        oldDelegate.warnLargeObjects != warnLargeObjects ||
+        oldDelegate.safePadding != safePadding;
   }
 }
