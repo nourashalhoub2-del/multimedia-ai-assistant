@@ -364,10 +364,10 @@ class _CameraScreenState extends State<CameraScreen>
       return;
     }
     _observationExpiry?.cancel();
-    if (observation != null && !freshCurrentObservation(observation, DateTime.now())) observation = null;
+    if (observation != null && !freshOverlayObservation(observation, DateTime.now())) observation = null;
     final current = observation;
     if (current != null) {
-      final remaining = current.capturedAt.add(const Duration(seconds: 15)).difference(DateTime.now().toUtc());
+      final remaining = current.capturedAt.add(liveOverlayMaxAge).difference(DateTime.now().toUtc());
       _observationExpiry = Timer(remaining.isNegative ? Duration.zero : remaining, () {
         if (mounted && identical(_latestObservation, current)) _handleObservation(null);
       });
@@ -394,7 +394,7 @@ class _CameraScreenState extends State<CameraScreen>
       return;
     }
     // Don't interrupt an answer or a text reading that is still being spoken.
-    if (_answerPlayback.isPlaying || _readTextInFlight || _alertAnnouncer.isAnnouncing) return;
+    if (_answerPlayback.isPlaying || _readTextInFlight || _describeInFlight || _alertAnnouncer.isAnnouncing) return;
     final l10n = AppLocalizations.of(context);
     final messages = <String>[
       if (labels.isNotEmpty)
@@ -427,8 +427,18 @@ class _CameraScreenState extends State<CameraScreen>
     // Queued warnings wait for the reading; vibration is not cancelled.
     await _warningSoundOutput.stop();
     try {
-      final reading = await _sessionDataClient.readLatestText(owner);
-      if (!mounted) return;
+      final started = Stopwatch()..start();
+      var reading = const LiveTextReading(lines: [], refreshed: false, reasonCode: 'ocr_busy');
+      for (var attempt = 0; attempt < 3; attempt++) {
+        final remaining = const Duration(seconds: 6) - started.elapsed;
+        if (remaining <= Duration.zero) break;
+        reading = await _sessionDataClient.readLatestText(owner).timeout(remaining,
+            onTimeout: () => const LiveTextReading(lines: [], refreshed: false, reasonCode: 'ocr_busy'));
+        if (!reading.isPending || reading.lines.isNotEmpty) break;
+        if (!mounted || !identical(_ownerSession, owner)) return;
+        if (attempt < 2) await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+      if (!mounted || !identical(_ownerSession, owner)) return;
       final lines = reading.lines
           .where(
             (line) => line.text.trim().length >= 2 && line.confidence >= 0.5,
@@ -436,7 +446,7 @@ class _CameraScreenState extends State<CameraScreen>
           .toList(growable: false);
       if (lines.isEmpty) {
         await _answerPlayback.speakText(
-          Localizations.localeOf(context).languageCode == 'ar'
+          reading.isPending ? AppLocalizations.of(context).readTextPending : Localizations.localeOf(context).languageCode == 'ar'
               ? 'لا أستطيع قراءة أي نص الآن.'
               : "I can't read any text right now.",
           languageCode: Localizations.localeOf(context).languageCode,
@@ -837,6 +847,8 @@ class _CameraScreenState extends State<CameraScreen>
         owner,
         l10n: answerL10n,
         language: language,
+        observationNow: () => _latestObservation,
+        labelText: (label) => _labelLocalizer.translate(label, language),
       );
       if (!mounted || !identical(_ownerSession, owner)) return;
       final shown = text ?? l10n.describeFailed;

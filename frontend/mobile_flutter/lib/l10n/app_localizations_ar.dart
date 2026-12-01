@@ -898,6 +898,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get describeFailed => 'لا أستطيع وصف المشهد الآن. حاول مرة أخرى.';
 
   @override
+  String get readTextPending =>
+      'ما زلت أقرأ النص. ثبّت الكاميرا وحاول مرة أخرى بعد قليل.';
+
+  @override
   String get describeNeedsStream =>
       'يحتاج الوصف إلى البث المباشر. فعّل البث المباشر من الإعدادات، الخصوصية، ثم اضغط ابدأ مرة أخرى.';
 

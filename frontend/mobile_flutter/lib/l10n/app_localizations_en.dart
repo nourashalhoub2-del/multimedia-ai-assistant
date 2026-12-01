@@ -913,6 +913,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'I can\'t describe the scene right now. Try again.';
 
   @override
+  String get readTextPending =>
+      'I\'m still reading the text. Hold the camera steady and try again shortly.';
+
+  @override
   String get describeNeedsStream =>
       'Describe needs the live stream. Turn on Live stream in Settings, Privacy, then press Start again.';
 

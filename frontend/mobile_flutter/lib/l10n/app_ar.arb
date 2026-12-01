@@ -311,6 +311,7 @@
   "describeTitle": "وصف المشهد",
   "describeWorking": "جارٍ الوصف…",
   "describeFailed": "لا أستطيع وصف المشهد الآن. حاول مرة أخرى.",
+  "readTextPending": "ما زلت أقرأ النص. ثبّت الكاميرا وحاول مرة أخرى بعد قليل.",
   "describeNeedsStream": "يحتاج الوصف إلى البث المباشر. فعّل البث المباشر من الإعدادات، الخصوصية، ثم اضغط ابدأ مرة أخرى.",
   "describeOneColour": "اللون الرئيسي: {colour}.",
   "describeTwoColours": "الألوان الرئيسية: {primary} و{secondary}.",

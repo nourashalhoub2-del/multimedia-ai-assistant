@@ -7,7 +7,7 @@ import 'owner_session.dart';
 ///
 /// * `POST /questions` with a scene question (grounded answer service:
 ///   objects with positions from the newest frame),
-/// * `POST /sessions/{id}/read-text` (OCR of the newest frame),
+/// * `GET /sessions/{id}/observations?current=true` (already available OCR),
 /// * `GET /sessions/{id}/appearance` (main colours of the newest frame).
 ///
 /// The "photo" is the newest frame the backend already received from the
@@ -17,15 +17,20 @@ class SceneDescriber {
     required this.ask,
     required this.readText,
     required this.appearance,
+    this.enrichmentTimeout = const Duration(milliseconds: 500),
+    this.answerTimeout = const Duration(seconds: 6),
   });
 
   SceneDescriber.fromClient(SessionDataClient client)
     : ask = ((session, question, language) => client
           .askQuestion(session, questionText: question, language: language)
-          .then((answer) => answer.answerText)),
+          .then((answer) => answer.evidenceCount > 0 ? answer.answerText : '')),
       readText = ((session) =>
-          client.readLatestText(session).then((reading) => reading.lines)),
-      appearance = client.latestAppearance;
+          client.latestObservation(session).then((observation) => observation != null &&
+              freshOverlayObservation(observation, DateTime.now()) ? observation.ocrLines : const [])),
+      appearance = client.latestAppearance,
+      enrichmentTimeout = const Duration(milliseconds: 500),
+      answerTimeout = const Duration(seconds: 6);
 
   final Future<String> Function(
     OwnerSession session,
@@ -35,6 +40,8 @@ class SceneDescriber {
   ask;
   final Future<List<LiveOcrLine>> Function(OwnerSession session) readText;
   final Future<SceneAppearance> Function(OwnerSession session) appearance;
+  final Duration enrichmentTimeout;
+  final Duration answerTimeout;
 
   /// Returns the spoken/displayed description, or `null` when no part of the
   /// pipeline produced anything (the caller then shows "try again").
@@ -42,23 +49,37 @@ class SceneDescriber {
     OwnerSession session, {
     required AppLocalizations l10n,
     required String language,
+    LiveObservation? observation,
+    LiveObservation? Function()? observationNow,
+    String Function(String label)? labelText,
   }) async {
-    Future<T?> optional<T>(Future<T> future) async {
+    Future<T?> optional<T>(Future<T> future, Duration timeout) async {
       try {
-        return await future;
+        return await future.timeout(timeout);
       } on Object {
         return null;
       }
     }
 
     final results = await Future.wait<Object?>([
-      optional(ask(session, l10n.describeQuestion, language)),
-      optional(readText(session)),
-      optional(appearance(session)),
+      optional(ask(session, l10n.describeQuestion, language), answerTimeout),
+      optional(readText(session), enrichmentTimeout),
+      optional(appearance(session), enrichmentTimeout),
     ]);
+    var scene = results[0] as String?;
+    final current = observationNow?.call() ?? observation;
+    if ((scene == null || scene.trim().isEmpty) && current != null &&
+        freshOverlayObservation(current, DateTime.now()) && current.detections.isNotEmpty) {
+      final labels = current.detections.map((d) {
+        // Detector wording alone does not establish whether a door is open.
+        final label = const {'closed door', 'open door'}.contains(d.label.trim().toLowerCase()) ? 'door' : d.label;
+        return labelText?.call(label) ?? label;
+      }).toSet();
+      scene = l10n.cameraAnnounceObjectsMessage(labels.join(language == 'ar' ? '، ' : ', '));
+    }
     return composeSceneDescription(
       l10n,
-      sceneAnswer: results[0] as String?,
+      sceneAnswer: scene,
       ocrLines: results[1] as List<LiveOcrLine>? ?? const [],
       appearance: results[2] as SceneAppearance?,
     );

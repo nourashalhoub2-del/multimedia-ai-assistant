@@ -103,7 +103,7 @@ void main() {
   });
 
   test(
-    'poller starts immediately, uses a two-second interval, and stops cleanly',
+    'poller starts immediately, uses a one-second interval, and stops cleanly',
     () async {
       var calls = 0;
       var interval = Duration.zero;
@@ -127,7 +127,7 @@ void main() {
 
       poller.start(_owner);
       await Future<void>.delayed(Duration.zero);
-      expect(interval, const Duration(seconds: 2));
+      expect(interval, const Duration(seconds: 1));
       expect(calls, 1);
       expect(received.single?.observationId, 'frame-1');
 

@@ -117,11 +117,19 @@ class _FakeDetectionClient extends SessionDataClient {
   _FakeDetectionClient() : super(baseUrl: 'http://192.0.2.10:8000/api/v1/');
 
   int calls = 0;
+  bool noObservation = false;
+  int pendingReads = 0;
+  bool alwaysPending = false;
 
   @override
   Future<LiveTextReading> readLatestText(
     OwnerSession session,
-  ) async => const LiveTextReading(
+  ) async {
+    if (alwaysPending || pendingReads > 0) {
+      pendingReads--;
+      return const LiveTextReading(lines: [], refreshed: false, reasonCode: 'ocr_busy');
+    }
+    return const LiveTextReading(
     refreshed: true,
     lines: [
       LiveOcrLine(
@@ -148,11 +156,13 @@ class _FakeDetectionClient extends SessionDataClient {
         bbox: DetectionBoundingBox(xMin: 0.1, yMin: 0.5, xMax: 0.2, yMax: 0.6),
       ),
     ],
-  );
+    );
+  }
 
   @override
   Future<LiveObservation?> latestObservation(OwnerSession session) async {
     calls += 1;
+    if (noObservation) return null;
     return LiveObservation(
       observationId: 'frame-$calls',
       capturedAt: DateTime.now().toUtc(),
@@ -353,6 +363,29 @@ void main() {
     await _tap(tester, const Key('camera-read-text'));
     expect(h.playback.spoken, ['en:EXIT MAIN HALL', 'ar:خروج']);
   });
+
+  testWidgets('Read text waits through busy OCR and then reads without a false failure', (tester) async {
+    final h = _Harness(streaming: true);
+    h.detections.pendingReads = 2;
+    await _pump(tester, h);
+    await _startStreaming(tester);
+    await _tap(tester, const Key('camera-read-text'));
+    await _settle(tester);
+    expect(h.playback.spoken, ['en:EXIT MAIN HALL', 'ar:خروج']);
+  });
+
+  for (final locale in [const Locale('en'), const Locale('ar')]) {
+    testWidgets('busy Read text gives an honest pending response in ${locale.languageCode}', (tester) async {
+      final h = _Harness(streaming: true);
+      h.detections.alwaysPending = true;
+      await _pump(tester, h, locale: locale);
+      await _startStreaming(tester);
+      await _tap(tester, const Key('camera-read-text'));
+      await _settle(tester);
+      final l10n = lookupAppLocalizations(locale);
+      expect(h.playback.spoken, ['${locale.languageCode}:${l10n.readTextPending}']);
+    });
+  }
 
   group('session controls match the mode', () {
     testWidgets('local-only server keeps streaming unavailable', (
@@ -832,10 +865,11 @@ void main() {
       expect(find.byKey(const Key('assist-answer-card')), findsOneWidget);
     });
 
-    testWidgets('Describe failure says so instead of inventing a scene', (
+    testWidgets('Describe failure with no fresh boxes says so instead of inventing a scene', (
       tester,
     ) async {
       final h = _Harness(streaming: true)..describer = fakeDescriber(fail: true);
+      h.detections.noObservation = true;
       await _pump(tester, h);
       await _startStreaming(tester);
       await _tap(tester, const Key('camera-describe'));
@@ -843,6 +877,14 @@ void main() {
         find.text("I can't describe the scene right now. Try again."),
         findsOneWidget,
       );
+    });
+
+    testWidgets('Describe can reuse a fresh displayed box when server parts fail', (tester) async {
+      final h = _Harness(streaming: true)..describer = fakeDescriber(fail: true);
+      await _pump(tester, h);
+      await _startStreaming(tester);
+      await _tap(tester, const Key('camera-describe'));
+      expect(find.text('I can see: bottle.'), findsOneWidget);
     });
 
     testWidgets('Describe without the live stream explains what is needed', (

@@ -146,11 +146,22 @@ bool freshCurrentObservation(LiveObservation observation, DateTime now) {
   return age >= const Duration(seconds: -5) && age <= const Duration(seconds: 15);
 }
 
+/// Boxes and Describe fallbacks must follow the live picture, not old captures.
+const liveOverlayMaxAge = Duration(seconds: 3);
+
+bool freshOverlayObservation(LiveObservation observation, DateTime now) {
+  final age = now.toUtc().difference(observation.capturedAt.toUtc());
+  return age >= const Duration(seconds: -5) && age <= liveOverlayMaxAge;
+}
+
 class LiveTextReading {
-  const LiveTextReading({required this.lines, required this.refreshed});
+  const LiveTextReading({required this.lines, required this.refreshed, this.reasonCode});
 
   final List<LiveOcrLine> lines;
   final bool refreshed;
+  final String? reasonCode;
+  bool get isPending => const {'ocr_busy', 'ocr_not_available', 'ocr_expired',
+      'frame_changed', 'no_recent_ocr_input', 'no_current_frame'}.contains(reasonCode);
 
   factory LiveTextReading.fromJson(Map<String, Object?> json) {
     final raw = json['ocr_lines'];
@@ -165,6 +176,7 @@ class LiveTextReading {
         return LiveOcrLine.fromJson(item);
       }).toList(growable: false),
       refreshed: json['refreshed']! as bool,
+      reasonCode: json['reason_code'] as String?,
     );
   }
 }
@@ -196,9 +208,9 @@ class LiveDetectionPoller {
   LiveDetectionPoller(
     this._fetch,
     this._onObservation, {
-    Duration interval = const Duration(seconds: 2),
+    Duration interval = const Duration(seconds: 1),
     PeriodicSchedule? schedule,
-  }) : assert(interval >= const Duration(seconds: 2)),
+  }) : assert(interval >= const Duration(seconds: 1)),
        _interval = interval,
        _schedule =
            schedule ??

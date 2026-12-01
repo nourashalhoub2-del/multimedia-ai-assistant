@@ -1628,6 +1628,12 @@ abstract class AppLocalizations {
   /// **'I can\'t describe the scene right now. Try again.'**
   String get describeFailed;
 
+  /// No description provided for @readTextPending.
+  ///
+  /// In en, this message translates to:
+  /// **'I\'m still reading the text. Hold the camera steady and try again shortly.'**
+  String get readTextPending;
+
   /// No description provided for @describeNeedsStream.
   ///
   /// In en, this message translates to:
