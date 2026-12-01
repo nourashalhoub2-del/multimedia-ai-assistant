@@ -269,9 +269,14 @@ class LiveKitRtcCoordinator:
         consecutive_not_found = 0
         try:
             while not self._stopped and room_name in self._targets:
-                if not self._target_is_current(room_name):
+                current = await asyncio.to_thread(self._target_is_current, room_name)
+                if current is False:
                     self._targets.pop(room_name, None)
                     break
+                if current is None:
+                    await self._sleep(backoff)
+                    backoff = min(backoff * 2.0, 30.0)
+                    continue
                 try:
                     await connection.connect()
                 except Exception as exc:  # noqa: BLE001
@@ -294,7 +299,7 @@ class LiveKitRtcCoordinator:
                 consecutive_not_found = 0
                 backoff = 1.0
                 while not self._stopped and room_name in self._targets:
-                    if not self._target_is_current(room_name):
+                    if await asyncio.to_thread(self._target_is_current, room_name) is False:
                         self._targets.pop(room_name, None)
                         break
                     room = connection._room  # noqa: SLF001
@@ -316,11 +321,15 @@ class LiveKitRtcCoordinator:
             self._connections.pop(room_name, None)
             self._tasks.pop(room_name, None)
 
-    def _target_is_current(self, room_name: str) -> bool:
+    def _target_is_current(self, room_name: str) -> bool | None:
         from app.services.livekit.session_binding import resolve_session_room
 
         try:
             resolve_session_room(self._registry, room_name)
+        except TimeoutError:
+            # Contention is not revocation. Retry validation; per-frame consent
+            # checks still reject frames while SQL is unavailable.
+            return None
         except Exception:  # noqa: BLE001 - inactive, withdrawn, stale or unknown
             return False
         return True

@@ -16,6 +16,7 @@ build an unbounded live-video backlog.
 from __future__ import annotations
 
 import logging
+import asyncio
 import threading
 import time
 from collections.abc import Callable
@@ -148,6 +149,18 @@ class LiveKitFrameSampler:
         return snap.consent.camera and snap.consent.live_stream
 
     def on_video_frame(self, subscription: StreamSubscription, packet: VideoFramePacket) -> None:
+        ocr_interval_ms = self._prepare_frame(subscription, packet)
+        if ocr_interval_ms is not None:
+            self._submit_frame(subscription, packet, ocr_interval_ms)
+
+    async def on_video_frame_async(self, subscription: StreamSubscription, packet: VideoFramePacket) -> None:
+        # PostgreSQL ownership waits must not freeze HTTP or LiveKit signalling.
+        # Keep asyncio worker queue operations on the delivery loop after validation.
+        ocr_interval_ms = await asyncio.to_thread(self._prepare_frame, subscription, packet)
+        if ocr_interval_ms is not None:
+            self._submit_frame(subscription, packet, ocr_interval_ms)
+
+    def _prepare_frame(self, subscription: StreamSubscription, packet: VideoFramePacket) -> int | None:
         self.metrics.received += 1
         if not packet.image_bytes or len(packet.image_bytes) < 16:
             self.metrics.dropped_invalid += 1
@@ -166,13 +179,17 @@ class LiveKitFrameSampler:
             self.metrics.dropped_invalid += 1
             return
 
-        now = self._monotonic()
         # B4: while a sign is likely (wall-like box, recent sign keyword), read text on
         # every analysed frame instead of every ocr_interval_ms.
         wants_ocr = getattr(self._ingestion, "wants_ocr", None)
         ocr_interval_ms = self._limits.ocr_interval_ms
         if callable(wants_ocr) and wants_ocr(session_id):
             ocr_interval_ms = self._limits.sample_interval_ms
+        return ocr_interval_ms
+
+    def _submit_frame(self, subscription: StreamSubscription, packet: VideoFramePacket, ocr_interval_ms: int) -> None:
+        session_id = subscription.session_id
+        now = self._monotonic()
         with self._lock:
             state = self._sessions.get(session_id)
             if state is None or state.subscription != subscription:
