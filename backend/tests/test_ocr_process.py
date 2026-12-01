@@ -48,6 +48,22 @@ def test_ocr_child_deadline_has_no_stale_reply_or_queued_frames(caplog):
         assert not child.is_alive()
 
 
+def test_explicit_read_waits_for_a_busy_child_and_reads_its_own_frame():
+    """Read text must not fail just because a background frame still owns the child."""
+    engine = ProcessOcrEngine(factory=FakeEngine)
+    try:
+        engine.warmup(image())
+        with pytest.raises(StepTimeout):
+            engine.read_with_timeout(image(), {"en"}, timeout=.05)  # slow frame keeps running
+        # A background frame gives up at once...
+        with pytest.raises(StepTimeout):
+            engine.read_with_timeout(image(2), {"en"}, timeout=.05)
+        # ...an explicit Read text waits for it, discards it, and reads its own pixels.
+        assert engine.read_with_timeout(image(7), {"en"}, timeout=3, wait_pending=True) == [7]
+    finally:
+        engine.close()
+
+
 def test_close_terminates_a_busy_ocr_child():
     engine = ProcessOcrEngine(factory=FakeEngine)
     engine.warmup(image())

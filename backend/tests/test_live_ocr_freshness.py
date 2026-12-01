@@ -36,7 +36,7 @@ def test_on_demand_ocr_publishes_sign_alerts_after_cadence_skip(frame_client, in
     ingestion._alerts = ProactiveAlertService(AlertPolicy(), clock=fake_clock)
     sid, original = seed(frame_client, ingestion, fake_clock)
     assert original.provenance.ocr.status == "skipped"
-    ingestion._runtime.pipeline().read_text = lambda image: ([line(text)], AnalysisRun(provider="fake", status="ok"))
+    ingestion._runtime.pipeline().read_text = lambda image, **_: ([line(text)], AnalysisRun(provider="fake", status="ok"))
     assert ingestion.read_latest_text(sid).lines[0].text == text
     events = ingestion._alerts.list_alerts(sid)[0]
     signs = [event for event in events if event.alert_type == "sign"]
@@ -63,7 +63,7 @@ def test_explicit_ocr_alert_uses_sign_confidence_before_read_text_filter(
     from app.services.alerts import AlertPolicy, ProactiveAlertService
     ingestion._alerts = ProactiveAlertService(AlertPolicy(), clock=fake_clock)
     sid, _ = seed(frame_client, ingestion, fake_clock)
-    ingestion._runtime.pipeline().read_text = lambda image: (
+    ingestion._runtime.pipeline().read_text = lambda image, **_: (
         [line(text).model_copy(update={"confidence": .5})], AnalysisRun(provider="fake", status="ok"))
     ingestion.read_latest_text(sid)
     signs = [e for e in ingestion._alerts.list_alerts(sid)[0] if e.alert_type == "sign"]
@@ -74,7 +74,7 @@ def test_explicit_ocr_alert_uses_sign_confidence_before_read_text_filter(
 @pytest.mark.parametrize("delay", [0, 7, 19])
 def test_ocr_completion_never_redates_capture(frame_client, ingestion, fake_clock, text, delay):
     sid, original = seed(frame_client, ingestion, fake_clock)
-    def read(image):
+    def read(image, **_):
         fake_clock.advance(delay)
         return [line(text)], AnalysisRun(provider="fake", status="ok")
     ingestion._runtime.pipeline().read_text = read
@@ -89,7 +89,7 @@ def test_ocr_completion_never_redates_capture(frame_client, ingestion, fake_cloc
 def test_stale_frame_is_not_reprocessed(frame_client, ingestion, fake_clock):
     sid, _ = seed(frame_client, ingestion, fake_clock)
     fake_clock.advance(16)
-    ingestion._runtime.pipeline().read_text = lambda image: pytest.fail("Old image must not be OCR'd again")
+    ingestion._runtime.pipeline().read_text = lambda image, **_: pytest.fail("Old image must not be OCR'd again")
     outcome = ingestion.read_latest_text(sid)
     assert not outcome.lines and outcome.reason_code == "no_current_frame"
 
@@ -97,7 +97,7 @@ def test_stale_frame_is_not_reprocessed(frame_client, ingestion, fake_clock):
 def test_empty_ocr_is_explicit_and_not_repeated(frame_client, ingestion, fake_clock):
     sid, _ = seed(frame_client, ingestion, fake_clock)
     calls = []
-    def read(image):
+    def read(image, **_):
         calls.append(1)
         return [], AnalysisRun(provider="fake", status="ok")
     ingestion._runtime.pipeline().read_text = read
@@ -122,7 +122,7 @@ def test_explicit_read_reuses_background_ocr_instead_of_queueing_another(
         entered.set()
         return result
     monkeypatch.setattr(ingestion, "_read_latest_text_once", read_once)
-    ingestion._runtime.pipeline().read_text = lambda image: pytest.fail("duplicate OCR inference")
+    ingestion._runtime.pipeline().read_text = lambda image, **_: pytest.fail("duplicate OCR inference")
     with ThreadPoolExecutor(1) as pool:
         pending = pool.submit(ingestion.read_latest_text, sid)
         assert entered.wait(1)
@@ -137,9 +137,16 @@ def test_explicit_read_reuses_background_ocr_instead_of_queueing_another(
     assert result.captured_at == original.captured_at
 
 
-def test_busy_background_read_has_a_bounded_wait(frame_client, ingestion, fake_clock):
+@pytest.mark.parametrize("text", ["EXIT", "مخرج"])
+def test_stuck_background_ocr_never_leaves_read_text_busy(frame_client, ingestion, fake_clock, text):
+    """Read text used to answer "still reading" forever while background OCR ran.
+
+    Now it waits a bounded time for that OCR, then reads the newest frame itself
+    within the same overall budget and returns the text.
+    """
+    from app.services.vision.ingestion import READ_TEXT_BUDGET_SECONDS, READ_TEXT_REUSE_WAIT_SECONDS
     sid, original = seed(frame_client, ingestion, fake_clock)
-    waits = []
+    waits, budgets = [], []
     class StillRunning:
         def wait(self, *, timeout):
             waits.append(timeout)
@@ -147,11 +154,15 @@ def test_busy_background_read_has_a_bounded_wait(frame_client, ingestion, fake_c
     state = ingestion._sessions[sid]
     state.in_flight = state.in_flight_ocr = True
     state.ocr_done = StillRunning()
-    ingestion._runtime.pipeline().read_text = lambda image: pytest.fail("duplicate OCR inference")
+    def read(image, *, timeout_seconds=None):
+        budgets.append(timeout_seconds)
+        return [line(text)], AnalysisRun(provider="fake", status="ok")
+    ingestion._runtime.pipeline().read_text = read
     result = ingestion.read_latest_text(sid)
     state.in_flight = state.in_flight_ocr = False
-    assert result.reason_code == "ocr_busy" and not result.lines
-    assert waits == [1.0]
+    assert [item.text for item in result.lines] == [text] and result.reason_code is None
+    assert len(waits) == 1 and waits[0] <= READ_TEXT_REUSE_WAIT_SECONDS
+    assert len(budgets) == 1 and 0 < budgets[0] <= READ_TEXT_BUDGET_SECONDS
 
 
 def test_slow_refresh_is_single_flight_and_new_ingestion_can_finish(
@@ -159,7 +170,7 @@ def test_slow_refresh_is_single_flight_and_new_ingestion_can_finish(
 ):
     sid, original = seed(frame_client, ingestion, fake_clock)
     entered, release = threading.Event(), threading.Event()
-    def read(image):
+    def read(image, **_):
         entered.set()
         assert release.wait(2)
         return [line()], AnalysisRun(provider="fake", status="ok")
@@ -201,7 +212,7 @@ def test_late_ocr_cannot_overwrite_a_newer_near_duplicate(
     frame_client, ingestion, fake_clock, memory_store,
 ):
     sid, original = seed(frame_client, ingestion, fake_clock)
-    def read(image):
+    def read(image, **_):
         fake_clock.advance(1)
         newer = original.model_copy(update={"captured_at": fake_clock(), "ocr_lines": []})
         ingestion._refresh_near_duplicate(sid, original, VisionResult("complete", newer))
@@ -270,7 +281,7 @@ def test_explicit_preview_read_is_persisted_and_survives_pipeline_completion(
     sid, original = seed(frame_client, ingestion, fake_clock)
     memory_store.delete_frames(sid)
     ingestion._memory.delete_session(sid)  # Only the progressive ephemeral preview remains.
-    ingestion._runtime.pipeline().read_text = lambda image: ([line(text)], AnalysisRun(provider='fake', status='ok'))
+    ingestion._runtime.pipeline().read_text = lambda image, **_: ([line(text)], AnalysisRun(provider='fake', status='ok'))
     outcome = ingestion.read_latest_text(sid)
     assert [item.text for item in outcome.lines] == [text]
     assert ingestion._memory.fetch_observations(sid, [original.frame_id])[0].ocr_lines[0].text == text

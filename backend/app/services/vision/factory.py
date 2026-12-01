@@ -216,11 +216,11 @@ class VisionRuntime:
         started = time.perf_counter()
         pipeline = self.pipeline()
         loaded_ms = round((time.perf_counter() - started) * 1000, 2)
-        logger.info("vision_warmup_complete stage=model_load elapsed_ms=%.2f", loaded_ms)
+        logger.warning("vision_warmup_complete stage=model_load elapsed_ms=%.2f", loaded_ms)
         timings = warmup_pipeline(pipeline)
         timings["model_load"] = loaded_ms
         timings["total"] = round((time.perf_counter() - started) * 1000, 2)
-        logger.info("vision_warmup_complete stage=total elapsed_ms=%.2f", timings["total"])
+        logger.warning("vision_warmup_complete stage=total elapsed_ms=%.2f", timings["total"])
         return timings
 
     # ----- construction -------------------------------------------------------------

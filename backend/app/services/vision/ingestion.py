@@ -58,6 +58,12 @@ from app.services.vision.session_frame import process_session_frame
 from app.services.grounding.evidence import SelectionPolicy
 from app.services.inference_gate import GATE
 
+# Explicit Read text: one bounded answer, never a "still busy" loop. The phone
+# waits a little longer than this budget for the HTTP reply.
+READ_TEXT_BUDGET_SECONDS = 6.0
+# How long Read text reuses background OCR already running on a current frame.
+READ_TEXT_REUSE_WAIT_SECONDS = 3.0
+
 logger = logging.getLogger(__name__)
 
 _DEDUP_WINDOW = 8
@@ -527,14 +533,19 @@ class FrameIngestionService:
         completed = done.wait(timeout=timeout)
         self._count("current_frame_wait_completed" if completed else "current_frame_wait_timeout")
 
-    def read_latest_text(self, session_id: UUID, *, max_age_seconds: float = 3.0) -> ReadTextOutcome:
-        # Reuse an OCR stage already processing this session rather than queue a
-        # second heavy inference behind it. Only the reader's wait is bounded.
-        outcome = self._read_latest_text_once(session_id, max_age_seconds=max_age_seconds)
+    def read_latest_text(self, session_id: UUID, *, max_age_seconds: float = 3.0,
+                         budget_seconds: float = READ_TEXT_BUDGET_SECONDS) -> ReadTextOutcome:
+        # Reuse an OCR stage already processing this session (its result is for
+        # a current frame), then read directly. Never answer "busy" just because
+        # background OCR was running: the whole call is bounded by one budget.
+        deadline = time.monotonic() + budget_seconds
+        outcome = self._read_latest_text_once(session_id, max_age_seconds=max_age_seconds, deadline=deadline)
         if outcome.reason_code == "ocr_busy":
             pending = self._pending_ocr(session_id)
-            if pending is None or pending.wait(timeout=1.0):
-                return self._read_latest_text_once(session_id, max_age_seconds=max_age_seconds)
+            if pending is not None:
+                pending.wait(timeout=max(0.0, min(READ_TEXT_REUSE_WAIT_SECONDS, deadline - time.monotonic())))
+            outcome = self._read_latest_text_once(session_id, max_age_seconds=max_age_seconds,
+                                                  deadline=deadline, force=True)
         return outcome
 
     def _pending_ocr(self, session_id: UUID) -> threading.Event | None:
@@ -542,7 +553,8 @@ class FrameIngestionService:
             state = self._sessions.get(session_id)
             return state.ocr_done if state is not None and state.in_flight and state.in_flight_ocr else None
 
-    def _read_latest_text_once(self, session_id: UUID, *, max_age_seconds: float) -> ReadTextOutcome:
+    def _read_latest_text_once(self, session_id: UUID, *, max_age_seconds: float,
+                               deadline: float | None = None, force: bool = False) -> ReadTextOutcome:
         """Reuse current OCR, or read a fresh cached frame once. Never re-date it.
 
         max_age_seconds bounds the input age for a NEW OCR call. Completed OCR
@@ -576,7 +588,7 @@ class FrameIngestionService:
         refreshed = False
         processed_at = None
         if stale and self._vlm_frame_cache is not None:
-            if self._pending_ocr(session_id) is not None:
+            if not force and self._pending_ocr(session_id) is not None:
                 return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (), reason_code="ocr_busy")
             if age > max_age_seconds:
                 return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (), reason_code="no_recent_ocr_input")
@@ -586,12 +598,18 @@ class FrameIngestionService:
             if cached is not None:
                 if cached.evidence is not None and cached.evidence.captured_at != evidence.captured_at:
                     return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (), reason_code="frame_changed")
+                # A second simultaneous Read text is answered "busy" (the phone
+                # never sends two); it must not queue a duplicate OCR call.
                 if not self._ocr_slot.acquire(blocking=False):
                     return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (), reason_code="ocr_busy")
                 try:
-                    lines, run = self._runtime.pipeline().read_text(
-                        DecodedImage(cached.width, cached.height, cached.rgb)
-                    )
+                    if deadline is None:
+                        lines, run = self._runtime.pipeline().read_text(
+                            DecodedImage(cached.width, cached.height, cached.rgb))
+                    else:
+                        lines, run = self._runtime.pipeline().read_text(
+                            DecodedImage(cached.width, cached.height, cached.rgb),
+                            timeout_seconds=max(0.5, deadline - time.monotonic()))
                     processed_at = self._clock()
                     self._require_camera_consent(session_id)
                     if run.status != "ok":

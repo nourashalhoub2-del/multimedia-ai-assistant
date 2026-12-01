@@ -28,7 +28,7 @@ def warmup_pipeline(pipeline) -> dict[str, float]:
         with heavy_inference("warmup_" + stage):
             fn()
         timings[stage] = round((time.perf_counter() - started) * 1000, 2)
-        logger.info("vision_warmup_complete stage=%s elapsed_ms=%.2f", stage, timings[stage])
+        logger.warning("vision_warmup_complete stage=%s elapsed_ms=%.2f", stage, timings[stage])
 
     if pipeline.detector is not None:
         run("detection", lambda: pipeline.detector.detect(decoded))

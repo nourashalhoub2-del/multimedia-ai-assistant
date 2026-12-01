@@ -71,14 +71,17 @@ class ProcessOcrEngine:
         self._process.start()
         child.close()
 
-    def _request(self, command, image, languages, timeout):
+    def _request(self, command, image, languages, timeout, wait_pending=False):
         started = time.monotonic()
         if not self._lock.acquire(timeout=timeout):
             raise StepTimeout()
         try:
             self._start()
             if self._pending is not None:
-                if not self._connection.poll(0):
+                # Background frames give up at once; an explicit Read text waits
+                # (within its own budget) for the old call to finish, then reads.
+                wait = max(0.0, timeout - (time.monotonic() - started)) if wait_pending else 0
+                if not self._connection.poll(wait):
                     raise StepTimeout()  # previous frame still owns the child
                 self._connection.recv()  # discard a timed-out capture, never relabel it
                 self._pending = None
@@ -106,13 +109,13 @@ class ProcessOcrEngine:
     def warmup(self, image):
         timings = self._request("warmup", image, self.languages, 180.0) or {}
         for language, elapsed in timings.items():
-            logger.info("vision_warmup_ocr language=%s elapsed_ms=%.2f", language, elapsed)
+            logger.warning("vision_warmup_ocr language=%s elapsed_ms=%.2f", language, elapsed)
 
     def read(self, image, languages):
         return self.read_with_timeout(image, languages, timeout=self._timeout)
 
-    def read_with_timeout(self, image, languages, *, timeout):
-        return self._request("read", image, languages, timeout or self._timeout)
+    def read_with_timeout(self, image, languages, *, timeout, wait_pending=False):
+        return self._request("read", image, languages, timeout or self._timeout, wait_pending)
 
     def close(self):
         process, self._process = self._process, None

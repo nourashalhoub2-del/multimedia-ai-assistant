@@ -444,7 +444,8 @@ class VisionPipeline:
             return [], AnalysisRun(status="failed", issue="error", latency_ms=_ms(started), **run)
         return result, AnalysisRun(status="ok", latency_ms=_ms(started), **run)
 
-    def _read(self, decoded, issues: list[str], *, frame_budget: bool = False) -> tuple[list[OcrLine], AnalysisRun]:
+    def _read(self, decoded, issues: list[str], *, frame_budget: bool = False,
+              explicit_timeout: float | None = None) -> tuple[list[OcrLine], AnalysisRun]:
         if self.ocr is None:
             issues.append("ocr_not_configured")
             return [], AnalysisRun(provider="none", status="unavailable")
@@ -459,11 +460,19 @@ class VisionPipeline:
             return [], AnalysisRun(status="unavailable", issue="language_unsupported", **run)
         started = time.perf_counter()
         try:
-            timeout = (self.ocr_frame_timeout_seconds if frame_budget
-                       and self.ocr_frame_timeout_seconds is not None else self._ocr_timeout())
+            if explicit_timeout is not None:
+                timeout = explicit_timeout
+            else:
+                timeout = (self.ocr_frame_timeout_seconds if frame_budget
+                           and self.ocr_frame_timeout_seconds is not None else self._ocr_timeout())
             def read(image, languages):
                 bounded = getattr(self.ocr, "read_with_timeout", None)
-                return bounded(image, languages, timeout=timeout) if callable(bounded) else self.ocr.read(image, languages)
+                if not callable(bounded):
+                    return self.ocr.read(image, languages)
+                if explicit_timeout is not None:
+                    # Read text: wait for a busy OCR worker instead of failing at once.
+                    return bounded(image, languages, timeout=timeout, wait_pending=True)
+                return bounded(image, languages, timeout=timeout)
             raw = self._invoke(
                 read,
                 decoded,
@@ -491,9 +500,13 @@ class VisionPipeline:
             return [], AnalysisRun(status="failed", issue="error", latency_ms=_ms(started), **run)
         return result, AnalysisRun(status="ok", latency_ms=_ms(started), **run)
 
-    def read_text(self, image: DecodedImage) -> tuple[list[OcrLine], AnalysisRun]:
-        """Run only OCR for an already-decoded ephemeral frame."""
-        return self._read(image, [])
+    def read_text(self, image: DecodedImage, *, timeout_seconds: float | None = None) -> tuple[list[OcrLine], AnalysisRun]:
+        """Run only OCR for an already-decoded ephemeral frame.
+
+        With ``timeout_seconds`` (explicit Read text) the whole call, including
+        waiting for a busy OCR worker, is bounded by that budget.
+        """
+        return self._read(image, [], explicit_timeout=timeout_seconds)
 
     def _embed(self, decoded, issues: list[str]) -> tuple[list[float] | None, AnalysisRun]:
         if self.embedder is None:
