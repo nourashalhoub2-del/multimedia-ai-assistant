@@ -30,7 +30,7 @@ import { SessionCard } from "./console/SessionCard";
 import { StatusPanel } from "./console/StatusPanel";
 import { SystemTab } from "./console/SystemTab";
 import { Tabs } from "./console/Tabs";
-import { LiveStreamPanel, type LiveStreamPhase } from "./LiveStreamPanel";
+import { LiveStreamPanel, type LiveStreamPhase, type OperatorSendResult } from "./LiveStreamPanel";
 import { OperatorMessagingPanel } from "./OperatorMessagingPanel";
 import { QaHistoryPanel } from "./QaHistoryPanel";
 import { SemanticFrameSearch } from "./SemanticFrameSearch";
@@ -101,7 +101,7 @@ export default function SessionViewer() {
   const [tab, setTab] = useState<TabId>("timeline");
   const [now, setNow] = useState(() => new Date());
   const [operatorSend, setOperatorSend] = useState<
-    ((text: string) => Promise<{ ok: boolean; error?: string }>) | null
+    ((text: string) => Promise<OperatorSendResult>) | null
   >(null);
   const inFlight = useRef<AbortController | null>(null);
   const loadGeneration = useRef(0);

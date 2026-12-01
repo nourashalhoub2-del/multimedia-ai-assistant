@@ -52,3 +52,23 @@ Shared fixtures: `tests/fixtures/livekit_data_contract.json`.
 |--------|--------|
 | Flutter mobile | `lib/livekit/session_events.dart`, `operator_messages.dart` |
 | React dashboard | `src/livekit/sessionEvents.ts`, `operatorMessages.ts` |
+
+## Operator message delivery receipt (2026-12-01)
+
+When the phone accepts an `operator_message` that has a `message_id`, it
+publishes a receipt on the same data channel:
+
+```json
+{"schema_version": 1, "event": "operator_message_ack",
+ "session_id": "<session uuid>", "message_id": "<the message's id>", "ts": "<ISO time>"}
+```
+
+The receipt carries ids only, never the text. The dashboard waits up to 5 s
+for it and then shows "Delivered to the phone"; otherwise "Sent — the phone has
+not confirmed it yet". Legacy messages without `message_id` are not
+acknowledged. Both sides accept a message stamped up to 5 minutes in the
+future (laptop and phone clocks differ); replays are stopped by the
+`message_id` dedupe. The phone shows the message as a card and speaks it,
+queued behind any answer in progress. The backend never stores or forwards
+the text: it only issues the session's LiveKit grants (operator = data only,
+no camera or microphone).

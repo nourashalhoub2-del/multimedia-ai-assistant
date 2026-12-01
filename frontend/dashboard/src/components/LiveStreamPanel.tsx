@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { buildOperatorMessage } from "../livekit/operatorMessages";
+import { buildOperatorMessageWithId, parseOperatorAck } from "../livekit/operatorMessages";
 import {
   Room,
   RoomEvent,
@@ -21,6 +21,8 @@ import {
 } from "./detectionOverlay";
 import { videoAspect } from "../panels/consoleView";
 
+export type OperatorSendResult = { ok: boolean; delivered?: boolean; error?: string };
+
 export type LiveStreamPhase = "idle" | "fetching_token" | "connecting" | "connected" | "error" | "disconnected";
 
 export interface LiveStreamPanelProps {
@@ -35,7 +37,9 @@ export interface LiveStreamPanelProps {
   onSessionEvent?: (event: SessionDataNotification) => void;
   onPhaseChange?: (phase: LiveStreamPhase) => void;
   liveKitRole?: "viewer" | "operator";
-  onOperatorSendReady?: (send: (text: string) => Promise<{ ok: boolean; error?: string }>) => void;
+  onOperatorSendReady?: (send: (text: string) => Promise<OperatorSendResult>) => void;
+  /** How long to wait for the phone's delivery receipt (tests use a short value). */
+  ackTimeoutMs?: number;
   client?: ViewerClient;
   /** Latest observation from the 1 s overlay poll (drives the "Latest" panel). */
   onLatestObservation?: (observation: Observation | null) => void;
@@ -59,7 +63,9 @@ export function LiveStreamPanel({
   onOperatorSendReady,
   client,
   onLatestObservation,
+  ackTimeoutMs = 5_000,
 }: LiveStreamPanelProps) {
+  const pendingAcks = useRef(new Map<string, (delivered: boolean) => void>());
   const latestCallback = useRef(onLatestObservation);
   latestCallback.current = onLatestObservation;
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -135,6 +141,11 @@ export function LiveStreamPanel({
       };
 
       const onData = (payload: Uint8Array) => {
+        const acked = parseOperatorAck(payload, sessionId);
+        if (acked) {
+          pendingAcks.current.get(acked)?.(true);
+          return;
+        }
         const parsed = parseSessionEvent(payload, sessionId);
         if (!parsed || !dedupeRef.current.accept(parsed.dedupeKey)) return;
         onSessionEvent?.(parsed);
@@ -262,21 +273,34 @@ export function LiveStreamPanel({
   }, [arrivedObservation]);
 
   const publishOperatorText = useCallback(
-    async (text: string): Promise<{ ok: boolean; error?: string }> => {
+    async (text: string): Promise<OperatorSendResult> => {
       const room = roomRef.current;
       if (!room || phase !== "connected") {
-        return { ok: false, error: "LiveKit room is not connected." };
+        return { ok: false, error: "The live video is not connected." };
       }
-      const payload = buildOperatorMessage(sessionId, text);
-      if (!payload) return { ok: false, error: "Message is empty or too long." };
+      const built = buildOperatorMessageWithId(sessionId, text);
+      if (!built) return { ok: false, error: "The message is empty or too long." };
+      // Wait briefly for the phone's receipt (ids only); never log the text.
+      const delivered = new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => {
+          pendingAcks.current.delete(built.messageId);
+          resolve(false);
+        }, ackTimeoutMs);
+        pendingAcks.current.set(built.messageId, (ok) => {
+          clearTimeout(timer);
+          pendingAcks.current.delete(built.messageId);
+          resolve(ok);
+        });
+      });
       try {
-        await room.localParticipant.publishData(new Uint8Array(payload), { reliable: true });
-        return { ok: true };
+        await room.localParticipant.publishData(new Uint8Array(built.payload), { reliable: true });
       } catch {
-        return { ok: false, error: "publishData failed." };
+        pendingAcks.current.get(built.messageId)?.(false);
+        return { ok: false, error: "The message could not be sent." };
       }
+      return { ok: true, delivered: await delivered };
     },
-    [phase, sessionId],
+    [phase, sessionId, ackTimeoutMs],
   );
 
   useEffect(() => {

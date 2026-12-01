@@ -189,30 +189,40 @@ class ProactiveAlertAnnouncer {
           // Release the beep player's Android audio focus before starting TTS.
           await _stopSounds();
         }
-        final language = batch.last.languageCode;
         final now = _clock();
-        final spoken = batch
-            // A warning that went stale during the beep is not spoken.
-            .where((queued) => freshProactiveAlert(queued.alert, now) &&
-                now.difference(queued.queuedAt) <= maxQueuedAge)
-            .map((queued) => _spokenMessage(queued.alert, language))
-            .whereType<String>()
-            .join(' ');
-        if (spoken.isEmpty || !active()) continue;
-        if (_busy()) {
-          warningDiagnostic('suppressed audio_answer_busy');
-          return;
+        // A warning that went stale during the beep is not spoken. Each run of
+        // items in the same language is spoken with that language's voice.
+        final groups = <MapEntry<String, List<String>>>[];
+        for (final queued in batch) {
+          if (!freshProactiveAlert(queued.alert, now) ||
+              now.difference(queued.queuedAt) > maxQueuedAge) {
+            continue;
+          }
+          final text = _spokenMessage(queued.alert, queued.languageCode);
+          if (text == null) continue;
+          if (groups.isNotEmpty && groups.last.key == queued.languageCode) {
+            groups.last.value.add(text);
+          } else {
+            groups.add(MapEntry(queued.languageCode, [text]));
+          }
         }
-        warningDiagnostic('speech_start');
-        try {
-          await _playback.speakText(spoken, languageCode: language).timeout(speechTimeout);
-          warningDiagnostic('speech_complete');
-          warningDiagnostic('dispatch played');
-        } catch (error) {
-          warningDiagnostic('speech_failed ${error.runtimeType}');
-          try { await _playback.stop().timeout(const Duration(seconds: 1)); }
-          on Object { /* Keep future warning dispatch available. */ }
-          rethrow;
+        for (final group in groups) {
+          if (!active()) return;
+          if (_busy()) {
+            warningDiagnostic('suppressed audio_answer_busy');
+            return;
+          }
+          warningDiagnostic('speech_start');
+          try {
+            await _playback.speakText(group.value.join(' '), languageCode: group.key).timeout(speechTimeout);
+            warningDiagnostic('speech_complete');
+            warningDiagnostic('dispatch played');
+          } catch (error) {
+            warningDiagnostic('speech_failed ${error.runtimeType}');
+            try { await _playback.stop().timeout(const Duration(seconds: 1)); }
+            on Object { /* Keep future warning dispatch available. */ }
+            rethrow;
+          }
         }
       }
     } finally {

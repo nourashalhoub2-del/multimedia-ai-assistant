@@ -152,7 +152,14 @@ class LiveKitPublisherController {
     _clearOperatorInbox(port);
     _operatorInbox = OperatorMessageReceiver(
       sessionId: sessionId,
-      onAccepted: (msg) => operatorInboxMessage.value = msg,
+      onAccepted: (msg) {
+        operatorInboxMessage.value = msg;
+        // Tell the helper it arrived (ids only, never the text).
+        final ack = OperatorMessages.buildAck(msg);
+        if (ack != null) {
+          unawaited(port.publishData(ack).catchError((Object _) {}));
+        }
+      },
     );
     port.setDataHandler(_operatorInbox!.handlePayload);
   }

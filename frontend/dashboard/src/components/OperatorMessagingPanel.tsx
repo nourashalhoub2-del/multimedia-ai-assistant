@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import type { LiveStreamPhase } from "./LiveStreamPanel";
+import type { LiveStreamPhase, OperatorSendResult } from "./LiveStreamPanel";
 import { OPERATOR_MESSAGE_PLACEHOLDER } from "./operatorMessaging";
 
 export interface OperatorMessagingPanelProps {
@@ -7,7 +7,7 @@ export interface OperatorMessagingPanelProps {
   streamPhase: LiveStreamPhase | "disabled";
   /** When false, operator LiveKit grants are not available on this deployment. */
   operatorGrantsAvailable: boolean;
-  onSend?: (text: string) => Promise<{ ok: boolean; error?: string }>;
+  onSend?: (text: string) => Promise<OperatorSendResult>;
 }
 
 export function OperatorMessagingPanel({
@@ -28,10 +28,11 @@ export function OperatorMessagingPanel({
     if (!canSend || !draft.trim()) return;
     setBusy(true);
     setStatus(null);
+    setStatus("Sending…");
     try {
       const result = await onSend!(draft);
       if (result.ok) {
-        setStatus("Sent (delivery not confirmed).");
+        setStatus(result.delivered ? "Delivered to the phone." : "Sent — the phone has not confirmed it yet.");
         setDraft("");
       } else {
         setStatus(result.error ?? "Could not send.");

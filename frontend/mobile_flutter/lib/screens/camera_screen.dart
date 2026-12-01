@@ -224,6 +224,7 @@ class _CameraScreenState extends State<CameraScreen>
     WidgetsBinding.instance.addObserver(this);
     _preferences.addListener(_handlePreferencesChanged);
     _liveKitPublisher.phaseNotifier.addListener(_handlePublisherPhaseChanged);
+    _liveKitPublisher.operatorInboxMessage.addListener(_handleOperatorMessage);
     _voice.onStateChanged = (state) {
       if (!mounted) return;
       // Warnings keep arriving during a question: vibration is never cancelled
@@ -272,6 +273,35 @@ class _CameraScreenState extends State<CameraScreen>
 
   void _handlePublisherPhaseChanged() {
     if (mounted) setState(() {});
+  }
+
+  /// A helper's text message: shown as a card (the notices) and spoken in its
+  /// own language, queued like a warning so it never cuts an answer.
+  void _handleOperatorMessage() {
+    final message = _liveKitPublisher.operatorInboxMessage.value;
+    if (message == null || !mounted || _phase != _CameraPhase.active) return;
+    final language = RegExp(r'[\u0600-\u06ff]').hasMatch(message.text) ? 'ar' : 'en';
+    final spoken = '${lookupAppLocalizations(Locale(language)).cameraOperatorMessageTitle}: ${message.text}';
+    final owner = _ownerSession;
+    unawaited(
+      _alertAnnouncer
+          .announce([
+            ProactiveAlert(
+              sequence: 0,
+              type: 'operator_message',
+              value: message.dedupeKey,
+              message: spoken,
+              spokenMessage: spoken,
+              timestamp: DateTime.now().toUtc(),
+              announce: true,
+              severity: 'information',
+            ),
+          ], enabled: true, languageCode: language, vibrate: false, playSounds: false,
+              shouldContinue: () => mounted && identical(_ownerSession, owner) && _phase == _CameraPhase.active)
+          .catchError((Object error) => warningDiagnostic('operator_message_speech_failed ${error.runtimeType}'))
+          .whenComplete(_resumeQueuedWarnings),
+    );
+    setState(() {});
   }
 
   void _handlePreferencesChanged() {
@@ -1081,6 +1111,7 @@ class _CameraScreenState extends State<CameraScreen>
     _liveKitPublisher.phaseNotifier.removeListener(
       _handlePublisherPhaseChanged,
     );
+    _liveKitPublisher.operatorInboxMessage.removeListener(_handleOperatorMessage);
     final (session, owner) = _detachSessions();
     if (session != null) unawaited(session.dispose());
     unawaited(_liveKitPublisher.stop());
