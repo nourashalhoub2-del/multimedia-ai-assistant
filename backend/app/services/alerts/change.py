@@ -33,6 +33,39 @@ def frame_signature(rgb: bytes, width: int, height: int) -> FrameSignature:
     return FrameSignature(thumb=thumb, hist=hist)
 
 
+@dataclass(frozen=True)
+class FrameTexture:
+    """How flat a frame is, from a small averaged thumbnail (noise is averaged out).
+
+    ``contrast``: luminance standard deviation in 0..255. ``edge_density``: share
+    of neighbouring thumbnail pixels that differ by more than ``_EDGE_STEP`` levels.
+    ``brightness``: mean luminance in 0..1. Only these numbers are kept.
+    """
+
+    contrast: float
+    edge_density: float
+    brightness: float
+
+
+_TEXTURE_SIZE = (48, 36)
+_EDGE_STEP = 10.0
+
+
+def frame_texture(rgb: bytes, width: int, height: int) -> FrameTexture:
+    if width < 2 or height < 2 or len(rgb) != width * height * 3:
+        raise ValueError("rgb buffer does not match width x height x 3")
+    gray = Image.frombytes("RGB", (width, height), rgb).convert("L")
+    thumb = np.asarray(gray.resize(_TEXTURE_SIZE, Image.Resampling.BOX), dtype=np.float32)
+    dx = np.abs(np.diff(thumb, axis=1)) > _EDGE_STEP
+    dy = np.abs(np.diff(thumb, axis=0)) > _EDGE_STEP
+    edges = (int(dx.sum()) + int(dy.sum())) / max(1, dx.size + dy.size)
+    return FrameTexture(
+        contrast=round(float(thumb.std()), 3),
+        edge_density=round(edges, 4),
+        brightness=round(float(thumb.mean()) / 255.0, 4),
+    )
+
+
 def change_score(a: FrameSignature, b: FrameSignature) -> float:
     """0 = identical, 1 = completely different (layout and brightness distribution)."""
     layout = float(np.mean(np.abs(a.thumb - b.thumb)))  # [0, 1]

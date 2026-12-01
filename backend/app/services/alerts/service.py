@@ -32,7 +32,7 @@ from uuid import UUID, uuid4
 from app.core.datetime_utils import utc_now
 from app.schemas.alerts import AlertEvent, AlertType
 from app.schemas.evidence import FrameEvidence
-from app.services.alerts.change import FrameSignature, change_score, frame_signature
+from app.services.alerts.change import FrameSignature, FrameTexture, change_score, frame_signature, frame_texture
 from app.services.alerts.door import DoorAssessment, DoorPromptScorer, same_box_position
 from app.services.alerts.signs import normalized_sign, sign_matches
 from app.services.vision.ocr_noise import incidental_ocr_noise
@@ -156,6 +156,18 @@ class AlertPolicy:
     sign_min_confidence: float = 0.5
     door_state_min_margin: float = 0.03
     warning_classes: tuple[str, ...] = DEFAULT_WARNING_CLASSES
+    # Camera blocked (lens almost touching a surface): a flat frame (low thumbnail
+    # contrast AND few edges) that is also very unsharp, for about a second.
+    # Calibrated from phone logs: vision_sharpness median 0.01-0.35 in normal
+    # (also dim) scenes, 0.0004-0.0015 when dark/blocked. Darkness alone never counts.
+    blocked_max_sharpness: float = 0.004
+    blocked_max_edge_density: float = 0.03
+    blocked_max_contrast: float = 12.0
+    blocked_min_seconds: float = 0.8
+    # Large-box memory: a door/wall box that was large and growing within the last
+    # memory_seconds, then vanished while the frame turned flat/unsharp.
+    memory_seconds: float = 2.5
+    memory_min_area: float = 0.15
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.possible_min_confidence <= self.min_confidence <= 1.0:
@@ -182,6 +194,11 @@ class AlertPolicy:
             raise ValueError("sign confidence threshold must be between 0 and 1")
         if not 0 <= self.door_state_min_margin <= 2:
             raise ValueError("door state margin must be between 0 and 2")
+        if not (0 <= self.blocked_max_sharpness <= 1 and 0 <= self.blocked_max_edge_density <= 1
+                and 0 <= self.blocked_max_contrast <= 255 and 0 <= self.blocked_min_seconds <= 10):
+            raise ValueError("invalid camera-blocked thresholds")
+        if not (0 < self.memory_seconds <= 10 and 0 <= self.memory_min_area <= 1):
+            raise ValueError("invalid large-box memory settings")
 
 
 def _norm(value: str) -> str:
@@ -212,6 +229,11 @@ class _SessionState:
     last_large_at: datetime | None = None
     last_large_confidence: float = 0.0
     door_crops: deque = field(default_factory=lambda: deque(maxlen=8))
+    # (captured_at, "door"|"wall", area, confidence, door state) of recent boxes.
+    box_history: deque = field(default_factory=lambda: deque(maxlen=12))
+    blocked_since: datetime | None = None
+    blocked_last: datetime | None = None
+    blocked_frames: int = 0
 
 
 class ProactiveAlertService:
@@ -278,6 +300,12 @@ class ProactiveAlertService:
                 signature = frame_signature(*preview_rgb)
             except ValueError:
                 signature = None
+        texture = None
+        if preview_rgb is not None:
+            try:
+                texture = frame_texture(*preview_rgb)
+            except ValueError:
+                texture = None
         now = self._clock()
         door = self._assess_door(evidence, preview_rgb, should_continue)
         if should_continue is not None and not should_continue():
@@ -306,11 +334,31 @@ class ProactiveAlertService:
                 candidates.append(("wall", "large", "", wall_confidence, True, True))
             self._observe_large_box(state, evidence, now)
             quality = set(evidence.provenance.quality_issues) if evidence.provenance else set()
+            sources: dict[str, str] = {}
             if (not evidence.detections and quality & {"image_blurry", "image_too_dark"}
                     and state.last_large_at is not None
                     and 0 <= (now-evidence.captured_at).total_seconds() <= 5
                     and 0 <= (evidence.captured_at-state.last_large_at).total_seconds() <= 3):
-                candidates.append(("camera_blocked", "recent_large", "", state.last_large_confidence, True, True))
+                candidates.append(("camera_blocked", "near", "", state.last_large_confidence, True, True))
+                sources["camera_blocked:near"] = "recent_large_box"
+            sharpness = evidence.provenance.sharpness if evidence.provenance else None
+            blocked = self._track_blocked(state, evidence, now, texture, sharpness)
+            if blocked["emit"] and "camera_blocked:near" not in sources:
+                candidates.append(("camera_blocked", "near", "", 1.0, True, True))
+                sources["camera_blocked:near"] = "flat_unsharp_frames"
+            memory = self._box_memory(state, evidence, now, door, texture, sharpness, quality)
+            if memory.get("candidate") is not None:
+                kind, value, confidence = memory.pop("candidate")
+                if kind == "wall" and not any(c[0] == "wall" for c in candidates):
+                    candidates.append(("wall", "large", "", confidence, True, True))
+                    sources["wall:large"] = "large_box_memory"
+                elif kind == "door" and "closed_door:closed" not in options:
+                    candidates = [c for c in candidates if c[0] != "closed_door"]
+                    candidates.append(("closed_door", "closed", value, confidence, True, True))
+                    phrase = "Closed door ahead." if value == "closed door" else "Door ahead."
+                    options["closed_door:closed"] = {"severity": "warning", "uncertain": True,
+                        "message": phrase, "spoken_message": phrase}
+                    sources["closed_door:closed"] = "large_box_memory"
             if state.baseline_set and not detection_only:
                 for key, (display, conf) in texts.items():
                     if key not in state.texts and not any(sign_matches(display, sign_key) for sign_key in signs):
@@ -357,7 +405,14 @@ class ProactiveAlertService:
                 "large_box_memory_age_seconds": (evidence.captured_at-state.last_large_at).total_seconds()
                     if state.last_large_at is not None else None,
                 "quality_issues": sorted(quality),
+                "sharpness": sharpness,
+                "texture": None if texture is None else {"contrast": texture.contrast,
+                    "edge_density": texture.edge_density, "brightness": texture.brightness},
+                "camera_blocked": {key: blocked[key] for key in ("flat", "frames", "seconds", "reason")},
+                "box_memory": memory,
                 "candidates": [{"type": c[0], "confidence": c[3],
+                    "source": sources.get(f"{c[0]}:{c[1]}", "current_frame"),
+                    "severity": next((e.severity for e in emitted if e.dedup_key == f"{c[0]}:{c[1]}"), None),
                     "decision": "emitted" if any(e.dedup_key == f"{c[0]}:{c[1]}" for e in emitted)
                     else "cooldown" if state.enabled else "disabled"} for c in candidates],
                 "emitted": [e.alert_type for e in proximity_events + emitted],
@@ -435,6 +490,110 @@ class ProactiveAlertService:
             if state.last_large_at is None or evidence.captured_at > state.last_large_at:
                 state.last_large_at = evidence.captured_at
                 state.last_large_confidence = max(confidences)
+
+    def is_flat(self, texture: FrameTexture | None, sharpness: float | None) -> bool | None:
+        """Lens-against-a-surface look: flat AND unsharp. None when not measurable.
+
+        A dim room keeps edges and contrast in the averaged thumbnail, so darkness
+        alone (low brightness) never makes a frame flat.
+        """
+        if texture is None or sharpness is None:
+            return None
+        p = self._policy
+        return (texture.edge_density <= p.blocked_max_edge_density
+                and texture.contrast <= p.blocked_max_contrast
+                and sharpness <= p.blocked_max_sharpness)
+
+    def _track_blocked(self, state, evidence, now, texture, sharpness) -> dict:
+        info = {"flat": None, "frames": state.blocked_frames, "seconds": None, "reason": None, "emit": False}
+        age = (now - evidence.captured_at).total_seconds()
+        flat = self.is_flat(texture, sharpness)
+        info["flat"] = flat
+        if not 0 <= age <= 5:
+            info["reason"] = "stale_capture"
+            return info
+        if flat is None:
+            info["reason"] = "not_measurable"
+            return info
+        if flat and (evidence.detections or evidence.ocr_lines):
+            # Something was recognised in this frame, so the lens is not covered.
+            flat = False
+            info["flat"] = False
+        if not flat:
+            state.blocked_since = state.blocked_last = None
+            state.blocked_frames = 0
+            info.update(frames=0, reason="textured_frame")
+            return info
+        if state.blocked_last is None or evidence.captured_at > state.blocked_last:
+            if state.blocked_since is None or (evidence.captured_at - state.blocked_last).total_seconds() > 3:
+                state.blocked_since, state.blocked_frames = evidence.captured_at, 0
+            state.blocked_frames += 1
+            state.blocked_last = evidence.captured_at
+        seconds = (evidence.captured_at - state.blocked_since).total_seconds()
+        info.update(frames=state.blocked_frames, seconds=round(seconds, 3))
+        if state.blocked_frames >= 2 and seconds >= self._policy.blocked_min_seconds:
+            info.update(emit=True, reason="flat_for_long_enough")
+        else:
+            info["reason"] = "waiting_for_sustained_flat_frames"
+        return info
+
+    def _box_memory(self, state, evidence, now, door, texture, sharpness, quality) -> dict:
+        """Remember recent door/wall boxes; warn once when a growing one vanishes into a flat frame."""
+        p = self._policy
+        info: dict = {"entries": 0, "reason": None}
+        provenance = evidence.provenance
+        if not 0 <= (now - evidence.captured_at).total_seconds() <= 5:
+            info["reason"] = "stale_capture"
+            return info
+        if provenance is None or provenance.detection.status != "ok":
+            info["reason"] = "detection_not_ok"
+            return info
+        current = []
+        for detection in evidence.detections:
+            label = _norm(detection.label)
+            box = detection.bbox
+            area = (box.x_max - box.x_min) * (box.y_max - box.y_min)
+            if label in DOOR_LABELS and detection.confidence >= p.detector_closed_door_min_confidence:
+                door_state = door[1].state if door is not None and door[0] is detection else "unsure"
+                current.append((evidence.captured_at, "door", area, detection.confidence, door_state))
+            elif label == "wall" and detection.confidence >= p.wall_min_confidence:
+                current.append((evidence.captured_at, "wall", area, detection.confidence, None))
+        recent = [e for e in state.box_history
+                  if 0 <= (evidence.captured_at - e[0]).total_seconds() <= p.memory_seconds]
+        info["entries"] = len(recent)
+        if current:
+            known = {(e[0], e[1], e[2]) for e in state.box_history}
+            state.box_history.extend(e for e in current if (e[0], e[1], e[2]) not in known)
+            info["reason"] = "box_visible"
+            return info
+        if not recent:
+            info["reason"] = "no_recent_box"
+            return info
+        flat = self.is_flat(texture, sharpness)
+        low_texture = (bool(flat)
+                       or (texture is not None and texture.edge_density <= 2 * p.blocked_max_edge_density)
+                       or (sharpness is not None and sharpness <= 1.5 * p.blocked_max_sharpness)
+                       or bool(quality & {"image_blurry", "image_too_dark"}))
+        latest = max(recent, key=lambda e: e[0])
+        same_kind = sorted((e for e in recent if e[1] == latest[1]), key=lambda e: e[0])
+        growing = ((len(same_kind) >= 2 and latest[2] >= same_kind[0][2] * 1.05)
+                   or latest[2] >= 0.7 * p.door_min_area)
+        info.update(kind=latest[1], area=round(latest[2], 4), growing=growing, low_texture=low_texture,
+                    age_seconds=round((evidence.captured_at - latest[0]).total_seconds(), 3))
+        if not low_texture:
+            info["reason"] = "frame_still_textured"
+        elif latest[2] < p.memory_min_area:
+            info["reason"] = "box_too_small"
+        elif not growing:
+            info["reason"] = "box_not_growing"
+        elif latest[1] == "door" and latest[4] == "open":
+            info["reason"] = "door_was_open"
+        else:
+            state.box_history.clear()  # one warning per sighting; cooldown still applies
+            value = "closed door" if latest[1] == "door" and latest[4] == "closed" else latest[1]
+            info["reason"] = "memory_used"
+            info["candidate"] = (latest[1], value, latest[3])
+        return info
 
     def _assess_door(self, evidence: FrameEvidence, preview_rgb, should_continue=None):
         if evidence.provenance is None or evidence.provenance.detection.status != "ok":

@@ -154,8 +154,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.alert_min_confidence, settings.alert_cooldown_seconds, settings.alert_closed_door_min_probability,
     )
     alert_service = None
-    logger.warning("Effective warning thresholds: warning_classes=%s door_info_min_area=%s wall_min_confidence=%s sign_min_confidence=%s detector_class_min_confidence=%s blur_min_sharpness=%s",
-        settings.alert_warning_classes,
+    logger.warning("Effective warning thresholds: warning_classes=%s camera_blocked_max_sharpness=%s camera_blocked_seconds=%s door_info_min_area=%s wall_min_confidence=%s sign_min_confidence=%s detector_class_min_confidence=%s blur_min_sharpness=%s",
+        settings.alert_warning_classes, settings.alert_camera_blocked_max_sharpness,
+        settings.alert_camera_blocked_seconds,
         settings.alert_door_info_min_area, settings.alert_wall_min_confidence, settings.alert_sign_min_confidence,
         settings.vision_detection_class_min_confidence, settings.vision_blur_min_sharpness)
     if settings.proactive_alerts_enabled:
@@ -182,6 +183,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 obstacle_labels=tuple(
                     label.strip() for label in settings.alert_obstacle_classes.split(",") if label.strip()
                 ),
+                blocked_max_sharpness=settings.alert_camera_blocked_max_sharpness,
+                blocked_min_seconds=settings.alert_camera_blocked_seconds,
                 warning_classes=tuple(
                     label.strip() for label in settings.alert_warning_classes.split(",") if label.strip()
                 ),

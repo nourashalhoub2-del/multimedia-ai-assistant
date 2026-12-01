@@ -313,6 +313,15 @@ class Settings(BaseSettings):
         default="wall,door,closed door,camera_blocked",
         alias="ALERT_WARNING_CLASSES",
     )
+    # Camera blocked ("Something very close to the camera"): flat, unsharp frames with
+    # nothing recognised, sustained for this long. Phone logs: normal scenes have
+    # vision_sharpness median 0.01-0.35, dark/blocked 0.0004-0.0015.
+    alert_camera_blocked_max_sharpness: float = Field(
+        default=0.004, alias="ALERT_CAMERA_BLOCKED_MAX_SHARPNESS", ge=0.0, le=1.0
+    )
+    alert_camera_blocked_seconds: float = Field(
+        default=0.8, alias="ALERT_CAMERA_BLOCKED_SECONDS", ge=0.0, le=10.0
+    )
     # Max cosine distance vs recent session embeddings to treat a frame as near-duplicate (Task 41).
     frame_embedding_duplicate_max_distance: float = Field(
         default=0.06,

@@ -50,6 +50,19 @@ and launcher default; values outside this list are ignored). Everything else
 (chair, couch, bed, TV, laptop, person, open door, signs, new objects) is spoken
 information at most and never vibrates. The app applies the same rule to
 alerts from an older backend.
+
+**Very close door/wall and camera blocked.** When the phone almost touches a
+door or wall the detector usually loses the box. Two rules cover this:
+(1) *large-box memory*: a door/wall box that was large (at least 15 % of the
+image) and growing in the last 2.5 s, then vanished while the frame turned
+flat or unsharp, gives the door/wall warning once (cooldown applies);
+(2) *camera blocked*: flat frames (low thumbnail contrast **and** few edges)
+that are also very unsharp (`ALERT_CAMERA_BLOCKED_MAX_SHARPNESS`, default
+0.004) and show nothing recognised, for `ALERT_CAMERA_BLOCKED_SECONDS`
+(default 0.8, i.e. two frames about a second apart), give "Something very close
+to the camera". Darkness alone never counts, so a dim room stays quiet. The
+`proactive_alert_frame` debug line records texture, sharpness, the blocked timer,
+the memory decision and each candidate's source. Thresholds **need a phone test**.
 Older status/test counts elsewhere in this README describe earlier checkpoints;
 see [final review](docs/final-review-report.md) for fresh results and limitations.
 

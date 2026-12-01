@@ -71,6 +71,8 @@ set "ALERT_COOLDOWN_SECONDS=20"
 set "ALERT_CLOSED_DOOR_MIN_PROBABILITY=1.0"
 rem Warning policy: only camera blocked, wall and closed/unknown door are red warnings.
 if not defined ALERT_WARNING_CLASSES set "ALERT_WARNING_CLASSES=wall,door,closed door,camera_blocked"
+if not defined ALERT_CAMERA_BLOCKED_MAX_SHARPNESS set "ALERT_CAMERA_BLOCKED_MAX_SHARPNESS=0.004"
+if not defined ALERT_CAMERA_BLOCKED_SECONDS set "ALERT_CAMERA_BLOCKED_SECONDS=0.8"
 if not defined ALERT_OBSTACLE_CLASSES set "ALERT_OBSTACLE_CLASSES=person,chair,bench,bicycle,motorcycle,car,dog,cat,suitcase,potted plant,dining table,desk,couch,bed,stairs,staircase,trash can,pole,pillar,table,bus,truck,stroller,wheelchair,cabinet,box"
 set "VOICE_QUESTIONS_ENABLED=true"
 set "STT_PROVIDER=faster_whisper"
