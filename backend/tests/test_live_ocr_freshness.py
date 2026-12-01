@@ -106,6 +106,54 @@ def test_empty_ocr_is_explicit_and_not_repeated(frame_client, ingestion, fake_cl
     assert len(calls) == 1
 
 
+@pytest.mark.parametrize("text", ["EXIT", "خروج"])
+def test_explicit_read_reuses_background_ocr_instead_of_queueing_another(
+    frame_client, ingestion, fake_clock, monkeypatch, text,
+):
+    sid, original = seed(frame_client, ingestion, fake_clock)
+    state = ingestion._sessions[sid]
+    state.in_flight = state.in_flight_ocr = True
+    state.in_flight_captured_at = original.captured_at
+    state.ocr_done = threading.Event()
+    entered = threading.Event()
+    real_read = ingestion._read_latest_text_once
+    def read_once(*args, **kwargs):
+        result = real_read(*args, **kwargs)
+        entered.set()
+        return result
+    monkeypatch.setattr(ingestion, "_read_latest_text_once", read_once)
+    ingestion._runtime.pipeline().read_text = lambda image: pytest.fail("duplicate OCR inference")
+    with ThreadPoolExecutor(1) as pool:
+        pending = pool.submit(ingestion.read_latest_text, sid)
+        assert entered.wait(1)
+        evidence = original.model_copy(update={"ocr_lines": [line(text)],
+            "provenance": original.provenance.model_copy(update={
+                "ocr": AnalysisRun(provider="fake", status="ok")})})
+        ingestion._publish_current(sid, VisionResult("partial", evidence,
+            preview_rgb=(bytes(64*48*3), 64, 48)))
+        result = pending.result(timeout=2)
+    state.in_flight = False
+    assert [item.text for item in result.lines] == [text]
+    assert result.captured_at == original.captured_at
+
+
+def test_busy_background_read_has_a_bounded_wait(frame_client, ingestion, fake_clock):
+    sid, original = seed(frame_client, ingestion, fake_clock)
+    waits = []
+    class StillRunning:
+        def wait(self, *, timeout):
+            waits.append(timeout)
+            return False
+    state = ingestion._sessions[sid]
+    state.in_flight = state.in_flight_ocr = True
+    state.ocr_done = StillRunning()
+    ingestion._runtime.pipeline().read_text = lambda image: pytest.fail("duplicate OCR inference")
+    result = ingestion.read_latest_text(sid)
+    state.in_flight = state.in_flight_ocr = False
+    assert result.reason_code == "ocr_busy" and not result.lines
+    assert waits == [1.0]
+
+
 def test_slow_refresh_is_single_flight_and_new_ingestion_can_finish(
     frame_client, ingestion, fake_clock, monotonic, memory_store,
 ):

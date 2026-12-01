@@ -91,6 +91,8 @@ class _SessionState:
     in_flight_captured_at: datetime | None = None
     processing_started_at: datetime | None = None
     in_flight_done: threading.Event = field(default_factory=threading.Event)
+    in_flight_ocr: bool = False
+    ocr_done: threading.Event = field(default_factory=threading.Event)
     recent: OrderedDict[str, IngestOutcome] = field(default_factory=OrderedDict)
     sharpness_history: deque = field(default_factory=lambda: deque(maxlen=120))
     last_quality_capture: datetime | None = None
@@ -205,6 +207,11 @@ class FrameIngestionService:
             if previous is None and result.quality_issues:
                 self._count("quality_flagged")
             state = self._sessions.get(session_id)
+            if (state is not None and state.in_flight_captured_at == evidence.captured_at
+                    and evidence.provenance is not None
+                    and evidence.provenance.ocr.status in ("ok", "failed", "unavailable")):
+                state.in_flight_ocr = False
+                state.ocr_done.set()
             sharpness = evidence.provenance.sharpness if evidence.provenance else None
             if state is not None and sharpness is not None and state.last_quality_capture != evidence.captured_at:
                 state.last_quality_capture = evidence.captured_at
@@ -355,6 +362,8 @@ class FrameIngestionService:
             self._count("processing_started")
             self._count("accepted")
             state.in_flight_done = threading.Event()
+            state.in_flight_ocr = run_ocr
+            state.ocr_done = threading.Event()
             previous_accepted, state.last_accepted = state.last_accepted, now
 
         stage = "processing"
@@ -437,6 +446,8 @@ class FrameIngestionService:
                 }
                 self._count("processing_completed")
                 state.in_flight = False
+                state.in_flight_ocr = False
+                state.ocr_done.set()
                 state.in_flight_captured_at = None
                 state.in_flight_done.set()
 
@@ -471,6 +482,7 @@ class FrameIngestionService:
             state = self._sessions.pop(session_id, None)
             if state is not None:
                 state.in_flight_done.set()
+                state.ocr_done.set()
         if self._vlm_frame_cache is not None:
             self._vlm_frame_cache.forget_session(session_id)
         self._queue_waits.pop(session_id, None)
@@ -512,6 +524,21 @@ class FrameIngestionService:
         self._count("current_frame_wait_completed" if completed else "current_frame_wait_timeout")
 
     def read_latest_text(self, session_id: UUID, *, max_age_seconds: float = 3.0) -> ReadTextOutcome:
+        # Reuse an OCR stage already processing this session rather than queue a
+        # second heavy inference behind it. Only the reader's wait is bounded.
+        outcome = self._read_latest_text_once(session_id, max_age_seconds=max_age_seconds)
+        if outcome.reason_code == "ocr_busy":
+            pending = self._pending_ocr(session_id)
+            if pending is None or pending.wait(timeout=1.0):
+                return self._read_latest_text_once(session_id, max_age_seconds=max_age_seconds)
+        return outcome
+
+    def _pending_ocr(self, session_id: UUID) -> threading.Event | None:
+        with self._lock:
+            state = self._sessions.get(session_id)
+            return state.ocr_done if state is not None and state.in_flight and state.in_flight_ocr else None
+
+    def _read_latest_text_once(self, session_id: UUID, *, max_age_seconds: float) -> ReadTextOutcome:
         """Reuse current OCR, or read a fresh cached frame once. Never re-date it.
 
         max_age_seconds bounds the input age for a NEW OCR call. Completed OCR
@@ -524,7 +551,7 @@ class FrameIngestionService:
         for frame in recent:
             cached = versions.get((frame.frame_id, frame.captured_at))
             if cached is None or frame.captured_at >= cached.captured_at:
-                versions[(frame.frame_id, frame.captured_at)] = frame
+                versions[(frame.frame_id, frame.captured_at)] = self._retain_same_capture_ocr(frame, cached)
         candidates = sorted(versions.values(), key=lambda f: f.captured_at, reverse=True)
         candidates = self.filter_current_scene(session_id, candidates)
         # Match question-time OCR selection: completed empty/failed results
@@ -545,6 +572,8 @@ class FrameIngestionService:
         refreshed = False
         processed_at = None
         if stale and self._vlm_frame_cache is not None:
+            if self._pending_ocr(session_id) is not None:
+                return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (), reason_code="ocr_busy")
             if age > max_age_seconds:
                 return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (), reason_code="no_recent_ocr_input")
             cached = self._vlm_frame_cache.get(session_id, evidence.frame_id, evidence.captured_at)
