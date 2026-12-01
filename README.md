@@ -40,6 +40,16 @@ and retains a blur caveat when using detections. Door-state questions use the mo
 recent door detection within three seconds and the warning crop classifier result.
 See the [door state and UI report](docs/door-state-and-ui-report.md) for current
 test evidence and the phone retest checklist.
+
+**Warning policy.** A red banner, the warning sound and vibration are used
+only for three hazards: the camera almost touching something
+(`camera_blocked`), a wall close ahead, and a closed door (or a door whose
+state is unknown) close ahead. They are set by
+`ALERT_WARNING_CLASSES=wall,door,closed door,camera_blocked` (code, `.env.example`
+and launcher default; values outside this list are ignored). Everything else
+(chair, couch, bed, TV, laptop, person, open door, signs, new objects) is spoken
+information at most and never vibrates. The app applies the same rule to
+alerts from an older backend.
 Older status/test counts elsewhere in this README describe earlier checkpoints;
 see [final review](docs/final-review-report.md) for fresh results and limitations.
 

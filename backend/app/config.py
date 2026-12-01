@@ -306,6 +306,13 @@ class Settings(BaseSettings):
         default="person,chair,bench,bicycle,motorcycle,car,dog,cat,suitcase,potted plant,dining table,desk,couch,bed,stairs,staircase,trash can,pole,pillar,table,bus,truck,stroller,wheelchair,cabinet,box",
         alias="ALERT_OBSTACLE_CLASSES",
     )
+    # Warning policy: only these may be a red warning (banner + sound + vibration).
+    # Allowed values: wall, door (state unknown), closed door, camera_blocked. Every
+    # other event (chair, couch, bed, TV, person, open door, signs...) is information.
+    alert_warning_classes: str = Field(
+        default="wall,door,closed door,camera_blocked",
+        alias="ALERT_WARNING_CLASSES",
+    )
     # Max cosine distance vs recent session embeddings to treat a frame as near-duplicate (Task 41).
     frame_embedding_duplicate_max_distance: float = Field(
         default=0.06,

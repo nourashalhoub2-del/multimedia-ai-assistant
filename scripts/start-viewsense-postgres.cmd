@@ -69,6 +69,8 @@ set "ALERT_MIN_CONFIDENCE=0.6"
 set "ALERT_POSSIBLE_MIN_CONFIDENCE=0.35"
 set "ALERT_COOLDOWN_SECONDS=20"
 set "ALERT_CLOSED_DOOR_MIN_PROBABILITY=1.0"
+rem Warning policy: only camera blocked, wall and closed/unknown door are red warnings.
+if not defined ALERT_WARNING_CLASSES set "ALERT_WARNING_CLASSES=wall,door,closed door,camera_blocked"
 if not defined ALERT_OBSTACLE_CLASSES set "ALERT_OBSTACLE_CLASSES=person,chair,bench,bicycle,motorcycle,car,dog,cat,suitcase,potted plant,dining table,desk,couch,bed,stairs,staircase,trash can,pole,pillar,table,bus,truck,stroller,wheelchair,cabinet,box"
 set "VOICE_QUESTIONS_ENABLED=true"
 set "STT_PROVIDER=faster_whisper"
@@ -97,7 +99,7 @@ set "OMP_NUM_THREADS=1"
 set "MKL_NUM_THREADS=1"
 rem Dry-run validates paths/settings without starting another backend or printing credentials.
 if /I "%VIEWSENSE_DEMO_CHECK_ONLY%"=="1" (
-  "%VIEWSENSE_DEMO_PYTHON%" -B -c "from app.config import Settings; s=Settings(_env_file=None); print('Demo settings valid; threads=', s.vision_threads, 'enhancement=', s.image_enhancement_enabled, 'blur_min_sharpness=', s.vision_blur_min_sharpness, 'proactive_alerts_enabled=', s.proactive_alerts_enabled, 'proximity_only=', s.alert_proximity_only, 'door_area=', s.alert_door_min_area, 'door_height=', s.alert_door_min_height, 'door_confidence=', s.alert_door_min_confidence, 'wall_area=', s.alert_wall_min_area, 'detector_class_min_confidence=', s.vision_detection_class_min_confidence)"
+  "%VIEWSENSE_DEMO_PYTHON%" -B -c "from app.config import Settings; s=Settings(_env_file=None); print('Demo settings valid; threads=', s.vision_threads, 'enhancement=', s.image_enhancement_enabled, 'blur_min_sharpness=', s.vision_blur_min_sharpness, 'proactive_alerts_enabled=', s.proactive_alerts_enabled, 'proximity_only=', s.alert_proximity_only, 'door_area=', s.alert_door_min_area, 'door_height=', s.alert_door_min_height, 'door_confidence=', s.alert_door_min_confidence, 'wall_area=', s.alert_wall_min_area, 'warning_classes=', s.alert_warning_classes, 'detector_class_min_confidence=', s.vision_detection_class_min_confidence)"
   exit /b
 )
 if /I "%ALERT_DEBUG%"=="1" set "VIEWSENSE_DEMO_ALERT_DEBUG=1"

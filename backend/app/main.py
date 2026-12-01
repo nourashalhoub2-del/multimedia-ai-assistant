@@ -154,7 +154,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.alert_min_confidence, settings.alert_cooldown_seconds, settings.alert_closed_door_min_probability,
     )
     alert_service = None
-    logger.warning("Effective warning thresholds: door_info_min_area=%s wall_min_confidence=%s sign_min_confidence=%s detector_class_min_confidence=%s blur_min_sharpness=%s",
+    logger.warning("Effective warning thresholds: warning_classes=%s door_info_min_area=%s wall_min_confidence=%s sign_min_confidence=%s detector_class_min_confidence=%s blur_min_sharpness=%s",
+        settings.alert_warning_classes,
         settings.alert_door_info_min_area, settings.alert_wall_min_confidence, settings.alert_sign_min_confidence,
         settings.vision_detection_class_min_confidence, settings.vision_blur_min_sharpness)
     if settings.proactive_alerts_enabled:
@@ -180,6 +181,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 sign_min_confidence=settings.alert_sign_min_confidence,
                 obstacle_labels=tuple(
                     label.strip() for label in settings.alert_obstacle_classes.split(",") if label.strip()
+                ),
+                warning_classes=tuple(
+                    label.strip() for label in settings.alert_warning_classes.split(",") if label.strip()
                 ),
             ),
             clip_text_encoder=(

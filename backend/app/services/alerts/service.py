@@ -124,6 +124,13 @@ OBSTACLE_VOCABULARY = frozenset(DEFAULT_OBSTACLE_LABELS) | {
     "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe", "ramp", "refrigerator",
 }
 
+# Warning policy (user decision, round 2): red banner + sound + vibration ONLY for
+# the camera almost touching something, a wall close ahead, and a closed (or
+# unknown-state) door close ahead. Every other event (chair, couch, bed, TV,
+# person, open door, signs, new objects...) is information at most.
+DEFAULT_WARNING_CLASSES = ("wall", "door", "closed door", "camera_blocked")
+WARNING_CLASS_VOCABULARY = frozenset(DEFAULT_WARNING_CLASSES)
+
 
 @dataclass(frozen=True)
 class AlertPolicy:
@@ -148,6 +155,7 @@ class AlertPolicy:
     door_info_min_area: float = 0.08
     sign_min_confidence: float = 0.5
     door_state_min_margin: float = 0.03
+    warning_classes: tuple[str, ...] = DEFAULT_WARNING_CLASSES
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.possible_min_confidence <= self.min_confidence <= 1.0:
@@ -225,6 +233,7 @@ class ProactiveAlertService:
         self._crop_inference = crop_inference or (lambda fn: fn())
         self._sign_terms = tuple((normalized_sign(term), term) for term in self._policy.sign_terms if normalized_sign(term))
         self._obstacle_labels = {_norm(label) for label in self._policy.obstacle_labels} & OBSTACLE_VOCABULARY
+        self._warning_classes = {_norm(label) for label in self._policy.warning_classes} & WARNING_CLASS_VOCABULARY
 
     # ----- configuration -------------------------------------------------------------
 
@@ -283,6 +292,8 @@ class ProactiveAlertService:
             if door is not None:
                 detection, assessment = door
                 close = self._door_is_close(detection.bbox)
+                # Only the crop classifier decides "open"; detector wording never does,
+                # so a close door of unknown state stays a warning (user policy).
                 warning = close and assessment.state != "open"
                 label = {"closed": "closed door", "open": "open door", "unsure": "door"}[assessment.state]
                 key = "closed" if warning else "information"
@@ -512,6 +523,17 @@ class ProactiveAlertService:
         height = bbox.y_max - bbox.y_min
         return width * height >= self._policy.door_min_area
 
+    def warning_allowed(self, alert_type: str, value: str | None) -> bool:
+        """Only allow-listed hazards may be red warnings; everything else is information."""
+        if alert_type == "camera_blocked":
+            return "camera_blocked" in self._warning_classes
+        if alert_type == "wall":
+            return "wall" in self._warning_classes
+        if alert_type == "closed_door":
+            # "door" = state unknown; an open door is never a warning.
+            return _norm(value or "") in self._warning_classes & {"door", "closed door"}
+        return False
+
     def _emit(
         self,
         state: _SessionState,
@@ -547,6 +569,8 @@ class ProactiveAlertService:
                 event = event.model_copy(update={"message": "Door ahead.", "spoken_message": "Door ahead."})
             if options and dedup_key in options:
                 event = event.model_copy(update=options[dedup_key])
+            if event.severity == "warning" and not self.warning_allowed(alert_type, display):
+                event = event.model_copy(update={"severity": "information"})
             state.events.append(event)
             while len(state.events) > self._policy.max_events_per_session:
                 state.events.popleft()
