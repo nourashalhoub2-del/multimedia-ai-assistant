@@ -36,6 +36,7 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  final GlobalKey _tabsKey = GlobalKey(debugLabel: 'persistent-tabs');
   AppTab _current = AppTab.assist;
   final ValueNotifier<OwnerSession?> _activeOwnerSession = ValueNotifier(null);
   final LiveKitPublisherController _liveKitPublisher =
@@ -93,6 +94,7 @@ class _AppShellState extends State<AppShell> {
     // IndexedStack keeps each tab's state; inactive tabs are offstage and
     // excluded from the semantics tree, so screen readers only see one screen.
     final body = IndexedStack(
+      key: _tabsKey,
       index: _current.index,
       children: [
         CameraScreen(
