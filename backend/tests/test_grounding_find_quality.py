@@ -52,7 +52,9 @@ def test_plurals_and_groups() -> None:
     assert plural("person") == "people" and plural("bus") == "buses" and plural("chair") == "chairs"
     assert describe_group("chair", 2, "right", "en") == "2 chairs on the right"
     assert describe_group("apple", 1, "left", "en") == "an apple on the left"
-    assert describe_group("chair", 2, "right", "ar") == "كرسي (2) على اليمين"
+    assert describe_group("chair", 2, "right", "ar") == "كرسيان على اليمين"
+    assert describe_group("dining table", 3, "left", "ar") == "ثلاث طاولات على اليسار"
+    assert describe_group("chair", 3, "left", "ar") == "ثلاثة كراسٍ على اليسار"
 
 
 @pytest.mark.parametrize(
@@ -128,9 +130,10 @@ def test_find_when_detector_did_not_run() -> None:
 
 def test_find_in_arabic() -> None:
     draft = ask("هل يوجد كرسي؟", [frame(1, [det("chair", RIGHT)])], language="ar")
-    assert draft.answer_text.startswith("نعم، أرى كرسي على اليمين")
+    assert draft.answer_text.startswith("نعم، في صورة الكاميرا قبل")
+    assert "كرسي على اليمين" in draft.answer_text
     absent = ask("أين الباب؟", [frame(1, [det("chair")])], language="ar")
-    assert absent.answer_text.startswith("لا أتعرف على باب")
+    assert absent.answer_text.startswith("لا أرى أي باب الآن")
     assert "door" not in absent.answer_text
 
 

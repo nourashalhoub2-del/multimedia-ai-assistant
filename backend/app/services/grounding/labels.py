@@ -153,8 +153,10 @@ POSITION_TEXT = {
 def describe_group(label: str, count: int, where: str, language: str) -> str:
     pos = POSITION_TEXT["ar" if language == "ar" else "en"][where]
     if language == "ar":
+        from app.services.grounding.arabic import arabic_count
+
         name = display_label(label, "ar")
-        return f"{name} {pos}" if count == 1 else f"{name} ({count}) {pos}"
+        return f"{name} {pos}" if count == 1 else f"{arabic_count(label, count, name)} {pos}"
     name = with_article(label) if count == 1 else f"{count} {plural(label)}"
     return f"{name} {pos}"
 

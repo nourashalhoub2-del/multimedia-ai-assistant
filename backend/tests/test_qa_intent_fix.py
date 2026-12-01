@@ -81,7 +81,7 @@ def test_requested_count_only_uses_current_target(api, question, language, count
     seed(60, ['cup'] * 5)
     current = seed(1, ['cup'] * count + ['laptop', 'chair'])
     answer = ask(api, question, language)
-    assert (f'{count} cup' if language == 'en' else f'كوب ({count})') in answer['answer_text']
+    assert (f'{count} cup' if language == 'en' else {1: 'كوب واحد', 2: 'كوبان'}[count]) in answer['answer_text']
     assert 'laptop' not in answer['answer_text'] and 'حاسوب' not in answer['answer_text']
     assert [r['frame_id'] for r in answer['evidence_refs']] == [str(current.frame_id)]
 

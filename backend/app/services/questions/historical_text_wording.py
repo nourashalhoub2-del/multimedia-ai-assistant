@@ -13,11 +13,16 @@ def room_reading(text: str) -> str | None:
 
 def relative_time(age: float, ar: bool) -> str:
     seconds = max(1, round(age))
-    if seconds < 60:
-        return f'قبل نحو {seconds} ثانية' if ar else f'about {seconds} seconds ago'
-    minutes = max(1, round(seconds / 60))
     if ar:
-        return 'قبل نحو دقيقة' if minutes == 1 else f'قبل نحو {minutes} دقائق'
+        from app.services.grounding.arabic import arabic_quantity
+
+        if seconds < 60:
+            return 'قبل لحظات' if seconds <= 1 else f'قبل نحو {arabic_quantity(seconds, "ثانية", "ثانيتين", "ثوانٍ")}'
+        minutes = max(1, round(seconds / 60))
+        return f'قبل نحو {arabic_quantity(minutes, "دقيقة", "دقيقتين", "دقائق", one="دقيقة")}'
+    if seconds < 60:
+        return f'about {seconds} seconds ago'
+    minutes = max(1, round(seconds / 60))
     return 'about a minute ago' if minutes == 1 else f'about {minutes} minutes ago'
 
 

@@ -30,6 +30,13 @@ from app.services.grounding.intent import (
     classify_with_target, is_history_presence_question, parse_time_window,
 )
 from app.services.grounding.spatial import image_neighbors
+from app.services.grounding.arabic import (
+    arabic_count,
+    arabic_duration,
+    arabic_window,
+    noun_gender,
+    number_word,
+)
 from app.services.grounding.labels import (
     POSITION_TEXT,
     describe_group,
@@ -93,53 +100,55 @@ T: dict[str, dict[str, str]] = {
         "similar_no_anchor": "I don't have a recent view with image embeddings to compare.",
     },
     "ar": {
-        "no_evidence": "لا توجد لدي أي مشاهدات من الكاميرا في هذه الجلسة بعد، لذلك لا أستطيع الإجابة.",
-        "no_current": "لا يوجد لدي منظر حديث من الكاميرا. آخر مشاهدة كانت قبل {age}.",
-        "detection_unavailable": "التعرف على الأشياء غير متاح حالياً، لذلك لا أستطيع معرفة ما أمامك.",
-        "ocr_unavailable": "قراءة النصوص غير متاحة حالياً، لذلك لا أستطيع قراءة أي نص.",
-        "objects": "أرى {items} (منظر الكاميرا قبل {age}).",
-        "no_objects": "لا أتعرف على أي أشياء في المنظر الحالي.",
+        # Short Modern Standard Arabic for TTS. Items are inserted in the nominative
+        # or after "أي" (genitive), so no case endings are needed; no parentheses.
+        "no_evidence": "لم تصلني أي صورة من الكاميرا بعد، لذلك لا أستطيع الإجابة.",
+        "no_current": "ليس لدي منظر حديث من الكاميرا. آخر صورة كانت قبل {age}.",
+        "detection_unavailable": "التعرف على الأشياء غير متاح الآن، لذلك لا أعرف ما أمامك.",
+        "ocr_unavailable": "قراءة النصوص غير متاحة الآن.",
+        "objects": "في صورة الكاميرا قبل {age}: {items}.",
+        "no_objects": "لا أتعرف على أي شيء في الصورة الحالية.",
         "text": "النص المكتوب: {quotes}.",
-        "text_injection": "أرى نصاً يشبه تعليمات. أنا أنقله فقط ولا أنفذه: {quotes}.",
-        "no_text": "لا أرى أي نص مقروء في المنظر الحالي.",
-        "text_yes": "نعم، يوجد نص: {quotes}.",
+        "text_injection": "أرى نصاً يشبه تعليمات. أنقله فقط ولا أنفذه: {quotes}.",
+        "no_text": "لا أرى نصاً مقروءاً في الصورة الحالية.",
+        "text_yes": "نعم، هناك نص: {quotes}.",
         "change": "مقارنة بما قبل {age}: {parts}.",
         "change_new": "جديد: {items}",
         "change_gone": "لم يعد ظاهراً: {items}",
-        "no_change": "لا ألاحظ أي تغيير مقارنة بما قبل {age}.",
-        "no_previous": "لا يوجد لدي منظر سابق للمقارنة.",
+        "no_change": "لا ألاحظ أي تغيير منذ {age}.",
+        "no_previous": "ليس لدي منظر سابق للمقارنة.",
         "history": "رأيت سابقاً: {items}.",
-        "history_none": "لا توجد لدي مشاهدات سابقة في هذه الجلسة.",
-        "history_found": "نعم، رأيت {item} سابقاً (قبل {age}).",
-        "history_possible": "ربما رأيت {item} سابقاً (قبل {age})، لكن ثقة نظام التعرف كانت منخفضة، لذلك لا أستطيع تأكيد ذلك.",
-        "history_uncertain": "لست متأكداً؛ لا توجد لدي أدلة سابقة موثوقة كافية للإجابة.",
-        "history_not_detected": "لم أتعرف على {item} في المشاهدات السابقة التي راجعتها. قد يخطئ نظام التعرف ويفوته بعض الأشياء.",
-        "safety": "لا أستطيع الحكم على ما إذا كان الوضع آمناً. يرجى الاعتماد على عصاك أو كلبك المرشد أو شخص قريب.",
+        "history_none": "ليس لدي مشاهدات سابقة في هذه الجلسة.",
+        "history_found": "نعم، كان هناك {item} قبل {age}.",
+        "history_possible": "ربما كان هناك {item} قبل {age}، لكن التعرف لم يكن واثقاً، فلا أستطيع التأكيد.",
+        "history_uncertain": "لست متأكداً؛ ليس لدي ما يكفي من المشاهدات السابقة الموثوقة.",
+        "history_not_detected": "لا، لم أجد أي {item} في ما راجعته من المشاهدات السابقة. قد يفوت نظام التعرف بعض الأشياء.",
+        "safety": "لا أستطيع الحكم على ما إذا كان الوضع آمناً. اعتمد على عصاك أو كلبك المرشد أو شخص قريب.",
         "unknown": "لست متأكداً مما تسأل عنه. {summary}",
         "and": " و",
         "sep": "، ",
         "seconds": "{n} ثانية",
         "minutes": "{n} دقيقة",
-        "item_ago": "{item} (قبل {age})",
-        "found": "نعم، أرى {item} (منظر الكاميرا قبل {age}).",
-        "count": "أرى {items} (منظر الكاميرا قبل {age}).",
-        "count_none": "لا أتعرف على أي {items} في المنظر الحالي. قد يخطئ نظام التعرف.",
+        "item_ago": "{item} قبل {age}",
+        "found": "نعم، في صورة الكاميرا قبل {age}: {item}.",
+        "count": "في صورة الكاميرا قبل {age}: {items}.",
+        "count_none": "لا أرى أي {items} الآن. قد يخطئ نظام التعرف.",
         "history_window_none": "لم أرَ شيئاً مطابقاً خلال آخر {window}.",
-        "not_found": "لا أتعرف على {item} في المنظر الحالي. قد يخطئ نظام التعرف، لذلك قد يكون موجوداً.",
-        "not_found_seen_before": "لا أتعرف على {item} في المنظر الحالي. آخر مرة رأيته كانت قبل {age}، {where} من المنظر.",
-        "found_earlier_only": "لا يوجد لدي منظر حديث من الكاميرا. آخر مرة رأيت {item} كانت قبل {age}، {where} من المنظر.",
-        "quality_text": "لا أستطيع قراءة النص بشكل موثوق لأن {problem}. حاول تثبيت الهاتف مع إضاءة أفضل.",
-        "quality_objects": "لا أستطيع التعرف على الأشياء بشكل موثوق لأن {problem}. حاول تثبيت الهاتف مع إضاءة أفضل.",
-        "quality_caveat": " ملاحظة: {problem}، لذلك ربما فاتني شيء.",
+        "not_found": "لا أرى أي {item} الآن. قد يخطئ نظام التعرف، فربما يكون موجوداً.",
+        "not_found_seen_before": "لا أرى أي {item} الآن، لكن كان هناك {item} {where} قبل {age}.",
+        "found_earlier_only": "ليس لدي منظر حديث من الكاميرا. كان هناك {item} {where} قبل {age}.",
+        "quality_text": "لا أستطيع قراءة النص جيداً لأن {problem}. ثبّت الهاتف واستخدم إضاءة أفضل.",
+        "quality_objects": "لا أستطيع التعرف على الأشياء جيداً لأن {problem}. ثبّت الهاتف واستخدم إضاءة أفضل.",
+        "quality_caveat": " ملاحظة: {problem}، فربما فاتني شيء.",
         "image_too_dark": "الصورة مظلمة جداً",
         "image_blurry": "الصورة غير واضحة",
         "image_overexposed": "الصورة ساطعة جداً",
-        "u_low": "الإجابة مبنية على أدلة حديثة وواضحة من الكاميرا.",
-        "u_medium": "بعض الأدلة غير مؤكدة أو جزئية.",
-        "u_high": "لا توجد أدلة موثوقة كافية للإجابة.",
-        "similar_yes": "نعم، لدي مشاهدات سابقة من الكاميرا تبدو مشابهة جداً ({items}).",
-        "similar_no": "لا يوجد لدي منظر سابق في هذه الجلسة يشبه المنظر الحديث.",
-        "similar_no_anchor": "لا يوجد لدي منظر حديث بتمثيل بصري يمكن مقارنته.",
+        "u_low": "الإجابة مبنية على صورة حديثة وواضحة.",
+        "u_medium": "قد لا تكون الإجابة دقيقة تماماً.",
+        "u_high": "ليس لدي ما يكفي من الأدلة الموثوقة للإجابة.",
+        "similar_yes": "نعم، لدي صور سابقة تشبه هذا المنظر كثيراً: {items}.",
+        "similar_no": "ليس لدي منظر سابق في هذه الجلسة يشبه المنظر الحالي.",
+        "similar_no_anchor": "ليس لدي منظر حديث يمكن مقارنته.",
     },
 }
 
@@ -215,6 +224,8 @@ class GroundedTemplateProvider:
 
         def age(frame: EvidenceFrame) -> str:
             seconds = max(0, int((now - frame.captured_at).total_seconds()))
+            if lang == "ar":
+                return arabic_duration(seconds)
             if seconds < 120:
                 return t["seconds"].format(n=seconds)
             return t["minutes"].format(n=seconds // 60)
@@ -233,7 +244,9 @@ class GroundedTemplateProvider:
             if (frames and frames[0].detections and "image_blurry" in frames[0].quality_issues
                     and intent in ("scene", "find", "count", "spatial", "unknown")):
                 text += " " + ("الصورة غير واضحة قليلاً." if lang == "ar" else "The image is a bit blurry.")
-            if lang == "ar" and level == "medium" and t["u_medium"] not in text:
+            # Arabic medium answers get one short hedge, unless they already hedge.
+            if (lang == "ar" and level == "medium" and t["u_medium"] not in text
+                    and not any(word in text for word in ("قد ", "ربما", "لست متأكد"))):
                 text += " " + t["u_medium"]
             refs = [
                 EvidenceRef(
@@ -381,8 +394,9 @@ class GroundedTemplateProvider:
         if intent == "history":
             frames = selection.historical
             if window is not None and not frames:
-                span = t["seconds"].format(n=int(window.total_seconds())) if window.total_seconds() < 120 \
-                    else t["minutes"].format(n=int(window.total_seconds() // 60))
+                span = (arabic_window(int(window.total_seconds())) if lang == "ar"
+                        else t["seconds"].format(n=int(window.total_seconds())) if window.total_seconds() < 120
+                        else t["minutes"].format(n=int(window.total_seconds() // 60)))
                 return draft(t["history_window_none"].format(window=span), "medium", "no_history_in_window", [])
             if not frames:
                 return draft(t["history_none"], "high", "no_history", [])
@@ -541,14 +555,17 @@ class GroundedTemplateProvider:
         for d in hits:
             by_pos[position(d.bbox)] = by_pos.get(position(d.bbox), 0) + 1
         pos_text = POSITION_TEXT[lang]
+        singular = display_label(target, "ar")
         head = (
             f"{len(hits)} {target if len(hits) == 1 else plural(target)}" if lang == "en"
-            else f"{display_label(target, 'ar')} ({len(hits)})"
+            else arabic_count(target, len(hits), singular)
         )
         if len(by_pos) == 1:
             items = f"{head} {pos_text[next(iter(by_pos))]}"
         else:
-            parts = [f"{n} {pos_text[p]}" for p, n in sorted(by_pos.items(), key=lambda kv: ("left", "middle", "right").index(kv[0]))]
+            gender = noun_gender(target, singular)
+            parts = [f"{n if lang == 'en' else number_word(n, gender)} {pos_text[p]}"
+                     for p, n in sorted(by_pos.items(), key=lambda kv: ("left", "middle", "right").index(kv[0]))]
             joined = t["sep"].join(parts[:-1]) + t["and"] + parts[-1]
             items = f"{head}: {joined}"
         level: UncertaintyLevel = "low" if min(d.confidence for d in hits) >= self._clear else "medium"
