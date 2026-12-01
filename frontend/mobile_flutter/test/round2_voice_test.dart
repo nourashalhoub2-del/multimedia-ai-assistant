@@ -1,4 +1,6 @@
 // Round 2 (A7): natural on-device voice selection. How it sounds needs a phone test.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,6 +89,58 @@ void main() {
       expect(calls.where((call) => call.method == 'setLanguage').length, 1);
       expect(calls.where((call) => call.method == 'setVoice').length, 1);
     });
+
+    test('a stopped sample cannot retry in a different voice or blacklist the selection', () async {
+      final speaking = Completer<void>();
+      final utterance = Completer<int>();
+      var first = true;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        if (call.method == 'speak' && first) {
+          first = false;
+          speaking.complete();
+          return utterance.future;
+        }
+        if (call.method == 'stop' && speaking.isCompleted && !utterance.isCompleted) {
+          utterance.complete(0); // Android's normal cancellation result.
+        }
+        return switch (call.method) {
+          'getVoices' => _voices,
+          'getDefaultEngine' => 'com.google.android.tts',
+          'getEngines' => ['com.google.android.tts'],
+          _ => 1,
+        };
+      });
+      final playback = AnswerPlayback(preferredVoice: (_) => 'en-us-x-sfg-local');
+      final sample = playback.speakText('First sample.', languageCode: 'en');
+      await speaking.future;
+      await playback.stop();
+      await sample;
+      await Future<void>.delayed(Duration.zero);
+      expect(calls.where((c) => c.method == 'speak'), hasLength(1));
+      await playback.speakText('Next answer.', languageCode: 'en');
+      expect(calls.where((c) => c.method == 'setLanguage'), hasLength(1));
+      expect(calls.where((c) => c.method == 'setVoice'), hasLength(1));
+      expect(calls.where((c) => c.method == 'speak'), hasLength(2));
+    });
+
+    test('an actual voice failure is reported without changing voice and repeating text', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return switch (call.method) {
+          'getVoices' => _voices,
+          'getDefaultEngine' => 'com.google.android.tts',
+          'getEngines' => ['com.google.android.tts'],
+          'speak' => 0,
+          _ => 1,
+        };
+      });
+      await expectLater(AnswerPlayback().speakText('Sample.', languageCode: 'en'), throwsStateError);
+      expect(calls.where((c) => c.method == 'speak'), hasLength(1));
+      expect(calls.where((c) => c.method == 'setLanguage'), hasLength(1));
+    });
   });
 
   testWidgets('Settings lists voices and tests the chosen one', (tester) async {
@@ -102,15 +156,36 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    await openMoreSettings(tester);
-    await scrollAndTap(tester, find.byKey(const Key('settings-voice')));
+    expect(find.byKey(const Key('settings-voice')), findsOneWidget,
+        reason: 'Voice must be available without opening More settings');
+    await scrollAndTap(tester, find.byKey(const Key('settings-voice-test')));
     await scrollAndTap(tester, find.byKey(const Key('settings-voice-en-us-x-sfg-local')));
     expect(preferences.voiceFor('en'), 'en-us-x-sfg-local');
     await scrollAndTap(tester, find.byKey(const Key('settings-voice-test')));
-    expect(catalog.previews, ['en:en-us-x-sfg-local']);
+    expect(catalog.previews, ['en:null', 'en:en-us-x-sfg-local']);
     await scrollAndTap(tester, find.byKey(const Key('settings-voice-automatic')));
     expect(preferences.voiceFor('en'), isNull);
   });
+
+  for (final locale in [const Locale('en'), const Locale('ar')]) {
+    testWidgets('Voice remains expanded with Automatic and Test voice when ${locale.languageCode} has no voices', (tester) async {
+      final catalog = _EmptyCatalog();
+      await tester.pumpWidget(LocaleScope(
+        controller: LocaleController(locale),
+        child: MaterialApp(
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: SettingsScreen(answerPlayback: catalog)),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('settings-voice-automatic')), findsOneWidget);
+      expect(find.byKey(const Key('settings-voice-test')), findsOneWidget);
+      await scrollAndTap(tester, find.byKey(const Key('settings-voice-test')));
+      expect(catalog.previews, ['${locale.languageCode}:null']);
+    });
+  }
 }
 
 class _Catalog extends AnswerPlayback {
@@ -122,4 +197,9 @@ class _Catalog extends AnswerPlayback {
   @override
   Future<void> previewVoice(String languageCode, String? voiceName) async =>
       previews.add('$languageCode:$voiceName');
+}
+
+class _EmptyCatalog extends _Catalog {
+  @override
+  Future<List<TtsVoiceOption>> availableVoices(String languageCode) async => const [];
 }

@@ -9,6 +9,7 @@ import 'livekit_token_client.dart';
 import 'operator_message_receiver.dart';
 import 'operator_messages.dart';
 import 'publisher_consent.dart';
+import '../diagnostics/warning_diagnostics.dart';
 
 /// The LiveKit room/signalling connection failed (network, wrong URL, server down).
 ///
@@ -86,10 +87,13 @@ class LiveKitPublisherController {
     _boundBearer = sessionBearer;
     _setPhase(LiveKitPublisherPhase.fetchingToken);
     _lastError = null;
+    final totalClock = Stopwatch()..start();
+    final tokenClock = Stopwatch()..start();
     final token = await _tokenClient.fetchPublisherToken(
       sessionId: sessionId,
       sessionBearer: sessionBearer,
     );
+    warningDiagnostic('session_start stage=token elapsed_ms=${tokenClock.elapsedMilliseconds}');
     _setPhase(LiveKitPublisherPhase.connecting);
     final publishVideo = LiveKitPublishPlan.publishVideo(consent);
     final publishAudio = LiveKitPublishPlan.publishAudio(consent);
@@ -98,16 +102,23 @@ class LiveKitPublisherController {
     _bindConnectionHandlers(port);
     try {
       try {
+        final connectClock = Stopwatch()..start();
         await port.connect(url: token.livekitUrl, token: token.jwt);
+        warningDiagnostic('session_start stage=livekit_connect elapsed_ms=${connectClock.elapsedMilliseconds}');
       } on Object {
         throw const LiveKitConnectionException();
       }
-      if (publishVideo) {
-        await port.setCameraEnabled(true);
+      Future<void> enableTrack(String stage, Future<void> Function() enable) async {
+        final clock = Stopwatch()..start();
+        await enable();
+        warningDiagnostic('session_start stage=$stage elapsed_ms=${clock.elapsedMilliseconds}');
       }
-      if (publishAudio) {
-        await port.setMicrophoneEnabled(true);
-      }
+      // Capture initialization can overlap; the SDK serializes publication.
+      await Future.wait([
+        if (publishVideo) enableTrack('camera_init_publish', () => port.setCameraEnabled(true)),
+        if (publishAudio) enableTrack('microphone_init_publish', () => port.setMicrophoneEnabled(true)),
+      ]);
+      warningDiagnostic('session_start stage=publisher_ready elapsed_ms=${totalClock.elapsedMilliseconds}');
       _activeConsent = consent;
       _setPhase(LiveKitPublisherPhase.connected);
       _bindOperatorInbox(sessionId, port);

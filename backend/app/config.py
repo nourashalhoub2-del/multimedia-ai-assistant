@@ -385,6 +385,9 @@ class Settings(BaseSettings):
     vision_ocr_enable_mkldnn: bool = Field(default=False, alias="VISION_OCR_ENABLE_MKLDNN")
     vision_ocr_min_confidence: float = Field(default=0.5, alias="VISION_OCR_MIN_CONFIDENCE", ge=0.0, le=1.0)
     vision_step_timeout_seconds: float = Field(default=10.0, alias="VISION_STEP_TIMEOUT_SECONDS", ge=0.5, le=120.0)
+    vision_ocr_frame_timeout_seconds: float = Field(
+        default=2.5, alias="VISION_OCR_FRAME_TIMEOUT_SECONDS", ge=0.1, le=30.0,
+    )
     vision_ocr_first_call_timeout_seconds: float = Field(
         default=30.0,
         alias="VISION_OCR_FIRST_CALL_TIMEOUT_SECONDS",

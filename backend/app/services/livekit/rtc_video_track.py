@@ -120,6 +120,7 @@ class RtcVideoTrackSource(VideoTrackSource):
 
     async def _pump_frames(self) -> None:
         from livekit import rtc
+        first_frame_started = time.monotonic()
 
         sink = self._sink
         if sink is None:
@@ -178,6 +179,9 @@ class RtcVideoTrackSource(VideoTrackSource):
                 await asyncio.sleep(0)
                 now = self._clock()
                 self._metrics["received"] += 1
+                if self._metrics["received"] == 1:
+                    logger.info("session_start stage=rtc_first_frame elapsed_ms=%.2f",
+                                (time.monotonic() - first_frame_started) * 1000)
                 self._last_received = now
                 self._metrics["last_sdk_timestamp_us"] = getattr(event, "timestamp_us", None)
                 self._metrics["receive_width"] = getattr(getattr(event, "frame", None), "width", None)

@@ -79,14 +79,18 @@ class AnswerPlayback implements AnswerPlaybackPort, VoiceCatalog {
       bool useOverride = false}) async {
     if (text.trim().isEmpty) return;
     await _runPlayback((current) async {
+      final setupClock = Stopwatch()..start();
       final tts = _tts ??= FlutterTts();
       await tts.awaitSpeakCompletion(true);
+      if (!current()) return;
       final arabic =
           languageCode.toLowerCase().split(RegExp('[-_]')).first == 'ar';
       await _selectEngineFor(tts, arabic: arabic);
+      if (!current()) return;
       var locale = 'en-US';
       if (arabic) {
         var installed = await _installedArabicLocale(tts);
+        if (!current()) return;
         if (installed == null &&
             _defaultEngine != null &&
             _activeEngine != _defaultEngine) {
@@ -94,40 +98,39 @@ class AnswerPlayback implements AnswerPlaybackPort, VoiceCatalog {
           _activeEngine = _defaultEngine;
           _engineChanged();
           installed = await _installedArabicLocale(tts);
+          if (!current()) return;
         }
         if (installed == null) throw ArabicVoiceUnavailable();
         locale = installed;
       }
       if (_activeLocale != locale) {
         var result = await tts.setLanguage(locale);
+        if (!current()) return;
         if (result != 1 && _defaultEngine != null && _activeEngine != _defaultEngine) {
           await tts.setEngine(_defaultEngine!);
           _activeEngine = _defaultEngine;
           _engineChanged();
           result = await tts.setLanguage(locale);
+          if (!current()) return;
         }
         if (result != 1) throw StateError('tts_locale_unavailable');
         _activeLocale = locale;
         _appliedVoice.clear();
       }
       final language = arabic ? 'ar' : 'en';
-      final voice = await _applyVoice(tts, language,
+      await _applyVoice(tts, language,
           wanted: useOverride ? voiceOverride : preferredVoice?.call(language));
+      if (!current()) return;
       await _applyProsody(tts);
       if (!current()) return;
+      warningDiagnostic('tts_ready elapsed_ms=${setupClock.elapsedMilliseconds}');
       // Let the engine carry intonation across ordinary sentences.
       for (final sentence in speechChunks(text)) {
         if (!current()) return;
-        var result = await tts.speak(sentence);
-        if (result != 1 && voice != null) {
-          // A chosen voice may need data/network the phone lacks: fall back
-          // to the language's default voice instead of staying silent.
-          warningDiagnostic('tts_voice_failed name=${voice.name} using_default_voice');
-          _voiceFailed.add(voice.name);
-          _appliedVoice.remove(language);
-          await tts.setLanguage(locale);
-          result = await tts.speak(sentence);
-        }
+        final result = await tts.speak(sentence);
+        // Android returns 0 when stop() interrupts an utterance. That belongs
+        // to the cancelled request, and must not restart it in another voice.
+        if (!current()) return;
         if (result != 1) throw StateError('tts_playback_failed');
       }
     });
@@ -135,7 +138,6 @@ class AnswerPlayback implements AnswerPlaybackPort, VoiceCatalog {
 
   final Map<String, List<TtsVoiceOption>> _voices = {};
   final Map<String, String> _appliedVoice = {};
-  final Set<String> _voiceFailed = {};
   bool _prosodySet = false;
   String? _activeLocale;
 
@@ -159,21 +161,16 @@ class AnswerPlayback implements AnswerPlaybackPort, VoiceCatalog {
 
   /// Sets the chosen voice, else the most natural one. Logs the choice.
   Future<TtsVoiceOption?> _applyVoice(FlutterTts tts, String language, {String? wanted}) async {
-    final voices = (await _voicesFor(tts, language))
-        .where((v) => !_voiceFailed.contains(v.name)).toList();
+    final voices = await _voicesFor(tts, language);
     if (voices.isEmpty) return null;
     final voice = voices.firstWhere((v) => v.name == wanted, orElse: () => automaticVoice(voices));
     if (_appliedVoice[language] == voice.name) return voice;
-    try {
-      await tts.setVoice(voice.asMap);
-      _appliedVoice[language] = voice.name;
-      warningDiagnostic('tts_voice_selected language=$language name=${voice.name} '
-          'locale=${voice.locale} score=${voice.score} '
-          '${wanted == null ? 'automatic' : 'user_choice'}');
-      return voice;
-    } on Object {
-      return null;
-    }
+    if (await tts.setVoice(voice.asMap) != 1) throw StateError('tts_voice_unavailable');
+    _appliedVoice[language] = voice.name;
+    warningDiagnostic('tts_voice_selected language=$language name=${voice.name} '
+        'locale=${voice.locale} score=${voice.score} '
+        '${wanted == null ? 'automatic' : 'user_choice'}');
+    return voice;
   }
 
   Future<void> _applyProsody(FlutterTts tts) async {

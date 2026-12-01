@@ -89,6 +89,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: AppSpace.l),
         const _LanguagePanel(),
         const SizedBox(height: AppSpace.m),
+        _Panel(children: [
+          _VoicePanel(preferences: _preferences, playback: widget.answerPlayback),
+        ]),
+        const SizedBox(height: AppSpace.m),
         _DisplaySection(preferences: _preferences),
         const SizedBox(height: AppSpace.m),
         _Section(
@@ -135,8 +139,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _MoreDisplaySection(preferences: _preferences),
                 const SizedBox(height: AppSpace.m),
                 _WarningOptionsSection(preferences: _preferences),
-                const SizedBox(height: AppSpace.m),
-                _VoicePanel(preferences: _preferences, playback: widget.answerPlayback),
                 const SizedBox(height: AppSpace.m),
                 _PrivacySection(permissions: _permissions),
                 const SizedBox(height: AppSpace.m),
@@ -432,6 +434,8 @@ class _VoicePanelState extends State<_VoicePanel> {
     return playback is VoiceCatalog ? playback as VoiceCatalog : null;
   }
 
+  // Default controls are visible immediately. Enumerate installed voices only
+  // after interaction, so an offstage Settings tab never starts the TTS engine.
   bool _open = false;
 
   @override
@@ -466,6 +470,11 @@ class _VoicePanelState extends State<_VoicePanel> {
     if (catalog == null) return;
     setState(() => _testing = true);
     try {
+      if (_loadedFor != language) {
+        _loadedFor = language;
+        await _load(language);
+        if (!mounted) return;
+      }
       await catalog.previewVoice(language, widget.preferences.voiceFor(language));
     } on Object {
       // The sample simply does not play; the choice is still saved.
@@ -484,6 +493,7 @@ class _VoicePanelState extends State<_VoicePanel> {
       listenable: widget.preferences,
       builder: (context, _) => ExpansionTile(
         key: const Key('settings-voice'),
+        initiallyExpanded: true,
         tilePadding: EdgeInsetsDirectional.zero,
         title: Semantics(
           header: true,
@@ -497,6 +507,13 @@ class _VoicePanelState extends State<_VoicePanel> {
         expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(l10n.settingsVoiceHint, style: theme.textTheme.bodyMedium),
+          const SizedBox(height: AppSpace.s),
+          OutlinedButton.icon(
+            key: const Key('settings-voice-test'),
+            onPressed: _catalog == null || _testing ? null : withEasyTick(() => unawaited(_test(language))),
+            icon: const Icon(Icons.record_voice_over_outlined),
+            label: Text(l10n.settingsVoiceTest),
+          ),
           // "Automatic" is available at once; the phone's voices are added
           // when the TTS engine has listed them (no spinner to wait on).
           ...[
@@ -528,13 +545,6 @@ class _VoicePanelState extends State<_VoicePanel> {
             if (voices != null && voices.isEmpty)
               Text(l10n.settingsVoiceNone, style: theme.textTheme.bodySmall),
           ],
-          const SizedBox(height: AppSpace.s),
-          OutlinedButton.icon(
-            key: const Key('settings-voice-test'),
-            onPressed: _catalog == null || _testing ? null : withEasyTick(() => unawaited(_test(language))),
-            icon: const Icon(Icons.record_voice_over_outlined),
-            label: Text(l10n.settingsVoiceTest),
-          ),
         ],
       ),
     );

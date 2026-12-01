@@ -166,7 +166,7 @@ class FrameIngestionService:
         return self._alerts.door_assessment(session_id, captured_at, bbox)
 
     def preview_ingest(self, *, session_id, image_bytes, content_type, captured_at) -> None:
-        """Cheap live lane: one decoder at a time, no detector/OCR/CLIP calls."""
+        """Bounded live lane: fresh CPU ONNX boxes, independently of OCR/CLIP."""
         if self._vlm_frame_cache is None or not self._preview_slot.acquire(blocking=False):
             return
         try:
@@ -178,6 +178,10 @@ class FrameIngestionService:
                 captured_at=captured_at, image_bytes=image_bytes, declared_mime=content_type,
                 preview_only=True, should_continue=lambda: self._still_consented(session_id),
             )
+            if "detection" in result.timings_ms:
+                latency = getattr(self._runtime, "latency", None)
+                if latency is not None:
+                    latency.add({"live_detection": result.timings_ms["detection"]})
             # Live consent can change while decoding, independently of camera consent.
             if self._registry.media_snapshot(session_id).consent.live_stream:
                 self._publish_current(session_id, result)
@@ -590,6 +594,10 @@ class FrameIngestionService:
                     )
                     processed_at = self._clock()
                     self._require_camera_consent(session_id)
+                    if run.status != "ok":
+                        return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (),
+                                               processed_at=processed_at,
+                                               reason_code="ocr_busy" if run.issue == "timeout" else "ocr_not_available")
                     if (processed_at - evidence.captured_at) > SelectionPolicy().current_window:
                         return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (),
                                                processed_at=processed_at, reason_code="ocr_expired")

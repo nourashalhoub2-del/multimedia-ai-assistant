@@ -138,6 +138,10 @@ class VisionRuntime:
         )
         self._decoder_status = ComponentStatus("pillow", "not_loaded")
         self._executor = InferenceExecutor(max_workers=settings.frame_max_concurrent)
+        self._live_executor = InferenceExecutor(max_workers=1) if (
+            settings.livekit_frame_sampler_enabled and settings.vision_detector == "yolo_onnx"
+            and settings.vision_device == "cpu"
+        ) else None
 
     @property
     def limits(self) -> ImageLimits:
@@ -203,6 +207,21 @@ class VisionRuntime:
                 self._close_providers(self._pipeline)
                 self._pipeline = None
         self._executor.shutdown()
+        if self._live_executor is not None:
+            self._live_executor.shutdown()
+
+    def warmup(self) -> dict[str, float]:
+        """Real local inference before readiness; synthetic pixels never enter a session."""
+        from app.services.vision.warmup import warmup_pipeline
+        started = time.perf_counter()
+        pipeline = self.pipeline()
+        loaded_ms = round((time.perf_counter() - started) * 1000, 2)
+        logger.info("vision_warmup_complete stage=model_load elapsed_ms=%.2f", loaded_ms)
+        timings = warmup_pipeline(pipeline)
+        timings["model_load"] = loaded_ms
+        timings["total"] = round((time.perf_counter() - started) * 1000, 2)
+        logger.info("vision_warmup_complete stage=total elapsed_ms=%.2f", timings["total"])
+        return timings
 
     # ----- construction -------------------------------------------------------------
 
@@ -226,6 +245,8 @@ class VisionRuntime:
             ),
             max_side=s.vision_max_side,
             step_timeout_seconds=s.vision_step_timeout_seconds,
+            ocr_frame_timeout_seconds=s.vision_ocr_frame_timeout_seconds,
+            live_detection_executor=self._live_executor,
             ocr_first_call_timeout_seconds=s.vision_ocr_first_call_timeout_seconds,
             executor=self._executor,
             quality_fn=quality_fn,
@@ -295,7 +316,11 @@ class VisionRuntime:
         try:
             from app.services.vision.adapters import PaddleOcrEngine
 
-            ocr = PaddleOcrEngine(
+            engine_factory = PaddleOcrEngine
+            if s.livekit_frame_sampler_enabled:
+                from app.services.vision.ocr_process import ProcessOcrEngine
+                engine_factory = partial(ProcessOcrEngine, frame_timeout=s.vision_ocr_frame_timeout_seconds)
+            ocr = engine_factory(
                 language=s.vision_ocr_language,
                 det_model_dir=s.vision_ocr_det_model_dir,
                 rec_model_dir=s.vision_ocr_rec_model_dir,

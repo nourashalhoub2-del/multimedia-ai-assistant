@@ -146,7 +146,11 @@ class _CameraScreenState extends State<CameraScreen>
       widget.answerPlayback ?? AnswerPlayback();
   late final bool _ownsAnswerPlayback = widget.answerPlayback == null;
   late final VoiceQuestionController _voice =
-      widget.voiceController ?? VoiceQuestionController();
+      widget.voiceController ?? VoiceQuestionController(
+        playback: _answerPlayback,
+        useDeviceSpeech: true,
+        canPlay: () => mounted && widget.isActive,
+      );
   late final bool _ownsVoiceController = widget.voiceController == null;
   late final AppPreferences _preferences =
       widget.preferences ?? AppPreferences();
@@ -163,9 +167,7 @@ class _CameraScreenState extends State<CameraScreen>
     haptics: _warningHaptics,
     sounds: _warningSoundOutput,
     translateLabel: _labelLocalizer.translate,
-    audioBusy: () => _voice.isPlaying || _readTextInFlight || _describeInFlight ||
-        _voice.state.phase == VoiceQuestionPhase.recording ||
-        _voice.state.phase == VoiceQuestionPhase.thinking,
+    audioBusy: () => !widget.isActive || _voice.isBusy || _readTextInFlight || _describeInFlight,
   );
   late final DetectorLabelLocalizer _labelLocalizer =
       widget.labelLocalizer ?? DetectorLabelLocalizer();
@@ -209,6 +211,11 @@ class _CameraScreenState extends State<CameraScreen>
   bool _streamingConsent = false;
   bool _imageStorageConsent = false;
   int _operation = 0;
+  Stopwatch? _sessionStartClock;
+  bool _firstObservationLogged = false;
+  bool _firstBoxesLogged = false;
+  int _capabilitiesRequest = 0;
+  bool _startRequestInFlight = false;
 
   void _setOwnerSession(OwnerSession? next) {
     if (identical(_ownerSession, next)) return;
@@ -268,6 +275,19 @@ class _CameraScreenState extends State<CameraScreen>
       if (mounted) setState(() {});
     } on Object {
       // English detector labels remain available if the optional map cannot load.
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant CameraScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive && !widget.isActive) {
+      // The session and helper inbox stay alive, but Settings owns speech while
+      // it is visible. In particular, a voice preview must not be interrupted.
+      unawaited(_answerPlayback.stop());
+      unawaited(_warningSoundOutput.stop());
+    } else if (!oldWidget.isActive && widget.isActive) {
+      _resumeQueuedWarnings();
     }
   }
 
@@ -396,6 +416,14 @@ class _CameraScreenState extends State<CameraScreen>
     _observationExpiry?.cancel();
     if (observation != null && !freshOverlayObservation(observation, DateTime.now())) observation = null;
     final current = observation;
+    if (current != null && !_firstObservationLogged && _sessionStartClock != null) {
+      _firstObservationLogged = true;
+      warningDiagnostic('session_start stage=first_observation elapsed_ms=${_sessionStartClock!.elapsedMilliseconds} detections=${current.detections.length}');
+    }
+    if (current != null && current.detections.isNotEmpty && !_firstBoxesLogged && _sessionStartClock != null) {
+      _firstBoxesLogged = true;
+      warningDiagnostic('session_start stage=first_boxes elapsed_ms=${_sessionStartClock!.elapsedMilliseconds} capture_age_ms=${DateTime.now().toUtc().difference(current.capturedAt).inMilliseconds}');
+    }
     if (current != null) {
       final remaining = current.capturedAt.add(liveOverlayMaxAge).difference(DateTime.now().toUtc());
       _observationExpiry = Timer(remaining.isNegative ? Duration.zero : remaining, () {
@@ -420,7 +448,7 @@ class _CameraScreenState extends State<CameraScreen>
       observation.ocrLines.map((line) => line.text),
       now,
     );
-    if (!mounted || !_announceObjects || (labels.isEmpty && texts.isEmpty)) {
+    if (!mounted || !widget.isActive || !_announceObjects || (labels.isEmpty && texts.isEmpty)) {
       return;
     }
     // Don't interrupt an answer or a text reading that is still being spoken.
@@ -468,7 +496,8 @@ class _CameraScreenState extends State<CameraScreen>
         if (!mounted || !identical(_ownerSession, owner)) return;
         if (attempt < 2) await Future<void>.delayed(const Duration(milliseconds: 250));
       }
-      if (!mounted || !identical(_ownerSession, owner)) return;
+      warningDiagnostic('read_text_ready elapsed_ms=${started.elapsedMilliseconds} pending=${reading.isPending} lines=${reading.lines.length}');
+      if (!mounted || !widget.isActive || !identical(_ownerSession, owner)) return;
       final lines = reading.lines
           .where(
             (line) => line.text.trim().length >= 2 && line.confidence >= 0.5,
@@ -498,6 +527,7 @@ class _CameraScreenState extends State<CameraScreen>
           }
         }
         for (final group in groups) {
+          if (!mounted || !widget.isActive || !identical(_ownerSession, owner)) return;
           await _answerPlayback.speakText(
             group.value.join(' '),
             languageCode: group.key,
@@ -505,7 +535,7 @@ class _CameraScreenState extends State<CameraScreen>
         }
       }
     } on Object {
-      if (mounted) {
+      if (mounted && widget.isActive && identical(_ownerSession, owner)) {
         await _answerPlayback.speakText(
           Localizations.localeOf(context).languageCode == 'ar'
               ? 'لا أستطيع قراءة أي نص الآن.'
@@ -520,9 +550,10 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   Future<void> _loadServerCapabilities() async {
+    final request = ++_capabilitiesRequest;
     try {
       final caps = await _capabilitiesClient.fetch();
-      if (!mounted) return;
+      if (!mounted || request != _capabilitiesRequest) return;
       setState(() {
         _capabilities = caps;
         _capabilitiesFailure = null;
@@ -536,13 +567,14 @@ class _CameraScreenState extends State<CameraScreen>
         liveStream: caps.liveStreamingEnabled,
         imageStorage: caps.imageStorageEnabled,
       );
-      warningDiagnostic('capabilities alerts=${caps.proactiveAlertsEnabled}');
+      warningDiagnostic('capabilities alerts=${caps.proactiveAlertsEnabled} streaming=${caps.liveStreamingEnabled}');
       final owner = _ownerSession;
       if (owner != null && _phase == _CameraPhase.active && _streamingConsent) {
         _startAlertPolling(owner);
       }
     } on CapabilitiesException catch (error) {
-      if (!mounted) return;
+      if (!mounted || request != _capabilitiesRequest) return;
+      warningDiagnostic('capabilities_failed reason=${error.failure.name}');
       setState(() {
         _capabilities = null;
         _capabilitiesFailure = error.failure;
@@ -552,7 +584,8 @@ class _CameraScreenState extends State<CameraScreen>
       });
       _permissions.setAvailability(liveStream: false, imageStorage: false);
     } on Object {
-      if (!mounted) return;
+      if (!mounted || request != _capabilitiesRequest) return;
+      warningDiagnostic('capabilities_failed reason=unexpected_response');
       setState(() {
         _capabilities = null;
         _capabilitiesFailure = CapabilitiesFailure.unavailable;
@@ -608,6 +641,9 @@ class _CameraScreenState extends State<CameraScreen>
     }
 
     final operation = ++_operation;
+    _sessionStartClock = Stopwatch()..start();
+    _firstObservationLogged = false;
+    _firstBoxesLogged = false;
     setState(() {
       _phase = _CameraPhase.starting;
       _sessionFailure = null;
@@ -623,7 +659,9 @@ class _CameraScreenState extends State<CameraScreen>
         liveStream: _streamingConsent,
         imageStorage: _imageStorageConsent,
       );
+      final createClock = Stopwatch()..start();
       owner = await _sessionGateway.create(consent);
+      warningDiagnostic('session_start stage=create_session elapsed_ms=${createClock.elapsedMilliseconds}');
       if (!_isCurrent(operation)) {
         await _closeOwnerSession(owner);
         return;
@@ -648,6 +686,7 @@ class _CameraScreenState extends State<CameraScreen>
         }
         _session = candidate;
         await candidate.initialize();
+        warningDiagnostic('session_start stage=local_camera_ready elapsed_ms=${_sessionStartClock!.elapsedMilliseconds}');
         if (!_isCurrent(operation)) {
           if (identical(_session, candidate)) {
             _session = null;
@@ -660,6 +699,7 @@ class _CameraScreenState extends State<CameraScreen>
         return;
       }
       setState(() => _phase = _CameraPhase.active);
+      warningDiagnostic('session_start stage=session_ready elapsed_ms=${_sessionStartClock!.elapsedMilliseconds}');
       _permissions.activeImageStorageHandler = _updateImageStorage;
       if (streamViaLiveKit) {
         _holdWakeLock();
@@ -792,24 +832,28 @@ class _CameraScreenState extends State<CameraScreen>
   /// Start: the first time, the permission sheet asks for each permission;
   /// afterwards the remembered choices are used (editable in Settings).
   Future<void> _onStartPressed() async {
-    if (_phase == _CameraPhase.starting) return;
-    assistTick(_preferences.easyMode);
-    if (!_permissions.confirmed) {
-      final started = await showConsentSheet(
-        context,
-        permissions: _permissions,
-      );
-      if (!started || !mounted) return;
+    if (_phase == _CameraPhase.starting || _startRequestInFlight) return;
+    _startRequestInFlight = true;
+    try {
+      assistTick(_preferences.easyMode);
+      if (_capabilities == null || _capabilitiesFailure != null) {
+        await _loadServerCapabilities();
+        if (!mounted || !widget.isActive) return;
+      }
+      if (!_permissions.confirmed) {
+        final started = await showConsentSheet(context, permissions: _permissions);
+        if (!started || !mounted) return;
+      }
+      setState(() {
+        _cameraConsent = true;
+        _microphoneConsent = _permissions.microphone;
+        _streamingConsent = _permissions.liveStream && _canOfferLiveStreaming;
+        _imageStorageConsent = _permissions.imageStorage && _capabilities?.imageStorageEnabled == true;
+      });
+      await _startPreview();
+    } finally {
+      _startRequestInFlight = false;
     }
-    setState(() {
-      _cameraConsent = true;
-      _microphoneConsent = _permissions.microphone;
-      _streamingConsent = _permissions.liveStream && _canOfferLiveStreaming;
-      _imageStorageConsent =
-          _permissions.imageStorage &&
-          _capabilities?.imageStorageEnabled == true;
-    });
-    await _startPreview();
   }
 
   bool get _speakEverything =>
@@ -873,6 +917,7 @@ class _CameraScreenState extends State<CameraScreen>
     await _warningSoundOutput.stop();
     await _answerPlayback.stop();
     try {
+      final started = Stopwatch()..start();
       final text = await _describer.describe(
         owner,
         l10n: answerL10n,
@@ -880,6 +925,7 @@ class _CameraScreenState extends State<CameraScreen>
         observationNow: () => _latestObservation,
         labelText: (label) => _labelLocalizer.translate(label, language),
       );
+      warningDiagnostic('describe_ready elapsed_ms=${started.elapsedMilliseconds} has_answer=${text != null}');
       if (!mounted || !identical(_ownerSession, owner)) return;
       final shown = text ?? l10n.describeFailed;
       final shownLanguage = text == null ? uiLanguage : language;
@@ -890,7 +936,7 @@ class _CameraScreenState extends State<CameraScreen>
           language: shownLanguage,
         ),
       );
-      if (_speakEverything) {
+      if (_speakEverything && widget.isActive) {
         await _answerPlayback.speakText(shown, languageCode: shownLanguage);
       }
     } finally {

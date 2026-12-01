@@ -44,6 +44,26 @@ void main() {
     ),
   );
 
+  for (final language in ['en', 'ar']) {
+    test('selected device $language voice skips server synthesis and ignores returned server audio', () async {
+      final playback = _FakePlayback();
+      final client = _FakeClient(answer: VoiceAnswer(
+        transcript: 'question', answerText: 'Answer.', language: language,
+        speechWavBase64: 'AA==',
+      ));
+      final controller = VoiceQuestionController.test(
+        recorder: _FakeRecorder(), client: client, playback: playback,
+        useDeviceSpeech: true,
+      );
+      controller.setPlaybackConsent(true);
+      await controller.startRecording(sessionWithMic);
+      await controller.stopAndSubmit(sessionWithMic, language);
+      expect(client.lastSpeak, isFalse);
+      expect(playback.wavCalls, 0);
+      expect(playback.spoken, ['$language:Answer.']);
+      await controller.dispose();
+    });
+  }
   test('blocks recording without microphone consent', () async {
     final recorder = _FakeRecorder();
     final controller = VoiceQuestionController.test(
@@ -187,8 +207,12 @@ void main() {
       );
       await Future<void>.delayed(Duration.zero);
       expect(controller.state.phase, VoiceQuestionPhase.thinking);
+      expect(controller.isBusy, isTrue);
+      await controller.stopAndSubmit(sessionWithMic, 'en', speak: false);
+      expect(client.calls, 1, reason: 'a repeated submit must not queue duplicate inference');
       client.complete();
       await submission;
+      expect(controller.isBusy, isFalse);
 
       expect(
         states,
@@ -202,6 +226,27 @@ void main() {
       expect(controller.state.lastAnswer?.answerText, 'bottle');
     },
   );
+
+  test('an answer arriving while Settings owns audio remains silent', () async {
+    final client = _BlockingClient();
+    final playback = _FakePlayback();
+    var active = true;
+    final controller = VoiceQuestionController.test(
+      recorder: _FakeRecorder(), client: client, playback: playback,
+      useDeviceSpeech: true, canPlay: () => active,
+    );
+    controller.setPlaybackConsent(true);
+    await controller.startRecording(sessionWithMic);
+    final pending = controller.stopAndSubmit(sessionWithMic, 'en');
+    await Future<void>.delayed(Duration.zero);
+    active = false;
+    client.complete();
+    await pending;
+    expect(controller.state.lastAnswer?.answerText, 'bottle');
+    expect(playback.spoken, isEmpty);
+    expect(controller.isBusy, isFalse);
+    await controller.dispose();
+  });
 
   testWidgets(
     'panel shows listening indicator, thinking, transcript, and config error',
@@ -374,6 +419,7 @@ class _FakeClient extends VoiceQuestionClient {
   List<int>? lastWav;
   String? lastSttLanguage;
   String? lastAnswerLanguage;
+  bool? lastSpeak;
 
   @override
   Future<VoiceAnswer> askWithWav(
@@ -386,6 +432,7 @@ class _FakeClient extends VoiceQuestionClient {
     lastWav = wavBytes;
     lastSttLanguage = sttLanguageCode;
     lastAnswerLanguage = answerLanguageCode;
+    lastSpeak = speak;
     return answer;
   }
 }
@@ -394,6 +441,7 @@ class _BlockingClient extends VoiceQuestionClient {
   _BlockingClient() : super(apiBaseUrl: 'http://127.0.0.1:8000/api/v1/');
 
   final Completer<VoiceAnswer> _answer = Completer<VoiceAnswer>();
+  int calls = 0;
 
   void complete() => _answer.complete(
     const VoiceAnswer(
@@ -410,7 +458,10 @@ class _BlockingClient extends VoiceQuestionClient {
     required String sttLanguageCode,
     String answerLanguageCode = 'en',
     bool speak = true,
-  }) => _answer.future;
+  }) {
+    calls++;
+    return _answer.future;
+  }
 }
 
 class _FakePlayback implements AnswerPlaybackPort {
@@ -418,12 +469,13 @@ class _FakePlayback implements AnswerPlaybackPort {
 
   final bool failSpeak;
   final List<String> spoken = [];
+  int wavCalls = 0;
 
   @override
   bool get isPlaying => false;
 
   @override
-  Future<void> playWav(Uint8List wav) async {}
+  Future<void> playWav(Uint8List wav) async { wavCalls++; }
 
   @override
   Future<void> speakText(String text, {required String languageCode}) async {

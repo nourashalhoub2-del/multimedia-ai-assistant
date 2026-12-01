@@ -42,7 +42,7 @@ from app.schemas.evidence import (
     OcrLine,
 )
 from app.schemas.sessions import ConsentRecord
-from app.services.inference_gate import heavy_inference
+from app.services.inference_gate import InferenceBusy, heavy_inference
 from app.services.vision.image_validation import (
     ImageLimits,
     ImageValidationError,
@@ -153,6 +153,9 @@ class VisionPipeline:
     clock: Callable[[], datetime] = utc_now
     # Per-step inference timeout in seconds (None = run inline, no timeout).
     step_timeout_seconds: float | None = None
+    ocr_frame_timeout_seconds: float | None = None
+    live_detection_executor: InferenceExecutor | None = None
+    _detector_lock: Any = field(default_factory=threading.Lock, repr=False)
     executor: InferenceExecutor | None = None
     quality_fn: Callable[[DecodedImage], Any] | None = None
     embedder: EmbeddingProvider | None = None
@@ -243,7 +246,15 @@ class VisionPipeline:
             return partial
 
         if preview_only:
-            return publish()  # validate/decode/quality only; never heavy inference
+            if self.live_detection_executor is not None:
+                issues: list[str] = []
+                detections, run = self._detect(decoded, issues, live=True)
+                timings["detection"] = run.latency_ms or 0.0
+                evidence = evidence.model_copy(update={
+                    "detections": detections,
+                    "provenance": evidence.provenance.model_copy(update={"detection": run}),
+                })
+            return publish()  # live boxes only; OCR/CLIP use the retained-frame worker
         if on_current_frame is not None:
             publish()
 
@@ -264,7 +275,7 @@ class VisionPipeline:
         if on_current_frame is not None:
             publish()
         if run_ocr:
-            ocr_lines, ocr_run = self._read(analysis_image, issues)
+            ocr_lines, ocr_run = self._read(analysis_image, issues, frame_budget=True)
         else:
             ocr_lines = []
             ocr_run = AnalysisRun(
@@ -357,13 +368,20 @@ class VisionPipeline:
         stage: str = "vision",
         timeout_seconds: float | None = None,
     ) -> Any:
-        # Task 45: heavy model calls are serialised process-wide (inference_gate);
-        # time spent queued counts towards the step timeout.
-        def gated(*call_args: Any) -> Any:
-            with heavy_inference(stage):
-                return fn(*call_args)
-
         timeout = self.step_timeout_seconds if timeout_seconds is None else timeout_seconds
+        deadline = time.monotonic() + timeout if timeout is not None else None
+        # A timed-out worker waiting for the gate must never start stale work.
+        def gated(*call_args: Any) -> Any:
+            remaining = (0.0 if stage == "door_crop" else
+                         None if deadline is None else max(0.0, deadline - time.monotonic()))
+            try:
+                with heavy_inference(stage, timeout_seconds=remaining):
+                    if deadline is not None and time.monotonic() >= deadline:
+                        raise StepTimeout()
+                    return fn(*call_args)
+            except InferenceBusy as exc:
+                raise StepTimeout() from exc
+
         if self.executor is None or timeout is None:
             return gated(*args)
         return self.executor.run(gated, *args, timeout=timeout)
@@ -380,7 +398,7 @@ class VisionPipeline:
             return self.ocr_first_call_timeout_seconds
         return max(self.step_timeout_seconds, self.ocr_first_call_timeout_seconds)
 
-    def _detect(self, decoded, issues: list[str]) -> tuple[list[ObjectDetection], AnalysisRun]:
+    def _detect(self, decoded, issues: list[str], *, live: bool = False) -> tuple[list[ObjectDetection], AnalysisRun]:
         if self.detector is None:
             issues.append("detector_not_configured")
             return [], AnalysisRun(provider="none", status="unavailable")
@@ -391,7 +409,17 @@ class VisionPipeline:
         )
         started = time.perf_counter()
         try:
-            raw = self._invoke(self.detector.detect, decoded, stage="detection")
+            def detect(image):
+                # The same ONNX session is shared by live and retained frames.
+                # Never run two detector calls concurrently.
+                with self._detector_lock:
+                    return self.detector.detect(image)
+            if live and self.live_detection_executor is not None:
+                # CPU ONNX only (selected by the factory). Its small, bounded
+                # lane does not queue behind Paddle/CLIP's heavy-model gate.
+                raw = self.live_detection_executor.run(detect, decoded, timeout=2.0)
+            else:
+                raw = self._invoke(detect, decoded, stage="detection")
             result = normalize_detections(
                 raw,
                 allowed_labels=self.detector.labels,
@@ -416,7 +444,7 @@ class VisionPipeline:
             return [], AnalysisRun(status="failed", issue="error", latency_ms=_ms(started), **run)
         return result, AnalysisRun(status="ok", latency_ms=_ms(started), **run)
 
-    def _read(self, decoded, issues: list[str]) -> tuple[list[OcrLine], AnalysisRun]:
+    def _read(self, decoded, issues: list[str], *, frame_budget: bool = False) -> tuple[list[OcrLine], AnalysisRun]:
         if self.ocr is None:
             issues.append("ocr_not_configured")
             return [], AnalysisRun(provider="none", status="unavailable")
@@ -431,12 +459,17 @@ class VisionPipeline:
             return [], AnalysisRun(status="unavailable", issue="language_unsupported", **run)
         started = time.perf_counter()
         try:
+            timeout = (self.ocr_frame_timeout_seconds if frame_budget
+                       and self.ocr_frame_timeout_seconds is not None else self._ocr_timeout())
+            def read(image, languages):
+                bounded = getattr(self.ocr, "read_with_timeout", None)
+                return bounded(image, languages, timeout=timeout) if callable(bounded) else self.ocr.read(image, languages)
             raw = self._invoke(
-                self.ocr.read,
+                read,
                 decoded,
                 self.ocr_config.languages,
                 stage="ocr",
-                timeout_seconds=self._ocr_timeout(),
+                timeout_seconds=timeout,
             )
             result = normalize_ocr(
                 raw, width=decoded.width, height=decoded.height, config=self.ocr_config

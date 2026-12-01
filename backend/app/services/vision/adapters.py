@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -259,6 +260,24 @@ class PaddleOcrEngine:
         if self._secondary is not None:
             self.languages |= {self._secondary_language}
             self.model_version += f"+{secondary.name}:shared-detector"
+
+    def warmup(self, image: DecodedImage) -> dict[str, float]:
+        """Exercise detection + primary recognition and the AR recognizer even
+        when a synthetic page happens to produce no text boxes."""
+        bgr = _to_array(image)[:, :, ::-1].copy()
+        started = time.perf_counter()
+        if self._v3:
+            list(self._engine.predict(bgr))
+        else:
+            self._engine.ocr(bgr, cls=True)
+        timings = {self._language: (time.perf_counter() - started) * 1000}
+        if self._secondary is not None:
+            started = time.perf_counter()
+            list(self._secondary.predict([bgr[150:235, 25:615].copy()], batch_size=1))
+            timings[self._secondary_language] = (time.perf_counter() - started) * 1000
+        for language, elapsed in timings.items():
+            logger.info("vision_warmup_ocr language=%s elapsed_ms=%.2f", language, elapsed)
+        return timings
 
     def read(self, image: DecodedImage, languages: frozenset[str]) -> list[RawOcrLine]:
         if languages - self.languages:

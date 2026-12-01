@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -83,9 +84,16 @@ class _Capabilities implements JsonGetTransport {
   _Capabilities({required this.streaming});
 
   final bool streaming;
+  int failures = 0;
+  int calls = 0;
+  Completer<(int, Object?)>? firstPending;
 
   @override
-  Future<(int, Object?)> get(Uri uri) async => (
+  Future<(int, Object?)> get(Uri uri) async {
+    calls++;
+    if (calls == 1 && firstPending != null) return firstPending!.future;
+    if (failures > 0) { failures--; return (503, <String, Object?>{}); }
+    return (
     200,
     {
       'frame_ingestion_enabled': false,
@@ -101,6 +109,7 @@ class _Capabilities implements JsonGetTransport {
       'text_to_speech': {'provider': 'none', 'state': 'not_configured'},
     },
   );
+  }
 }
 
 class _FakeWakeLock implements ScreenWakeLock {
@@ -224,6 +233,7 @@ class _Harness {
 
   final bool streaming;
   final FakeLiveKitRoomPort room;
+  late final capabilities = _Capabilities(streaming: streaming);
   final gateway = _FakeCameraGateway();
   final _FakeOwnerSessionGateway sessions;
   final wakeLock = _FakeWakeLock();
@@ -268,7 +278,7 @@ class _Harness {
     liveKitPublisher: publisher,
     capabilitiesClient: CapabilitiesClient(
       baseUrl: 'http://192.0.2.10:8000/api/v1/',
-      transport: _Capabilities(streaming: streaming),
+      transport: capabilities,
     ),
     wakeLock: wakeLock,
     sessionDataClient: detections,
@@ -388,6 +398,29 @@ void main() {
   }
 
   group('session controls match the mode', () {
+    testWidgets('Start retries capabilities after backend warm-up', (tester) async {
+      final h = _Harness(streaming: true);
+      h.capabilities.failures = 1;
+      await _pump(tester, h);
+      await _startStreaming(tester);
+      expect(h.capabilities.calls, 2);
+      expect(h.publisher.isConnected, isTrue);
+      await _tap(tester, const Key('camera-stop'));
+    });
+
+    testWidgets('a late startup failure cannot disable recovered streaming', (tester) async {
+      final h = _Harness(streaming: true);
+      final pending = Completer<(int, Object?)>();
+      h.capabilities.firstPending = pending;
+      await _pump(tester, h);
+      await _tap(tester, const Key('camera-start'));
+      pending.complete((503, <String, Object?>{}));
+      await _settle(tester);
+      final choice = tester.widget<CheckboxListTile>(find.byKey(const Key('camera-consent-streaming')));
+      expect(choice.onChanged, isNotNull);
+      expect(h.capabilities.calls, 2);
+    });
+
     testWidgets('local-only server keeps streaming unavailable', (
       tester,
     ) async {
@@ -511,6 +544,38 @@ void main() {
       expect(h.detections.calls, callsAfterStop);
     },
   );
+
+  testWidgets('Settings silences background speech while retaining helper delivery', (tester) async {
+    final h = _Harness(streaming: true);
+    await _pump(tester, h);
+    await _startStreaming(tester);
+    h.preferences.setAnnounceObjects(true);
+    Widget app(bool active) => MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: h.screen(isActive: active)),
+    );
+    final stops = h.playback.stopCalls;
+    await tester.pumpWidget(app(false));
+    await _settle(tester);
+    expect(h.playback.stopCalls, greaterThan(stops));
+    h.playback.spoken.clear();
+    h.room.simulateInboundData(utf8.encode(
+      '{"schema_version":1,"event":"operator_message","session_id":"$_sessionId",'
+      '"text":"Hello from your helper.",'
+      '"ts":"${DateTime.now().toUtc().toIso8601String()}"}',
+    ));
+    await tester.pump(const Duration(seconds: 2));
+    await _settle(tester);
+    expect(h.playback.spoken, isEmpty);
+    expect(h.publisher.operatorInboxMessage.value?.text, 'Hello from your helper.');
+    expect(h.publisher.isConnected, isTrue);
+    await tester.pumpWidget(app(true));
+    await _settle(tester);
+    expect(h.playback.spoken, contains('en:Message from your helper: Hello from your helper.'));
+    expect(h.sessions.endCalls, 0);
+    await _tap(tester, const Key('camera-stop'));
+  });
 
   testWidgets(
     'switching tabs keeps the session; backgrounding still stops it',

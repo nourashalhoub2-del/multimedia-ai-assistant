@@ -13,6 +13,12 @@ their memory lives on another machine.
 
 ``stats()`` exposes content-free counters (calls, waits, max concurrency seen)
 for tests and diagnostics.
+
+Live CPU streaming has two explicitly bounded exceptions: a single ONNX preview
+detector executor keeps boxes current, and a single OCR child isolates native
+recognition from the RTC/API process. Only one OCR capture may be outstanding;
+its late reply is discarded after a deadline. Other heavy parent-process calls
+continue to use this gate.
 """
 
 from __future__ import annotations

@@ -1,0 +1,73 @@
+from types import SimpleNamespace
+import time
+
+import pytest
+
+from app.services.vision.adapters import PaddleOcrEngine
+from app.services.vision.ocr_process import ProcessOcrEngine
+from app.services.vision.pipeline import StepTimeout
+from app.services.vision.preprocessing import DecodedImage
+
+
+class FakeEngine:
+    def __init__(self, **kwargs):
+        pass
+
+    def warmup(self, image):
+        return {"en": 1.0, "ar": 2.0}
+
+    def read(self, image, languages):
+        if image.rgb[0] == 1:
+            time.sleep(.4)
+        return [image.rgb[0]]
+
+
+def image(value=1):
+    return DecodedImage(640, 480, bytes([value]) * (640 * 480 * 3))
+
+
+def test_ocr_child_deadline_has_no_stale_reply_or_queued_frames(caplog):
+    engine = ProcessOcrEngine(factory=FakeEngine)
+    try:
+        with caplog.at_level("INFO"):
+            engine.warmup(image())
+        assert "language=en" in caplog.text and "language=ar" in caplog.text
+        started = time.monotonic()
+        with pytest.raises(StepTimeout):
+            engine.read_with_timeout(image(), {"en"}, timeout=.05)
+        assert time.monotonic() - started < .35
+        with pytest.raises(StepTimeout):
+            engine.read_with_timeout(image(2), {"en"}, timeout=.05)
+        # Wait for the deliberately slow OLD capture to finish. Its answer must
+        # be discarded rather than being attributed to this new capture.
+        assert engine._connection.poll(3)
+        assert engine.read_with_timeout(image(9), {"en"}, timeout=2) == [9]
+    finally:
+        child = engine._process
+        engine.close()
+        assert not child.is_alive()
+
+
+def test_close_terminates_a_busy_ocr_child():
+    engine = ProcessOcrEngine(factory=FakeEngine)
+    engine.warmup(image())
+    with pytest.raises(StepTimeout):
+        engine.read_with_timeout(image(), {"en"}, timeout=.01)
+    child = engine._process
+    engine.close()
+    assert not child.is_alive()
+
+
+def test_arabic_recognizer_warms_even_when_primary_finds_no_text(monkeypatch):
+    np = pytest.importorskip("numpy")
+    calls = []
+    engine = object.__new__(PaddleOcrEngine)
+    engine._v3 = True
+    engine._language = "en"
+    engine._secondary_language = "ar"
+    engine._engine = SimpleNamespace(predict=lambda pixels: calls.append("en") or [])
+    engine._secondary = SimpleNamespace(predict=lambda pixels, **kwargs: calls.append("ar") or [])
+    monkeypatch.setattr("app.services.vision.adapters._to_array", lambda decoded: np.zeros((480, 640, 3), dtype=np.uint8))
+    timings = engine.warmup(image())
+    assert calls == ["en", "ar"]
+    assert set(timings) == {"en", "ar"}

@@ -131,7 +131,10 @@ void main() {
       ),
     );
     final group = tester.widget<RadioGroup<String>>(
-      find.byType(RadioGroup<String>),
+      find.ancestor(
+        of: find.byKey(const Key('language-ar')),
+        matching: find.byType(RadioGroup<String>),
+      ),
     );
     expect(group.groupValue, arTile.value);
   });
