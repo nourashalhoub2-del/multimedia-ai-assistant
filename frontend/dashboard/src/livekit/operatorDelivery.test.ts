@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AlertIcon } from "../components/console/AlertIcon";
 import { AlertsPanel } from "../components/AlertsPanel";
+import { VIEWER_ROOM_OPTIONS } from "../components/LiveStreamPanel";
 import {
   buildOperatorMessageWithId,
   MAX_CLOCK_SKEW_MS,
@@ -75,5 +76,11 @@ describe("warning card icons", () => {
     const markup = renderToStaticMarkup(createElement(AlertsPanel, { alerts }));
     expect(markup.match(/<svg /g)).toHaveLength(types.length);
     expect(markup).not.toMatch(/[🚪🪧▮◼●＋↻]/u);
+  });
+});
+
+describe("live video quality", () => {
+  it("never lets the dashboard ask the phone for a smaller picture", () => {
+    expect(VIEWER_ROOM_OPTIONS).toEqual({ adaptiveStream: false, dynacast: false });
   });
 });

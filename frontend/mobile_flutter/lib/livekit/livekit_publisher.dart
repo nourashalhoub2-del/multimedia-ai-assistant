@@ -293,21 +293,29 @@ class LiveKitPublisherController {
   }
 }
 
-/// Local CPU demo defaults; override with dart-define for a physical OCR check.
+/// 720p-class 4:3 capture (720x960 when the phone is upright) at a modest frame
+/// rate for laptop CPU; override with dart-define for a physical OCR check.
 const kStreamWidth = int.fromEnvironment('VIEWSENSE_STREAM_WIDTH', defaultValue: 960);
-const kStreamHeight = int.fromEnvironment('VIEWSENSE_STREAM_HEIGHT', defaultValue: 540);
+const kStreamHeight = int.fromEnvironment('VIEWSENSE_STREAM_HEIGHT', defaultValue: 720);
 const kStreamFps = int.fromEnvironment('VIEWSENSE_STREAM_FPS', defaultValue: 12);
+const kStreamMaxBitrate = int.fromEnvironment('VIEWSENSE_STREAM_MAX_BITRATE', defaultValue: 2000000);
 const RoomOptions kPublisherRoomOptions = RoomOptions(
   defaultCameraCaptureOptions: CameraCaptureOptions(
     // Back camera, matching the local preview (B3 finding: front camera was published).
     cameraPosition: CameraPosition.back,
     params: VideoParameters(dimensions: VideoDimensions(kStreamWidth, kStreamHeight)),
     maxFrameRate: kStreamFps * 1.0,
+    // Continuous autofocus (the camera keeps refocusing as the user moves).
+    focusMode: CameraFocusMode.auto,
   ),
   defaultVideoPublishOptions: VideoPublishOptions(
+    // One full-quality layer: the backend and dashboard always get 720p.
     simulcast: false,
     backupVideoCodec: BackupVideoCodec(enabled: false),
-    videoEncoding: VideoEncoding(maxFramerate: kStreamFps, maxBitrate: 1500000),
+    videoEncoding: VideoEncoding(maxFramerate: kStreamFps, maxBitrate: kStreamMaxBitrate),
+    // While bandwidth ramps up, drop frames rather than resolution, so the
+    // first seconds are not blurry/pixelated and OCR gets full-size frames.
+    degradationPreference: DegradationPreference.maintainResolution,
   ),
 );
 

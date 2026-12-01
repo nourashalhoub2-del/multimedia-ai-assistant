@@ -4,6 +4,7 @@ import {
   Room,
   RoomEvent,
   Track,
+  VideoQuality,
   type RemoteTrack,
   type RemoteTrackPublication,
   type RemoteParticipant,
@@ -20,6 +21,13 @@ import {
   type DisplayRect,
 } from "./detectionOverlay";
 import { videoAspect } from "../panels/consoleView";
+
+/**
+ * No adaptive stream or dynacast: they let LiveKit ask the phone for a smaller
+ * picture when this video element is small. The helper and the backend need
+ * the full 720p stream, so the highest quality is also requested on subscribe.
+ */
+export const VIEWER_ROOM_OPTIONS = { adaptiveStream: false, dynacast: false } as const;
 
 export type OperatorSendResult = { ok: boolean; delivered?: boolean; error?: string };
 
@@ -122,17 +130,18 @@ export function LiveStreamPanel({
       }
       if (cancelled) return;
 
-      const room = roomFactory?.() ?? new Room({ adaptiveStream: true, dynacast: true });
+      const room = roomFactory?.() ?? new Room(VIEWER_ROOM_OPTIONS);
       roomRef.current = room;
 
       const onTrack = (
         track: RemoteTrack,
-        _publication: RemoteTrackPublication,
+        publication: RemoteTrackPublication,
         participant: RemoteParticipant,
       ) => {
         if (participant.isLocal) return;
         setPublisherIdentity(participant.identity);
         if (track.kind === Track.Kind.Video) {
+          publication.setVideoQuality?.(VideoQuality.HIGH);
           attachVideo(track, videoRef.current);
         } else if (track.kind === Track.Kind.Audio && audioRef.current) {
           track.attach(audioRef.current);

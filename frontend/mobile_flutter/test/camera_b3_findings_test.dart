@@ -338,11 +338,11 @@ Future<void> _startStreaming(WidgetTester tester) async {
 }
 
 void main() {
-  test('LiveKit publishes the BACK camera at 540p / 12 fps', () {
+  test('LiveKit publishes the BACK camera at 720p (720x960 upright) / 12 fps', () {
     final capture = kPublisherRoomOptions.defaultCameraCaptureOptions;
     expect(capture.cameraPosition, CameraPosition.back);
     expect(capture.params.dimensions.width, 960);
-    expect(capture.params.dimensions.height, 540);
+    expect(capture.params.dimensions.height, 720);
     expect(capture.maxFrameRate, 12);
   });
 

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:livekit_client/livekit_client.dart' show CameraFocusMode, DegradationPreference;
 import 'package:viewsense_flutter/livekit/livekit_publisher.dart';
 import 'package:viewsense_flutter/livekit/livekit_room_port.dart';
 import 'package:viewsense_flutter/livekit/livekit_token_client.dart';
@@ -10,9 +11,15 @@ import 'livekit_token_client_test.dart';
 void main() {
   test('CPU streaming uses one 540p layer at 12 fps', () {
     expect(kPublisherRoomOptions.defaultCameraCaptureOptions.params.dimensions.width, 960);
-    expect(kPublisherRoomOptions.defaultCameraCaptureOptions.params.dimensions.height, 540);
+    expect(kPublisherRoomOptions.defaultCameraCaptureOptions.params.dimensions.height, 720);
     expect(kPublisherRoomOptions.defaultCameraCaptureOptions.maxFrameRate, 12);
+    expect(kPublisherRoomOptions.defaultCameraCaptureOptions.focusMode, CameraFocusMode.auto);
     expect(kPublisherRoomOptions.defaultVideoPublishOptions.simulcast, isFalse);
+    expect(kPublisherRoomOptions.defaultVideoPublishOptions.degradationPreference,
+        DegradationPreference.maintainResolution);
+    final encoding = kPublisherRoomOptions.defaultVideoPublishOptions.videoEncoding!;
+    expect(encoding.maxBitrate, inInclusiveRange(1500000, 2500000));
+    expect(encoding.maxFramerate, 12);
     expect(kPublisherRoomOptions.defaultVideoPublishOptions.backupVideoCodec.enabled, isFalse);
   });
   const consentAll = SessionConsent(
