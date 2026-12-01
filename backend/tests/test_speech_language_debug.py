@@ -61,8 +61,8 @@ def test_environment_flag_reaches_runtime(monkeypatch, tmp_path, enabled):
 
 @pytest.mark.parametrize("enabled", [False, True])
 @pytest.mark.parametrize("top, english, reason", [
-    (("fr", 0.8), 0.1, "other_language_probability"),
-    (("fr", 0.4), 0.1, "selected_language_probability"),
+    (("ar", 0.8), 0.1, "other_language_probability"),
+    (("ar", 0.4), 0.1, "selected_language_probability"),
 ])
 def test_precheck_rejection_metadata(tmp_path, caplog, enabled, top, english, reason):
     caplog.set_level(logging.INFO, logger=LOGGER)

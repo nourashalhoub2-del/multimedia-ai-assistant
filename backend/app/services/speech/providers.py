@@ -106,7 +106,7 @@ def check_transcript(transcript: Transcript, *, expected_language: str, config: 
     if not text:
         debug("empty_speech")
         raise EmptySpeech("No speech was detected.")
-    if transcript.language != expected_language:
+    if transcript.language != expected_language or transcript_script_mismatch(text, expected_language):
         debug("language_mismatch")
         raise UnsupportedSpeechLanguage("Speech language does not match the selected language.")
     if transcript.confidence is not None and transcript.confidence < config.min_confidence:
@@ -147,13 +147,71 @@ def _drop_repeated_trailing_sentence(text: str) -> str:
     return text.strip()
 
 
-# Whisper language identification: when the user speaks a clearly different language
-# than the app language (e.g. Arabic while the app is in English), refuse instead of
-# forcing the audio into the wrong language and producing nonsense.
+# Whisper language identification: when the user speaks the *other* app language
+# (Arabic while the app is in English, or English while it is in Arabic), refuse
+# instead of forcing the audio into the wrong language and producing nonsense.
+#
+# Only the other supported language counts. Tiny Whisper often labels a short,
+# clearly English question ("Did you see a laptop?") as Welsh, French or Dutch;
+# such guesses never reject English speech: it is transcribed with language="en"
+# and only an Arabic-script transcript is refused afterwards.
 LANGUAGE_MISMATCH_MIN_PROBABILITY = 0.5
-# Also a mismatch when Whisper gives the selected language less than this probability
-# (the tiny model is often unsure *which* other language it hears, e.g. Lebanese Arabic).
+# Also a mismatch when the selected language gets less than this probability while
+# the other language family is clearly ahead (Lebanese Arabic splits ar/fa/ur).
 SELECTED_LANGUAGE_MAX_PROBABILITY = 0.15
+OTHER_FAMILY_MIN_PROBABILITY = 0.25
+# Languages Whisper confuses with spoken (Lebanese) Arabic; all use Arabic script.
+ARABIC_FAMILY = frozenset({"ar", "fa", "ur", "ps", "sd", "ug", "he", "mt"})
+_ARABIC_LETTER = re.compile(r"[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]")
+_LATIN_LETTER = re.compile(r"[A-Za-zÀ-ɏ]")
+
+
+def _family(language: str) -> frozenset[str]:
+    return ARABIC_FAMILY if language == "ar" else frozenset({language})
+
+
+def other_language_evident(
+    selected: str, top: str, top_probability: float, probabilities: list | tuple | None,
+) -> str | None:
+    """Reason string when the audio is clearly the other app language, else None."""
+    other = ARABIC_FAMILY if selected == "en" else frozenset({"en"})
+    mine = _family(selected)
+    if probabilities:
+        scores: dict[str, float] = {}
+        for item in probabilities:
+            try:
+                code, value = item
+                scores[str(code)] = float(value)
+            except (TypeError, ValueError):
+                continue
+        other_p = sum(v for c, v in scores.items() if c in other)
+        mine_p = sum(v for c, v in scores.items() if c in mine)
+    else:
+        other_p = top_probability if top in other else 0.0
+        mine_p = top_probability if top in mine else None
+    if other_p >= LANGUAGE_MISMATCH_MIN_PROBABILITY:
+        return "other_language_probability"
+    if (mine_p is not None and mine_p < SELECTED_LANGUAGE_MAX_PROBABILITY
+            and other_p >= OTHER_FAMILY_MIN_PROBABILITY):
+        return "selected_language_probability"
+    return None
+
+
+def transcript_script_mismatch(text: str, expected_language: str) -> bool:
+    """True when the transcript is clearly written in the other language's script.
+
+    English mode: more Arabic letters than Latin ones. Arabic mode: at least four
+    letters and 80 % or more of them Latin (one English word such as "laptop"
+    inside an Arabic sentence stays accepted).
+    """
+    arabic = len(_ARABIC_LETTER.findall(text))
+    latin = len(_LATIN_LETTER.findall(text))
+    if expected_language == "en":
+        return arabic > latin
+    if expected_language == "ar":
+        letters = arabic + latin
+        return letters >= 4 and latin / letters >= 0.8
+    return False
 
 
 class FasterWhisperStt:
@@ -232,23 +290,13 @@ class FasterWhisperStt:
         with self._bounded_inference():
             spoken = self._detect_language(samples, language, debug=debug)
             if spoken is not None:
-                spoken_language, probability, selected_probability = spoken
+                spoken_language, probability, all_probabilities = spoken
                 if debug is not None:
                     debug.top_language = spoken_language
                     debug.top_probability = probability
-                if spoken_language != language and (
-                    probability >= LANGUAGE_MISMATCH_MIN_PROBABILITY
-                    or (
-                        selected_probability is not None
-                        and selected_probability < SELECTED_LANGUAGE_MAX_PROBABILITY
-                    )
-                ):
+                reason = other_language_evident(language, spoken_language, probability, all_probabilities)
+                if reason is not None:
                     if debug is not None:
-                        reason = (
-                            "other_language_probability"
-                            if probability >= LANGUAGE_MISMATCH_MIN_PROBABILITY
-                            else "selected_language_probability"
-                        )
                         debug.emit("audio_language_precheck", reason)
                     raise UnsupportedSpeechLanguage("Speech language does not match the selected language.")
             segments, info = self._model.transcribe(
@@ -281,8 +329,8 @@ class FasterWhisperStt:
 
     def _detect_language(
         self, samples: object, selected: str, *, debug: SpeechLanguageDebug | None = None,
-    ) -> tuple[str, float, float | None] | None:
-        """Return (top language, its probability, probability of ``selected``) or None."""
+    ) -> tuple[str, float, list | None] | None:
+        """Return (top language, its probability, all (code, probability) pairs) or None."""
         detect = getattr(self._model, "detect_language", None)
         if not callable(detect):
             return None
@@ -303,22 +351,10 @@ class FasterWhisperStt:
                         break
         if not isinstance(spoken_language, str):
             return None
-        selected_probability = None
+        probabilities = None
         if len(result) >= 3 and isinstance(result[2], (list, tuple)) and result[2]:
-            for item in result[2]:
-                try:
-                    code, value = item
-                except (TypeError, ValueError):
-                    continue
-                if code == selected:
-                    try:
-                        selected_probability = float(value)
-                    except (TypeError, ValueError):
-                        selected_probability = None
-                    break
-            else:
-                selected_probability = 0.0
+            probabilities = list(result[2])
         try:
-            return spoken_language, float(probability), selected_probability
+            return spoken_language, float(probability), probabilities
         except (TypeError, ValueError):
             return None
