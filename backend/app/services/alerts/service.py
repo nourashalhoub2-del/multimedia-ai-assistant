@@ -248,6 +248,8 @@ class _SessionState:
     ocr_configured: bool | None = None
     wall_deferred_since: datetime | None = None
     ocr_wanted_until: datetime | None = None
+    boost_signs: set = field(default_factory=set)  # sign keys that already got a burst
+    boost_misses: int = 0  # OCR passes on a wall-like view that read no text
 
 
 class ProactiveAlertService:
@@ -526,11 +528,23 @@ class ProactiveAlertService:
             state.ocr_configured = provenance.ocr.provider != "none"
         if signs:
             state.last_sign_at = evidence.captured_at
-        boost = bool(signs) or any(
+        # A short burst of OCR, not a permanent one: a new sign keyword starts one;
+        # a wall-like box keeps it only until two OCR passes in a row read no text.
+        text_like = any(
             _norm(d.label) in _TEXT_HINT_LABELS
             or (_norm(d.label) == "wall" and (d.bbox.x_max - d.bbox.x_min) * (d.bbox.y_max - d.bbox.y_min) >= 0.2)
             for d in evidence.detections)
-        if boost:
+        ocr_ran = provenance is not None and provenance.ocr.status == "ok"
+        if not text_like and not signs:
+            state.boost_misses = 0
+        elif ocr_ran and not evidence.ocr_lines:
+            state.boost_misses += 1
+        elif evidence.ocr_lines:
+            state.boost_misses = 0
+        new_sign = bool(set(signs) - state.boost_signs)
+        if ocr_ran:
+            state.boost_signs = set(signs)
+        if new_sign or (text_like and not signs and state.boost_misses < 2):
             state.ocr_wanted_until = now + timedelta(seconds=self._policy.ocr_boost_seconds)
 
     def _recent_sign(self, state, evidence, signs) -> bool:

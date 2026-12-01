@@ -108,6 +108,34 @@ def test_wall_like_box_or_sign_boosts_ocr_for_a_few_seconds() -> None:
     assert not alerts.wants_ocr(sid)
 
 
+def test_ocr_boost_is_a_short_burst_not_permanent() -> None:
+    clock, sid = Clock(), uuid4()
+    alerts = ProactiveAlertService(AlertPolicy(), clock=clock)
+    # The same sign stays in view: one burst, then the normal cadence.
+    alerts.observe(evidence(clock, sid, wall=False, text="EXIT"))
+    assert alerts.wants_ocr(sid)
+    for _ in range(7):
+        clock.advance(1)
+        alerts.observe(evidence(clock, sid, wall=False, text="EXIT"))
+    assert not alerts.wants_ocr(sid)
+    # A new sign starts a new burst.
+    alerts.observe(evidence(clock, sid, wall=False, text="STOP"))
+    assert alerts.wants_ocr(sid)
+
+
+def test_plain_wall_stops_boosting_after_two_empty_ocr_passes() -> None:
+    clock, sid = Clock(), uuid4()
+    alerts = ProactiveAlertService(AlertPolicy(), clock=clock)
+    alerts.observe_detection(evidence(clock, sid, ocr="pending"))
+    assert alerts.wants_ocr(sid)
+    for _ in range(2):  # OCR read the wall twice and found no text
+        clock.advance(1)
+        alerts.observe(evidence(clock, sid))
+    clock.advance(7)
+    alerts.observe(evidence(clock, sid))
+    assert not alerts.wants_ocr(sid)
+
+
 def test_sampler_reads_every_frame_while_ocr_is_boosted(sampler_stack) -> None:
     original, _detector, mono, session_registry, fake_clock = sampler_stack
     boosted = {"on": False}
