@@ -8,7 +8,9 @@ OCR text, provenance); never images. Filters: repeated ``label``, ``text``
 
 from __future__ import annotations
 
-from datetime import datetime
+import logging
+import time
+from datetime import datetime, timezone
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -32,6 +34,7 @@ from app.services.questions import history_trace
 from app.services.vision.ocr_noise import incidental_ocr_noise
 
 router = APIRouter(tags=["observations"])
+logger = logging.getLogger(__name__)
 
 
 class Observation(BaseModel):
@@ -173,7 +176,14 @@ def read_latest_text(
     authorize_session(principal, session_id, ("owner",))
     if ingestion is None:
         raise ServiceUnavailableError("Frame analysis is unavailable.", error="frame_analysis_unavailable")
+    started = time.perf_counter()
     outcome = ingestion.read_latest_text(session_id, max_age_seconds=3.0)
+    # Diagnostics only: outcome, counts and timings; never the text itself.
+    age = (None if outcome.captured_at is None
+           else round((datetime.now(timezone.utc) - outcome.captured_at).total_seconds() * 1000))
+    logger.warning("read_text_result reason=%s lines=%d refreshed=%s frame_age_ms=%s elapsed_ms=%d",
+                   outcome.reason_code or "ok", len(outcome.lines), outcome.refreshed, age,
+                   round((time.perf_counter() - started) * 1000))
     return ReadTextResponse(
         session_id=session_id,
         observation_id=outcome.frame_id,

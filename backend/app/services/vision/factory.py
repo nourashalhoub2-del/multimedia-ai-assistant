@@ -317,7 +317,7 @@ class VisionRuntime:
             from app.services.vision.adapters import PaddleOcrEngine
 
             engine_factory = PaddleOcrEngine
-            if s.livekit_frame_sampler_enabled:
+            if s.livekit_frame_sampler_enabled and s.vision_ocr_process_enabled:
                 from app.services.vision.ocr_process import ProcessOcrEngine
                 engine_factory = partial(ProcessOcrEngine, frame_timeout=s.vision_ocr_frame_timeout_seconds)
             ocr = engine_factory(

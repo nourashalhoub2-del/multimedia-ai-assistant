@@ -385,9 +385,15 @@ class Settings(BaseSettings):
     vision_ocr_enable_mkldnn: bool = Field(default=False, alias="VISION_OCR_ENABLE_MKLDNN")
     vision_ocr_min_confidence: float = Field(default=0.5, alias="VISION_OCR_MIN_CONFIDENCE", ge=0.0, le=1.0)
     vision_step_timeout_seconds: float = Field(default=10.0, alias="VISION_STEP_TIMEOUT_SECONDS", ge=0.5, le=120.0)
+    # Background OCR on a frame with a sign takes ~5-8 s on the demo laptop (CPU,
+    # EN+AR). A shorter limit discarded every result. Boxes and warnings use the
+    # separate live detection lane, so this never delays them.
     vision_ocr_frame_timeout_seconds: float = Field(
-        default=2.5, alias="VISION_OCR_FRAME_TIMEOUT_SECONDS", ge=0.1, le=30.0,
+        default=12.0, alias="VISION_OCR_FRAME_TIMEOUT_SECONDS", ge=0.1, le=30.0,
     )
+    # Opt-in: run OCR in a separate child process. Off by default: in-process OCR
+    # (as before) is the known-good path for Read text.
+    vision_ocr_process_enabled: bool = Field(default=False, alias="VISION_OCR_PROCESS_ENABLED")
     vision_ocr_first_call_timeout_seconds: float = Field(
         default=30.0,
         alias="VISION_OCR_FIRST_CALL_TIMEOUT_SECONDS",

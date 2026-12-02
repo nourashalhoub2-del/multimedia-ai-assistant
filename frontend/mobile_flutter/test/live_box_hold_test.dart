@@ -45,6 +45,7 @@ void main() {
   });
 
   test('Read text gives a final answer within a fixed phone budget', () {
-    expect(readTextPhoneBudget, const Duration(seconds: 9));
+    // Longer than one real OCR run on a sign (~5-8 s on the demo laptop).
+    expect(readTextPhoneBudget, const Duration(seconds: 17));
   });
 }

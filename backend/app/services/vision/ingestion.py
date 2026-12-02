@@ -58,11 +58,13 @@ from app.services.vision.session_frame import process_session_frame
 from app.services.grounding.evidence import SelectionPolicy
 from app.services.inference_gate import GATE
 
-# Explicit Read text: one bounded answer, never a "still busy" loop. The phone
-# waits a little longer than this budget for the HTTP reply.
-READ_TEXT_BUDGET_SECONDS = 6.0
-# How long Read text reuses background OCR already running on a current frame.
-READ_TEXT_REUSE_WAIT_SECONDS = 3.0
+# Explicit Read text: one bounded answer, never a "still busy" loop. One OCR
+# run on a sign takes ~5-8 s on the demo laptop (CPU, EN+AR), so the budget
+# must exceed that. The phone waits a little longer for the HTTP reply.
+READ_TEXT_BUDGET_SECONDS = 14.0
+# How long Read text reuses background OCR already running on a current frame
+# (cheaper than starting a second OCR run behind it).
+READ_TEXT_REUSE_WAIT_SECONDS = 8.0
 
 logger = logging.getLogger(__name__)
 

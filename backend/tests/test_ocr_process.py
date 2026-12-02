@@ -87,3 +87,20 @@ def test_arabic_recognizer_warms_even_when_primary_finds_no_text(monkeypatch):
     timings = engine.warmup(image())
     assert calls == ["en", "ar"]
     assert set(timings) == {"en", "ar"}
+
+
+def test_demo_defaults_let_real_ocr_finish():
+    """Real OCR on a sign takes ~5-8 s on the demo laptop (EN+AR, CPU).
+
+    Earlier limits (2.5 s per frame, ~3 s left for Read text) discarded every
+    result, so Read text always answered "couldn't read". OCR runs in-process
+    by default (the child process is opt-in).
+    """
+    from app.config import Settings
+    from app.services.vision.ingestion import READ_TEXT_BUDGET_SECONDS, READ_TEXT_REUSE_WAIT_SECONDS
+    settings = Settings(_env_file=None)
+    assert settings.vision_ocr_process_enabled is False
+    assert settings.vision_ocr_frame_timeout_seconds >= 10
+    # After waiting for background OCR, a fresh read still has time for one real run.
+    assert READ_TEXT_BUDGET_SECONDS - READ_TEXT_REUSE_WAIT_SECONDS >= 5
+    assert READ_TEXT_REUSE_WAIT_SECONDS >= 7.5

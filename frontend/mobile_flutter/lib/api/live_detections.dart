@@ -177,9 +177,10 @@ LiveObservation? nextOverlayObservation(
   return usable;
 }
 
-/// Read text: the backend answers within 6 s (it waits for busy OCR itself);
-/// the phone allows a little more for the network, then gives a final answer.
-const readTextPhoneBudget = Duration(seconds: 9);
+/// Read text: the backend answers within 14 s (it waits for busy OCR itself;
+/// one OCR run on a sign takes ~5-8 s on the demo laptop). The phone allows a
+/// little more for the network, then gives a final answer.
+const readTextPhoneBudget = Duration(seconds: 17);
 
 class LiveTextReading {
   const LiveTextReading({required this.lines, required this.refreshed, this.reasonCode});
