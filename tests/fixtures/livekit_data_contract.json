@@ -1,0 +1,76 @@
+{
+  "operator_message_valid": {
+    "schema_version": 1,
+    "event": "operator_message",
+    "session_id": "11111111-1111-4111-8111-111111111111",
+    "text": "Please move slightly left",
+    "ts": "2026-11-13T20:00:00.000Z"
+  },
+  "operator_message_wrong_session": {
+    "schema_version": 1,
+    "event": "operator_message",
+    "session_id": "22222222-2222-4222-8222-222222222222",
+    "text": "Wrong session",
+    "ts": "2026-11-13T20:00:00.000Z"
+  },
+  "operator_message_bad_schema": {
+    "schema_version": 99,
+    "event": "operator_message",
+    "session_id": "11111111-1111-4111-8111-111111111111",
+    "text": "Bad schema",
+    "ts": "2026-11-13T20:00:00.000Z"
+  },
+  "operator_message_stale_ts": {
+    "schema_version": 1,
+    "event": "operator_message",
+    "session_id": "11111111-1111-4111-8111-111111111111",
+    "text": "Stale",
+    "ts": "2020-01-01T00:00:00.000Z"
+  },
+  "operator_message_duplicate_pair": {
+    "schema_version": 1,
+    "event": "operator_message",
+    "session_id": "11111111-1111-4111-8111-111111111111",
+    "text": "Dup",
+    "ts": "2026-11-13T20:00:10.000Z"
+  },
+  "operator_message_with_message_id": {
+    "schema_version": 1,
+    "event": "operator_message",
+    "session_id": "11111111-1111-4111-8111-111111111111",
+    "text": "Stable id",
+    "ts": "2026-11-13T20:00:00.000Z",
+    "message_id": "33333333-3333-4333-8333-333333333333"
+  },
+  "operator_message_same_ts_different_id_a": {
+    "schema_version": 1,
+    "event": "operator_message",
+    "session_id": "11111111-1111-4111-8111-111111111111",
+    "text": "A",
+    "ts": "2026-11-13T20:00:00.000Z",
+    "message_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+  },
+  "operator_message_same_ts_different_id_b": {
+    "schema_version": 1,
+    "event": "operator_message",
+    "session_id": "11111111-1111-4111-8111-111111111111",
+    "text": "B",
+    "ts": "2026-11-13T20:00:00.000Z",
+    "message_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+  },
+  "question_submitted_valid": {
+    "schema_version": 1,
+    "event": "question_submitted",
+    "session_id": "11111111-1111-4111-8111-111111111111",
+    "language": "en",
+    "voice": false,
+    "ts": "2026-11-13T20:00:00.000Z"
+  },
+  "operator_message_ack_valid": {
+    "schema_version": 1,
+    "event": "operator_message_ack",
+    "session_id": "11111111-1111-4111-8111-111111111111",
+    "message_id": "33333333-3333-4333-8333-333333333333",
+    "ts": "2026-11-13T20:00:01.000Z"
+  }
+}

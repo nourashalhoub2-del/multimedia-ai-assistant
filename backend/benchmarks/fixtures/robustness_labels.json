@@ -1,0 +1,11 @@
+{
+  "note": "Manual boxes on existing 768x512 generated fixtures; no people/private photos. Door is outside COCO. Visible dining tables are ignored rather than called false positives. All other unmatched detections are counted as false positives at confidence >=0.35, IoU >=0.5 for a match.",
+  "images": [
+    {"id": "office", "file": "office_clean.jpg", "objects": [{"label": "chair", "box": [150,250,315,495]}], "ignore_labels": []},
+    {"id": "bottle_cup", "file": "bottle_cup_clean.jpg", "objects": [{"label": "bottle", "box": [178,18,326,456]}, {"label": "cup", "box": [417,267,640,454]}], "ignore_labels": ["dining table"]},
+    {"id": "laptop", "file": "laptop_clean.jpg", "objects": [{"label": "laptop", "box": [86,58,657,457]}], "ignore_labels": ["dining table"]},
+    {"id": "exit_sign", "file": "exit_sign_clean.jpg", "objects": [], "ignore_labels": []},
+    {"id": "room_204", "file": "room_204_clean.jpg", "objects": [], "ignore_labels": []},
+    {"id": "arabic_exit", "file": "arabic_exit_clean.jpg", "objects": [], "ignore_labels": []}
+  ]
+}

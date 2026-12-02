@@ -1,0 +1,49 @@
+{
+  "model_load_seconds": 9.740928199986229,
+  "rows": [
+    {
+      "fixture": "office_clean",
+      "question": "Describe the scene you saw earlier.",
+      "seconds": 6.645125999988522,
+      "decision": "inference_timeout",
+      "used_fallback": true,
+      "final_answer": "Earlier I saw: chair (30 seconds ago).",
+      "max_new_tokens": 32,
+      "timeout_seconds": 6.0,
+      "rgb_bytes": 523776,
+      "dimensions": [
+        512,
+        341
+      ],
+      "raw_answer": "In",
+      "generated_tokens": 1
+    },
+    {
+      "fixture": "laptop_clean",
+      "question": "Describe the scene you saw earlier.",
+      "seconds": 6.482221099984599,
+      "decision": "inference_timeout",
+      "used_fallback": true,
+      "final_answer": "Earlier I saw: laptop (30 seconds ago), dining table (30 seconds ago).",
+      "max_new_tokens": 32,
+      "timeout_seconds": 6.0,
+      "rgb_bytes": 523776,
+      "dimensions": [
+        512,
+        341
+      ],
+      "raw_answer": "In",
+      "generated_tokens": 1
+    }
+  ],
+  "peak_process_rss_mib": 1858.84765625,
+  "validation": {
+    "final_unit": "56 passed",
+    "final_postgresql": "43 passed, 1 real-model opt-in skipped",
+    "separate_actual_model_test": "1 passed; both calls timed out; zero accepted generations",
+    "regression": "689 passed, 2 failures reproduced on stable 31f7686",
+    "accepted_real_generations": 0,
+    "privacy": "Only existing synthetic fixtures; no raw pixel data persisted by validation",
+    "activation": "Disabled; stable launcher remains grounded"
+  }
+}

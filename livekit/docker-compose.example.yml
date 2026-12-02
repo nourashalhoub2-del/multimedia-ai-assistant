@@ -1,0 +1,30 @@
+# Example only. Create the local copy with:
+#   python scripts/livekit_lan_setup.py      (writes docker-compose.yml, config/livekit.lan.yaml, .env)
+# Do NOT run `docker compose pull` without team approval.
+#
+# LAN checklist (Task 14): see docs/livekit-lan-deployment.md
+# 1. livekit_lan_setup.py sets rtc.node_ip to the host Wi-Fi IPv4 (NOT 127.0.0.1)
+# 2. sync_backend_livekit_env.py sets LIVEKIT_URL=ws://<same-ip>:7880 in the backend .env
+# 3. Windows Firewall (team approval): TCP 7880, 7881; UDP 7881, 7882
+# 4. docker compose up -d  (after Docker Desktop is running + image approved)
+#
+# Media uses the single UDP port 7882 (rtc.udp_port). Do not map a UDP range such as
+# 50000-50100: Windows reserves ports there and compose fails with "ports are not available".
+
+services:
+  livekit:
+    image: livekit/livekit-server:v1.8
+    container_name: viewsense-livekit
+    restart: unless-stopped
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7881:7881/udp"
+      - "7882:7882/udp"   # WebRTC media (single-port UDP mux)
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+    volumes:
+      - ./config/livekit.lan.yaml:/livekit.yaml:ro
+    command: --config /livekit.yaml
+    # Quick dev-only fallback (no node_ip — phone on LAN will likely fail ICE):
+    # command: --dev --bind 0.0.0.0 --node-ip ${LIVEKIT_NODE_IP}

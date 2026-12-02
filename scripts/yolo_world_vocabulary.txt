@@ -1,0 +1,118 @@
+# YOLO-World custom vocabulary (one class per line; '#' = comment).
+# Order defines class ids in the exported ONNX "names" metadata.
+# No face or identity classes: "person" is a generic object class only.
+door
+closed door
+open door
+window
+stairs
+staircase
+elevator
+escalator
+exit sign
+sign
+wall
+person
+chair
+table
+desk
+couch
+bed
+toilet
+sink
+refrigerator
+tv
+laptop
+keyboard
+mouse
+cell phone
+cup
+bottle
+bag
+backpack
+suitcase
+book
+trash can
+potted plant
+car
+bicycle
+motorcycle
+bus
+truck
+traffic light
+stop sign
+bench
+dog
+cat
+door handle
+light switch
+curtain
+shelf
+cabinet
+box
+umbrella
+shoe
+clock
+fan
+mirror
+pillar
+ramp
+pole
+fire extinguisher
+handrail
+crosswalk
+curb
+power outlet
+microwave
+stroller
+wheelchair
+# --- remaining COCO classes, so YOLO-World covers everything YOLO11n knows ---
+airplane
+train
+boat
+fire hydrant
+parking meter
+bird
+horse
+sheep
+cow
+elephant
+bear
+zebra
+giraffe
+handbag
+tie
+frisbee
+skis
+snowboard
+sports ball
+kite
+baseball bat
+baseball glove
+skateboard
+surfboard
+tennis racket
+wine glass
+fork
+knife
+spoon
+bowl
+banana
+apple
+sandwich
+orange
+broccoli
+carrot
+hot dog
+pizza
+donut
+cake
+dining table
+remote
+oven
+toaster
+vase
+scissors
+teddy bear
+hair drier
+toothbrush

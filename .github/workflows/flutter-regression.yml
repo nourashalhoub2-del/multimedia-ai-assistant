@@ -1,0 +1,30 @@
+# ViewSense Flutter regression (Tasks 12, 31, 35, 50, 54)
+# Runs only when Flutter SDK is available on the runner.
+name: Flutter regression
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - "frontend/mobile_flutter/**"
+      - ".github/workflows/flutter-regression.yml"
+
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend/mobile_flutter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.47.9"
+      - run: dart format --output=none --set-exit-if-changed lib test
+        continue-on-error: true
+      - run: flutter pub get
+      - run: flutter gen-l10n
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test

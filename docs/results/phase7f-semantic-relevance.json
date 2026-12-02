@@ -1,0 +1,857 @@
+{
+  "fixture_count": 31,
+  "checkpoint_sha256": "1bd3c7172de5b207ceac554f5ab5266166f3b9baccc9af5989bc801016d080ad",
+  "preprocessing": "Compose(\n    Resize(size=224, interpolation=bicubic, max_size=None, antialias=True)\n    CenterCrop(size=(224, 224))\n    <function _convert_to_rgb>\n    ToTensor()\n    Normalize(mean=(0.48145466, 0.4578275, 0.40821073), std=(0.26862954, 0.26130258, 0.27577711))\n)",
+  "manual_usable_relevance": {
+    "office_clean": "office",
+    "office_blur": null,
+    "office_dark": null,
+    "office_overexposed": "office",
+    "office_rotated": "office",
+    "bottle_cup_clean": "bottle_cup",
+    "bottle_cup_blur": null,
+    "bottle_cup_dark": null,
+    "bottle_cup_overexposed": null,
+    "bottle_cup_rotated": "bottle_cup",
+    "laptop_clean": "laptop",
+    "laptop_blur": null,
+    "laptop_dark": null,
+    "laptop_overexposed": "laptop",
+    "laptop_rotated": "laptop",
+    "exit_sign_clean": "exit_sign",
+    "exit_sign_blur": null,
+    "exit_sign_dark": null,
+    "exit_sign_overexposed": "exit_sign",
+    "exit_sign_rotated": "exit_sign",
+    "room_204_clean": "room_204",
+    "room_204_blur": "room_204",
+    "room_204_dark": "room_204",
+    "room_204_overexposed": "room_204",
+    "room_204_rotated": "room_204",
+    "arabic_exit_clean": "arabic_exit",
+    "arabic_exit_blur": null,
+    "arabic_exit_dark": null,
+    "arabic_exit_overexposed": "arabic_exit",
+    "arabic_exit_rotated": "arabic_exit",
+    "bookshelf": "bookshelf"
+  },
+  "quality_issues": {
+    "office_clean": [],
+    "office_blur": [
+      "image_blurry"
+    ],
+    "office_dark": [
+      "image_blurry"
+    ],
+    "office_overexposed": [],
+    "office_rotated": [],
+    "bottle_cup_clean": [],
+    "bottle_cup_blur": [
+      "image_blurry"
+    ],
+    "bottle_cup_dark": [
+      "image_blurry"
+    ],
+    "bottle_cup_overexposed": [
+      "image_overexposed"
+    ],
+    "bottle_cup_rotated": [],
+    "laptop_clean": [],
+    "laptop_blur": [
+      "image_blurry"
+    ],
+    "laptop_dark": [
+      "image_blurry"
+    ],
+    "laptop_overexposed": [],
+    "laptop_rotated": [],
+    "exit_sign_clean": [],
+    "exit_sign_blur": [
+      "image_blurry"
+    ],
+    "exit_sign_dark": [
+      "image_too_dark"
+    ],
+    "exit_sign_overexposed": [],
+    "exit_sign_rotated": [],
+    "room_204_clean": [],
+    "room_204_blur": [
+      "image_blurry"
+    ],
+    "room_204_dark": [],
+    "room_204_overexposed": [],
+    "room_204_rotated": [],
+    "arabic_exit_clean": [],
+    "arabic_exit_blur": [
+      "image_blurry"
+    ],
+    "arabic_exit_dark": [
+      "image_too_dark"
+    ],
+    "arabic_exit_overexposed": [],
+    "arabic_exit_rotated": [],
+    "bookshelf": []
+  },
+  "queries": [
+    {
+      "query": "laptop",
+      "without_labels_or_ocr": false,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.3333333333333333,
+        "reciprocal_rank": 0.5,
+        "returned_precision": 0.25,
+        "ranking": [
+          "laptop_dark",
+          "laptop_overexposed",
+          "laptop_blur",
+          "laptop_clean",
+          "laptop_rotated",
+          "arabic_exit_dark",
+          "bookshelf",
+          "office_rotated",
+          "arabic_exit_overexposed",
+          "arabic_exit_clean",
+          "arabic_exit_blur",
+          "arabic_exit_rotated"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      },
+      "corrected": {
+        "count": 3,
+        "precision_at_3": 1.0,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 1.0,
+        "ranking": [
+          "laptop_overexposed",
+          "laptop_clean",
+          "laptop_rotated"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      }
+    },
+    {
+      "query": "cup",
+      "without_labels_or_ocr": false,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.3333333333333333,
+        "reciprocal_rank": 0.3333333333333333,
+        "returned_precision": 0.16666666666666666,
+        "ranking": [
+          "bottle_cup_dark",
+          "bottle_cup_blur",
+          "bottle_cup_rotated",
+          "bottle_cup_overexposed",
+          "bottle_cup_clean",
+          "arabic_exit_dark",
+          "arabic_exit_overexposed",
+          "arabic_exit_clean",
+          "arabic_exit_rotated",
+          "bookshelf",
+          "office_rotated",
+          "arabic_exit_blur"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      },
+      "corrected": {
+        "count": 2,
+        "precision_at_3": 0.6666666666666666,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 1.0,
+        "ranking": [
+          "bottle_cup_rotated",
+          "bottle_cup_clean"
+        ],
+        "presence_precision_at_3": 0.6666666666666666,
+        "presence_reciprocal_rank": 1.0
+      }
+    },
+    {
+      "query": "chair",
+      "without_labels_or_ocr": false,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.3333333333333333,
+        "reciprocal_rank": 0.5,
+        "returned_precision": 0.25,
+        "ranking": [
+          "office_dark",
+          "office_overexposed",
+          "office_blur",
+          "office_clean",
+          "office_rotated",
+          "arabic_exit_dark",
+          "arabic_exit_overexposed",
+          "bookshelf",
+          "arabic_exit_clean",
+          "arabic_exit_rotated",
+          "arabic_exit_blur",
+          "exit_sign_rotated"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      },
+      "corrected": {
+        "count": 3,
+        "precision_at_3": 1.0,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 1.0,
+        "ranking": [
+          "office_overexposed",
+          "office_clean",
+          "office_rotated"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      }
+    },
+    {
+      "query": "book",
+      "without_labels_or_ocr": false,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.0,
+        "reciprocal_rank": 0.16666666666666666,
+        "returned_precision": 0.08333333333333333,
+        "ranking": [
+          "arabic_exit_dark",
+          "arabic_exit_clean",
+          "arabic_exit_blur",
+          "arabic_exit_overexposed",
+          "arabic_exit_rotated",
+          "bookshelf",
+          "laptop_blur",
+          "office_rotated",
+          "laptop_dark",
+          "exit_sign_rotated",
+          "laptop_rotated",
+          "laptop_overexposed"
+        ],
+        "presence_precision_at_3": 0.0,
+        "presence_reciprocal_rank": 0.16666666666666666
+      },
+      "corrected": {
+        "count": 1,
+        "precision_at_3": 0.3333333333333333,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 1.0,
+        "ranking": [
+          "bookshelf"
+        ],
+        "presence_precision_at_3": 0.3333333333333333,
+        "presence_reciprocal_rank": 1.0
+      }
+    },
+    {
+      "query": "keyboard",
+      "without_labels_or_ocr": false,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.3333333333333333,
+        "reciprocal_rank": 0.5,
+        "returned_precision": 0.25,
+        "ranking": [
+          "laptop_dark",
+          "laptop_overexposed",
+          "arabic_exit_dark",
+          "laptop_clean",
+          "arabic_exit_overexposed",
+          "laptop_blur",
+          "laptop_rotated",
+          "arabic_exit_rotated",
+          "arabic_exit_clean",
+          "bookshelf",
+          "office_rotated",
+          "arabic_exit_blur"
+        ],
+        "presence_precision_at_3": 0.6666666666666666,
+        "presence_reciprocal_rank": 1.0
+      },
+      "corrected": {
+        "count": 2,
+        "precision_at_3": 0.6666666666666666,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 1.0,
+        "ranking": [
+          "laptop_overexposed",
+          "laptop_clean"
+        ],
+        "presence_precision_at_3": 0.6666666666666666,
+        "presence_reciprocal_rank": 1.0
+      }
+    },
+    {
+      "query": "Something used for drinking",
+      "without_labels_or_ocr": false,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.3333333333333333,
+        "reciprocal_rank": 0.5,
+        "returned_precision": 0.16666666666666666,
+        "ranking": [
+          "bottle_cup_dark",
+          "bottle_cup_clean",
+          "bottle_cup_blur",
+          "bottle_cup_rotated",
+          "bottle_cup_overexposed",
+          "office_rotated",
+          "arabic_exit_dark",
+          "bookshelf",
+          "arabic_exit_overexposed",
+          "office_clean",
+          "office_dark",
+          "arabic_exit_clean"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      },
+      "corrected": {
+        "count": 2,
+        "precision_at_3": 0.6666666666666666,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 1.0,
+        "ranking": [
+          "bottle_cup_clean",
+          "bottle_cup_rotated"
+        ],
+        "presence_precision_at_3": 0.6666666666666666,
+        "presence_reciprocal_rank": 1.0
+      }
+    },
+    {
+      "query": "Something to sit on",
+      "without_labels_or_ocr": false,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.6666666666666666,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 0.25,
+        "ranking": [
+          "office_rotated",
+          "office_dark",
+          "office_overexposed",
+          "office_clean",
+          "office_blur",
+          "arabic_exit_dark",
+          "bookshelf",
+          "arabic_exit_overexposed",
+          "arabic_exit_rotated",
+          "arabic_exit_clean",
+          "exit_sign_dark",
+          "laptop_dark"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      },
+      "corrected": {
+        "count": 3,
+        "precision_at_3": 1.0,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 1.0,
+        "ranking": [
+          "office_rotated",
+          "office_overexposed",
+          "office_clean"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      }
+    },
+    {
+      "query": "elephant",
+      "without_labels_or_ocr": false,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.0,
+        "reciprocal_rank": 0.0,
+        "returned_precision": 0.0,
+        "ranking": [
+          "arabic_exit_dark",
+          "arabic_exit_rotated",
+          "arabic_exit_overexposed",
+          "office_rotated",
+          "arabic_exit_clean",
+          "exit_sign_rotated",
+          "exit_sign_overexposed",
+          "exit_sign_dark",
+          "laptop_dark",
+          "office_clean",
+          "office_blur",
+          "exit_sign_clean"
+        ],
+        "presence_precision_at_3": 0.0,
+        "presence_reciprocal_rank": 0.0
+      },
+      "corrected": {
+        "count": 0,
+        "precision_at_3": 0.0,
+        "reciprocal_rank": 0.0,
+        "returned_precision": null,
+        "ranking": [],
+        "presence_precision_at_3": 0.0,
+        "presence_reciprocal_rank": 0.0
+      }
+    },
+    {
+      "query": "ocean",
+      "without_labels_or_ocr": false,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.0,
+        "reciprocal_rank": 0.0,
+        "returned_precision": 0.0,
+        "ranking": [
+          "arabic_exit_rotated",
+          "arabic_exit_overexposed",
+          "bottle_cup_blur",
+          "arabic_exit_dark",
+          "arabic_exit_clean",
+          "bottle_cup_dark",
+          "arabic_exit_blur",
+          "laptop_dark",
+          "laptop_overexposed",
+          "exit_sign_overexposed",
+          "bottle_cup_clean",
+          "exit_sign_blur"
+        ],
+        "presence_precision_at_3": 0.0,
+        "presence_reciprocal_rank": 0.0
+      },
+      "corrected": {
+        "count": 0,
+        "precision_at_3": 0.0,
+        "reciprocal_rank": 0.0,
+        "returned_precision": null,
+        "ranking": [],
+        "presence_precision_at_3": 0.0,
+        "presence_reciprocal_rank": 0.0
+      }
+    },
+    {
+      "query": "ROOM 204",
+      "without_labels_or_ocr": false,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 1.0,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 0.4166666666666667,
+        "ranking": [
+          "room_204_dark",
+          "room_204_overexposed",
+          "room_204_clean",
+          "room_204_blur",
+          "room_204_rotated",
+          "office_clean",
+          "office_dark",
+          "office_blur",
+          "office_rotated",
+          "office_overexposed",
+          "bookshelf",
+          "arabic_exit_rotated"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      },
+      "corrected": {
+        "count": 4,
+        "precision_at_3": 1.0,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 1.0,
+        "ranking": [
+          "room_204_dark",
+          "room_204_overexposed",
+          "room_204_clean",
+          "room_204_rotated"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      }
+    },
+    {
+      "query": "laptop",
+      "without_labels_or_ocr": true,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.3333333333333333,
+        "reciprocal_rank": 0.5,
+        "returned_precision": 0.25,
+        "ranking": [
+          "laptop_dark",
+          "laptop_overexposed",
+          "laptop_blur",
+          "laptop_clean",
+          "laptop_rotated",
+          "arabic_exit_dark",
+          "bookshelf",
+          "office_rotated",
+          "arabic_exit_overexposed",
+          "arabic_exit_clean",
+          "arabic_exit_blur",
+          "arabic_exit_rotated"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      },
+      "corrected": {
+        "count": 3,
+        "precision_at_3": 1.0,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 1.0,
+        "ranking": [
+          "laptop_overexposed",
+          "laptop_clean",
+          "laptop_rotated"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      }
+    },
+    {
+      "query": "cup",
+      "without_labels_or_ocr": true,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.3333333333333333,
+        "reciprocal_rank": 0.3333333333333333,
+        "returned_precision": 0.16666666666666666,
+        "ranking": [
+          "bottle_cup_dark",
+          "bottle_cup_blur",
+          "bottle_cup_rotated",
+          "bottle_cup_overexposed",
+          "bottle_cup_clean",
+          "arabic_exit_dark",
+          "arabic_exit_overexposed",
+          "arabic_exit_clean",
+          "arabic_exit_rotated",
+          "bookshelf",
+          "office_rotated",
+          "arabic_exit_blur"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      },
+      "corrected": {
+        "count": 2,
+        "precision_at_3": 0.6666666666666666,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 1.0,
+        "ranking": [
+          "bottle_cup_rotated",
+          "bottle_cup_clean"
+        ],
+        "presence_precision_at_3": 0.6666666666666666,
+        "presence_reciprocal_rank": 1.0
+      }
+    },
+    {
+      "query": "chair",
+      "without_labels_or_ocr": true,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.3333333333333333,
+        "reciprocal_rank": 0.5,
+        "returned_precision": 0.25,
+        "ranking": [
+          "office_dark",
+          "office_overexposed",
+          "office_blur",
+          "office_clean",
+          "office_rotated",
+          "arabic_exit_dark",
+          "arabic_exit_overexposed",
+          "bookshelf",
+          "arabic_exit_clean",
+          "arabic_exit_rotated",
+          "arabic_exit_blur",
+          "exit_sign_rotated"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      },
+      "corrected": {
+        "count": 3,
+        "precision_at_3": 1.0,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 1.0,
+        "ranking": [
+          "office_overexposed",
+          "office_clean",
+          "office_rotated"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      }
+    },
+    {
+      "query": "book",
+      "without_labels_or_ocr": true,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.0,
+        "reciprocal_rank": 0.16666666666666666,
+        "returned_precision": 0.08333333333333333,
+        "ranking": [
+          "arabic_exit_dark",
+          "arabic_exit_clean",
+          "arabic_exit_blur",
+          "arabic_exit_overexposed",
+          "arabic_exit_rotated",
+          "bookshelf",
+          "laptop_blur",
+          "office_rotated",
+          "laptop_dark",
+          "exit_sign_rotated",
+          "laptop_rotated",
+          "laptop_overexposed"
+        ],
+        "presence_precision_at_3": 0.0,
+        "presence_reciprocal_rank": 0.16666666666666666
+      },
+      "corrected": {
+        "count": 0,
+        "precision_at_3": 0.0,
+        "reciprocal_rank": 0.0,
+        "returned_precision": null,
+        "ranking": [],
+        "presence_precision_at_3": 0.0,
+        "presence_reciprocal_rank": 0.0
+      }
+    },
+    {
+      "query": "keyboard",
+      "without_labels_or_ocr": true,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.3333333333333333,
+        "reciprocal_rank": 0.5,
+        "returned_precision": 0.25,
+        "ranking": [
+          "laptop_dark",
+          "laptop_overexposed",
+          "arabic_exit_dark",
+          "laptop_clean",
+          "arabic_exit_overexposed",
+          "laptop_blur",
+          "laptop_rotated",
+          "arabic_exit_rotated",
+          "arabic_exit_clean",
+          "bookshelf",
+          "office_rotated",
+          "arabic_exit_blur"
+        ],
+        "presence_precision_at_3": 0.6666666666666666,
+        "presence_reciprocal_rank": 1.0
+      },
+      "corrected": {
+        "count": 2,
+        "precision_at_3": 0.6666666666666666,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 1.0,
+        "ranking": [
+          "laptop_overexposed",
+          "laptop_clean"
+        ],
+        "presence_precision_at_3": 0.6666666666666666,
+        "presence_reciprocal_rank": 1.0
+      }
+    },
+    {
+      "query": "Something used for drinking",
+      "without_labels_or_ocr": true,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.3333333333333333,
+        "reciprocal_rank": 0.5,
+        "returned_precision": 0.16666666666666666,
+        "ranking": [
+          "bottle_cup_dark",
+          "bottle_cup_clean",
+          "bottle_cup_blur",
+          "bottle_cup_rotated",
+          "bottle_cup_overexposed",
+          "office_rotated",
+          "arabic_exit_dark",
+          "bookshelf",
+          "arabic_exit_overexposed",
+          "office_clean",
+          "office_dark",
+          "arabic_exit_clean"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      },
+      "corrected": {
+        "count": 1,
+        "precision_at_3": 0.3333333333333333,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 1.0,
+        "ranking": [
+          "bottle_cup_clean"
+        ],
+        "presence_precision_at_3": 0.3333333333333333,
+        "presence_reciprocal_rank": 1.0
+      }
+    },
+    {
+      "query": "Something to sit on",
+      "without_labels_or_ocr": true,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.6666666666666666,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 0.25,
+        "ranking": [
+          "office_rotated",
+          "office_dark",
+          "office_overexposed",
+          "office_clean",
+          "office_blur",
+          "arabic_exit_dark",
+          "bookshelf",
+          "arabic_exit_overexposed",
+          "arabic_exit_rotated",
+          "arabic_exit_clean",
+          "exit_sign_dark",
+          "laptop_dark"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      },
+      "corrected": {
+        "count": 3,
+        "precision_at_3": 1.0,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 1.0,
+        "ranking": [
+          "office_rotated",
+          "office_overexposed",
+          "office_clean"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      }
+    },
+    {
+      "query": "elephant",
+      "without_labels_or_ocr": true,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.0,
+        "reciprocal_rank": 0.0,
+        "returned_precision": 0.0,
+        "ranking": [
+          "arabic_exit_dark",
+          "arabic_exit_rotated",
+          "arabic_exit_overexposed",
+          "office_rotated",
+          "arabic_exit_clean",
+          "exit_sign_rotated",
+          "exit_sign_overexposed",
+          "exit_sign_dark",
+          "laptop_dark",
+          "office_clean",
+          "office_blur",
+          "exit_sign_clean"
+        ],
+        "presence_precision_at_3": 0.0,
+        "presence_reciprocal_rank": 0.0
+      },
+      "corrected": {
+        "count": 0,
+        "precision_at_3": 0.0,
+        "reciprocal_rank": 0.0,
+        "returned_precision": null,
+        "ranking": [],
+        "presence_precision_at_3": 0.0,
+        "presence_reciprocal_rank": 0.0
+      }
+    },
+    {
+      "query": "ocean",
+      "without_labels_or_ocr": true,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 0.0,
+        "reciprocal_rank": 0.0,
+        "returned_precision": 0.0,
+        "ranking": [
+          "arabic_exit_rotated",
+          "arabic_exit_overexposed",
+          "bottle_cup_blur",
+          "arabic_exit_dark",
+          "arabic_exit_clean",
+          "bottle_cup_dark",
+          "arabic_exit_blur",
+          "laptop_dark",
+          "laptop_overexposed",
+          "exit_sign_overexposed",
+          "bottle_cup_clean",
+          "exit_sign_blur"
+        ],
+        "presence_precision_at_3": 0.0,
+        "presence_reciprocal_rank": 0.0
+      },
+      "corrected": {
+        "count": 0,
+        "precision_at_3": 0.0,
+        "reciprocal_rank": 0.0,
+        "returned_precision": null,
+        "ranking": [],
+        "presence_precision_at_3": 0.0,
+        "presence_reciprocal_rank": 0.0
+      }
+    },
+    {
+      "query": "ROOM 204",
+      "without_labels_or_ocr": true,
+      "baseline": {
+        "count": 12,
+        "precision_at_3": 1.0,
+        "reciprocal_rank": 1.0,
+        "returned_precision": 0.4166666666666667,
+        "ranking": [
+          "room_204_dark",
+          "room_204_overexposed",
+          "room_204_clean",
+          "room_204_blur",
+          "room_204_rotated",
+          "office_clean",
+          "office_dark",
+          "office_blur",
+          "office_rotated",
+          "office_overexposed",
+          "bookshelf",
+          "arabic_exit_rotated"
+        ],
+        "presence_precision_at_3": 1.0,
+        "presence_reciprocal_rank": 1.0
+      },
+      "corrected": {
+        "count": 0,
+        "precision_at_3": 0.0,
+        "reciprocal_rank": 0.0,
+        "returned_precision": null,
+        "ranking": [],
+        "presence_precision_at_3": 0.0,
+        "presence_reciprocal_rank": 0.0
+      }
+    }
+  ],
+  "embedding_validation": {
+    "dimensions": 512,
+    "image_norm_range": [
+      0.9999999187801742,
+      1.0000001013980335
+    ],
+    "text_norm_range": [
+      0.9999999191635519,
+      1.00000008386662
+    ],
+    "postgres_cosine_max_error": 3.7877864844659825e-08
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "description": "Synthetic English OCR evaluation cases (PIL-rendered in tests). Not a broad accuracy benchmark.",
+  "license": "Project-owned test data; no third-party images.",
+  "t02_exit_min_confidence": 0.5,
+  "cases": [
+    {
+      "id": "exit_sign",
+      "reference": "EXIT",
+      "render": { "text": "EXIT", "width": 640, "height": 320, "font_size": 120 },
+      "max_cer": 0.0,
+      "notes": "Primary T02-style EXIT sign"
+    },
+    {
+      "id": "open_sign",
+      "reference": "OPEN",
+      "render": { "text": "OPEN", "width": 640, "height": 320, "font_size": 120 },
+      "max_cer": 0.15,
+      "notes": "Second single-word sign; relaxed threshold for font/render variance"
+    },
+    {
+      "id": "two_words",
+      "reference": "EXIT OPEN",
+      "render": {
+        "lines": ["EXIT", "OPEN"],
+        "width": 640,
+        "height": 400,
+        "font_size": 96,
+        "line_spacing": 140
+      },
+      "max_cer": 0.2,
+      "notes": "Multi-line layout; CER over joined recognized text"
+    },
+    {
+      "id": "blank",
+      "reference": "",
+      "render": { "text": "", "width": 640, "height": 320, "font_size": 120 },
+      "expect_empty": true,
+      "notes": "No glyphs; recognition should return zero lines"
+    }
+  ],
+  "cer_unit_examples": [
+    { "reference": "EXIT", "hypothesis": "EXIT", "expected_cer": 0.0 },
+    { "reference": "EXIT", "hypothesis": "EX1T", "expected_cer": 0.25 },
+    { "reference": "EXIT", "hypothesis": "", "expected_cer": 1.0 },
+    { "reference": "", "hypothesis": "X", "expected_cer": 1.0 }
+  ]
+}

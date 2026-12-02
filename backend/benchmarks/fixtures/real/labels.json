@@ -1,0 +1,376 @@
+{
+  "schema_version": 1,
+  "license_note": "Synthetic/self-made fixtures only; no people, faces, or private imagery.",
+  "images": [
+    {
+      "id": "office_clean",
+      "file": "office_clean.jpg",
+      "group": "office",
+      "degradation": "clean",
+      "expected_objects": [
+        "chair",
+        "door"
+      ],
+      "expected_text": "",
+      "language": null,
+      "text_query": "a wooden chair beside a closed door",
+      "source": "OpenAI ImageGen, generated for ViewSense; no people"
+    },
+    {
+      "id": "office_blur",
+      "file": "office_blur.jpg",
+      "group": "office",
+      "degradation": "blur",
+      "expected_objects": [
+        "chair",
+        "door"
+      ],
+      "expected_text": "",
+      "language": null,
+      "text_query": "a wooden chair beside a closed door",
+      "source": "OpenAI ImageGen, generated for ViewSense; no people"
+    },
+    {
+      "id": "office_dark",
+      "file": "office_dark.jpg",
+      "group": "office",
+      "degradation": "dark",
+      "expected_objects": [
+        "chair",
+        "door"
+      ],
+      "expected_text": "",
+      "language": null,
+      "text_query": "a wooden chair beside a closed door",
+      "source": "OpenAI ImageGen, generated for ViewSense; no people"
+    },
+    {
+      "id": "office_overexposed",
+      "file": "office_overexposed.jpg",
+      "group": "office",
+      "degradation": "overexposed",
+      "expected_objects": [
+        "chair",
+        "door"
+      ],
+      "expected_text": "",
+      "language": null,
+      "text_query": "a wooden chair beside a closed door",
+      "source": "OpenAI ImageGen, generated for ViewSense; no people"
+    },
+    {
+      "id": "office_rotated",
+      "file": "office_rotated.jpg",
+      "group": "office",
+      "degradation": "rotated",
+      "expected_objects": [
+        "chair",
+        "door"
+      ],
+      "expected_text": "",
+      "language": null,
+      "text_query": "a wooden chair beside a closed door",
+      "source": "OpenAI ImageGen, generated for ViewSense; no people"
+    },
+    {
+      "id": "bottle_cup_clean",
+      "file": "bottle_cup_clean.jpg",
+      "group": "bottle_cup",
+      "degradation": "clean",
+      "expected_objects": [
+        "bottle",
+        "cup"
+      ],
+      "expected_text": "",
+      "language": null,
+      "text_query": "a water bottle next to a ceramic cup",
+      "source": "OpenAI ImageGen, generated for ViewSense; no people"
+    },
+    {
+      "id": "bottle_cup_blur",
+      "file": "bottle_cup_blur.jpg",
+      "group": "bottle_cup",
+      "degradation": "blur",
+      "expected_objects": [
+        "bottle",
+        "cup"
+      ],
+      "expected_text": "",
+      "language": null,
+      "text_query": "a water bottle next to a ceramic cup",
+      "source": "OpenAI ImageGen, generated for ViewSense; no people"
+    },
+    {
+      "id": "bottle_cup_dark",
+      "file": "bottle_cup_dark.jpg",
+      "group": "bottle_cup",
+      "degradation": "dark",
+      "expected_objects": [
+        "bottle",
+        "cup"
+      ],
+      "expected_text": "",
+      "language": null,
+      "text_query": "a water bottle next to a ceramic cup",
+      "source": "OpenAI ImageGen, generated for ViewSense; no people"
+    },
+    {
+      "id": "bottle_cup_overexposed",
+      "file": "bottle_cup_overexposed.jpg",
+      "group": "bottle_cup",
+      "degradation": "overexposed",
+      "expected_objects": [
+        "bottle",
+        "cup"
+      ],
+      "expected_text": "",
+      "language": null,
+      "text_query": "a water bottle next to a ceramic cup",
+      "source": "OpenAI ImageGen, generated for ViewSense; no people"
+    },
+    {
+      "id": "bottle_cup_rotated",
+      "file": "bottle_cup_rotated.jpg",
+      "group": "bottle_cup",
+      "degradation": "rotated",
+      "expected_objects": [
+        "bottle",
+        "cup"
+      ],
+      "expected_text": "",
+      "language": null,
+      "text_query": "a water bottle next to a ceramic cup",
+      "source": "OpenAI ImageGen, generated for ViewSense; no people"
+    },
+    {
+      "id": "laptop_clean",
+      "file": "laptop_clean.jpg",
+      "group": "laptop",
+      "degradation": "clean",
+      "expected_objects": [
+        "laptop"
+      ],
+      "expected_text": "",
+      "language": null,
+      "text_query": "an open laptop on a plain desk",
+      "source": "OpenAI ImageGen, generated for ViewSense; no people"
+    },
+    {
+      "id": "laptop_blur",
+      "file": "laptop_blur.jpg",
+      "group": "laptop",
+      "degradation": "blur",
+      "expected_objects": [
+        "laptop"
+      ],
+      "expected_text": "",
+      "language": null,
+      "text_query": "an open laptop on a plain desk",
+      "source": "OpenAI ImageGen, generated for ViewSense; no people"
+    },
+    {
+      "id": "laptop_dark",
+      "file": "laptop_dark.jpg",
+      "group": "laptop",
+      "degradation": "dark",
+      "expected_objects": [
+        "laptop"
+      ],
+      "expected_text": "",
+      "language": null,
+      "text_query": "an open laptop on a plain desk",
+      "source": "OpenAI ImageGen, generated for ViewSense; no people"
+    },
+    {
+      "id": "laptop_overexposed",
+      "file": "laptop_overexposed.jpg",
+      "group": "laptop",
+      "degradation": "overexposed",
+      "expected_objects": [
+        "laptop"
+      ],
+      "expected_text": "",
+      "language": null,
+      "text_query": "an open laptop on a plain desk",
+      "source": "OpenAI ImageGen, generated for ViewSense; no people"
+    },
+    {
+      "id": "laptop_rotated",
+      "file": "laptop_rotated.jpg",
+      "group": "laptop",
+      "degradation": "rotated",
+      "expected_objects": [
+        "laptop"
+      ],
+      "expected_text": "",
+      "language": null,
+      "text_query": "an open laptop on a plain desk",
+      "source": "OpenAI ImageGen, generated for ViewSense; no people"
+    },
+    {
+      "id": "exit_sign_clean",
+      "file": "exit_sign_clean.jpg",
+      "group": "exit_sign",
+      "degradation": "clean",
+      "expected_objects": [],
+      "expected_text": "EXIT",
+      "language": "en",
+      "text_query": "a green EXIT sign",
+      "source": "Self-made with Pillow"
+    },
+    {
+      "id": "exit_sign_blur",
+      "file": "exit_sign_blur.jpg",
+      "group": "exit_sign",
+      "degradation": "blur",
+      "expected_objects": [],
+      "expected_text": "EXIT",
+      "language": "en",
+      "text_query": "a green EXIT sign",
+      "source": "Self-made with Pillow"
+    },
+    {
+      "id": "exit_sign_dark",
+      "file": "exit_sign_dark.jpg",
+      "group": "exit_sign",
+      "degradation": "dark",
+      "expected_objects": [],
+      "expected_text": "EXIT",
+      "language": "en",
+      "text_query": "a green EXIT sign",
+      "source": "Self-made with Pillow"
+    },
+    {
+      "id": "exit_sign_overexposed",
+      "file": "exit_sign_overexposed.jpg",
+      "group": "exit_sign",
+      "degradation": "overexposed",
+      "expected_objects": [],
+      "expected_text": "EXIT",
+      "language": "en",
+      "text_query": "a green EXIT sign",
+      "source": "Self-made with Pillow"
+    },
+    {
+      "id": "exit_sign_rotated",
+      "file": "exit_sign_rotated.jpg",
+      "group": "exit_sign",
+      "degradation": "rotated",
+      "expected_objects": [],
+      "expected_text": "EXIT",
+      "language": "en",
+      "text_query": "a green EXIT sign",
+      "source": "Self-made with Pillow"
+    },
+    {
+      "id": "room_204_clean",
+      "file": "room_204_clean.jpg",
+      "group": "room_204",
+      "degradation": "clean",
+      "expected_objects": [],
+      "expected_text": "ROOM 204",
+      "language": "en",
+      "text_query": "a yellow ROOM 204 sign",
+      "source": "Self-made with Pillow"
+    },
+    {
+      "id": "room_204_blur",
+      "file": "room_204_blur.jpg",
+      "group": "room_204",
+      "degradation": "blur",
+      "expected_objects": [],
+      "expected_text": "ROOM 204",
+      "language": "en",
+      "text_query": "a yellow ROOM 204 sign",
+      "source": "Self-made with Pillow"
+    },
+    {
+      "id": "room_204_dark",
+      "file": "room_204_dark.jpg",
+      "group": "room_204",
+      "degradation": "dark",
+      "expected_objects": [],
+      "expected_text": "ROOM 204",
+      "language": "en",
+      "text_query": "a yellow ROOM 204 sign",
+      "source": "Self-made with Pillow"
+    },
+    {
+      "id": "room_204_overexposed",
+      "file": "room_204_overexposed.jpg",
+      "group": "room_204",
+      "degradation": "overexposed",
+      "expected_objects": [],
+      "expected_text": "ROOM 204",
+      "language": "en",
+      "text_query": "a yellow ROOM 204 sign",
+      "source": "Self-made with Pillow"
+    },
+    {
+      "id": "room_204_rotated",
+      "file": "room_204_rotated.jpg",
+      "group": "room_204",
+      "degradation": "rotated",
+      "expected_objects": [],
+      "expected_text": "ROOM 204",
+      "language": "en",
+      "text_query": "a yellow ROOM 204 sign",
+      "source": "Self-made with Pillow"
+    },
+    {
+      "id": "arabic_exit_clean",
+      "file": "arabic_exit_clean.jpg",
+      "group": "arabic_exit",
+      "degradation": "clean",
+      "expected_objects": [],
+      "expected_text": "مخرج الطوارئ",
+      "language": "ar",
+      "text_query": "a blue Arabic emergency exit sign",
+      "source": "Self-made with Pillow"
+    },
+    {
+      "id": "arabic_exit_blur",
+      "file": "arabic_exit_blur.jpg",
+      "group": "arabic_exit",
+      "degradation": "blur",
+      "expected_objects": [],
+      "expected_text": "مخرج الطوارئ",
+      "language": "ar",
+      "text_query": "a blue Arabic emergency exit sign",
+      "source": "Self-made with Pillow"
+    },
+    {
+      "id": "arabic_exit_dark",
+      "file": "arabic_exit_dark.jpg",
+      "group": "arabic_exit",
+      "degradation": "dark",
+      "expected_objects": [],
+      "expected_text": "مخرج الطوارئ",
+      "language": "ar",
+      "text_query": "a blue Arabic emergency exit sign",
+      "source": "Self-made with Pillow"
+    },
+    {
+      "id": "arabic_exit_overexposed",
+      "file": "arabic_exit_overexposed.jpg",
+      "group": "arabic_exit",
+      "degradation": "overexposed",
+      "expected_objects": [],
+      "expected_text": "مخرج الطوارئ",
+      "language": "ar",
+      "text_query": "a blue Arabic emergency exit sign",
+      "source": "Self-made with Pillow"
+    },
+    {
+      "id": "arabic_exit_rotated",
+      "file": "arabic_exit_rotated.jpg",
+      "group": "arabic_exit",
+      "degradation": "rotated",
+      "expected_objects": [],
+      "expected_text": "مخرج الطوارئ",
+      "language": "ar",
+      "text_query": "a blue Arabic emergency exit sign",
+      "source": "Self-made with Pillow"
+    }
+  ]
+}

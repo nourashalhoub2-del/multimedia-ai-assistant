@@ -1,0 +1,27 @@
+# M3-01 — minimal backend foundation (see backend/README.md)
+fastapi>=0.115.0,<0.116.0
+uvicorn[standard]>=0.32.0,<0.33.0
+pydantic-settings>=2.6.0,<3.0.0
+pytest>=8.3.0,<9.0.0
+pytest-asyncio>=0.24.0,<2.0.0
+httpx>=0.27.0,<0.28.0
+livekit-api>=1.0.0,<2.0.0
+# Task 27 — RTC client (room join / video subscribe). Pin aligned with python-sdks 1.2.x (docs.livekit.io).
+livekit>=1.2.0,<1.3.0
+# Image decoding/preprocessing (EXIF orientation, resize, RGB) and quality metrics
+# for the vision pipeline; numpy also runs YOLO pre/post-processing.
+# Added 2026-11-10 (docs/overnight-development-handoff.md §Dependencies).
+Pillow>=11.0,<12
+numpy>=2.1,<3
+# PostgreSQL harness (migrations + integration tests; optional for in-memory-only dev)
+psycopg[binary]>=3.2.0,<3.3.0
+# Optional ML (install only when enabling real providers; docs/vision-model-setup.md):
+#   onnxruntime>=1.20  (VISION_DETECTOR=yolo_onnx)
+#   paddleocr / paddlepaddle (VISION_OCR=paddleocr)
+#   torch (CPU) + open-clip-torch (EMBEDDING_PROVIDER=openclip) — torch often installed first
+open-clip-torch>=2.24.0,<2.27.0
+# Optional VLM (VLM_PROVIDER=local_smol; docs/smolvlm-model-setup.md — install after approval):
+#   transformers>=4.45,<5
+# Optional STT (Task 33; install after approval — CPU int8, local_weights only):
+#   faster-whisper>=1.0.0,<2.0.0
+opencv-python-headless>=4.8,<5

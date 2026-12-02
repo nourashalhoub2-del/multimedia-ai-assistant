@@ -1,0 +1,66 @@
+{
+  "expo": {
+    "name": "Multimedia AI Assistant",
+    "slug": "multimedia-ai-assistant",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.multimediaaiassistant.mobile",
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "Allow ViewSense to recognize speech only when you start speech input.",
+        "NSMicrophoneUsageDescription": "Allow ViewSense to use the microphone only when you start speech input."
+      },
+      "bitcode": false
+    },
+    "android": {
+      "package": "com.multimediaaiassistant.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png",
+        "backgroundColor": "#F4F7FA"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.INTERNET",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.WAKE_LOCK",
+        "android.permission.BLUETOOTH"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow ViewSense to access your camera for a future live scene feature.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow ViewSense to use the microphone only when you start speech input.",
+          "speechRecognitionPermission": "Allow ViewSense to recognize speech only when you start speech input."
+        }
+      ],
+      "@livekit/react-native-expo-plugin",
+      "@config-plugins/react-native-webrtc"
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "0ac6f6fd-0add-4efa-96ac-25864353c84b"
+      }
+    },
+    "owner": "lananasreddine"
+  }
+}

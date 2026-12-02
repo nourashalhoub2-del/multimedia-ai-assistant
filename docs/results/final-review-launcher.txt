@@ -1,0 +1,21 @@
+default
+Demo settings valid; threads= 4 enhancement= False proximity_only= False door_area= 0.25 door_height= 0.7
+exit= 0
+enhancement
+Demo settings valid; threads= 4 enhancement= True proximity_only= False door_area= 0.25 door_height= 0.7
+exit= 0
+one_thread
+Demo settings valid; threads= 1 enhancement= False proximity_only= False door_area= 0.25 door_height= 0.7
+exit= 0
+missing_ip
+Set VIEWSENSE_DEMO_LAN_IP to your laptop Wi-Fi IPv4 address from ipconfig.
+exit= 2
+missing_models
+Set VIEWSENSE_DEMO_MODEL_ROOT to the directory holding your existing local models.
+exit= 2
+missing_python
+Set VIEWSENSE_DEMO_PYTHON to an existing Python executable with the backend model runtimes.
+exit= 2
+missing_detector
+Missing local file or directory for VISION_DETECTOR_MODEL_PATH. Check your model roots or override this variable.
+exit= 2

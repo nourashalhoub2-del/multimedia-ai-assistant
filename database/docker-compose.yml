@@ -1,0 +1,31 @@
+# Local PostgreSQL for ViewSense development and integration tests only.
+# pgvector/pgvector:pg16 supplies the `vector` extension for migration 0005+.
+# Existing named volumes are preserved when switching from postgres:16-alpine.
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: viewsense-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-viewsense}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-viewsense_dev_only}
+      POSTGRES_DB: ${POSTGRES_DB:-viewsense_dev}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - viewsense_pgdata:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-viewsense} -d ${POSTGRES_DB:-viewsense_dev}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  viewsense_pgdata:

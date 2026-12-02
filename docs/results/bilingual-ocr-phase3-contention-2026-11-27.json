@@ -1,0 +1,286 @@
+{
+  "note": "Synthetic 1 Hz replay, single frame in flight, OCR every >=5s; no LiveKit/phone/network. Real YOLO-World, CLIP, PaddleOCR and unchanged Tiny. Voice orchestrator with selected Arabic answer language.",
+  "modes": {
+    "english_only": {
+      "idle_voice": {
+        "wall_ms": 3453.38,
+        "transcript": "What does the sign say?",
+        "answer": "لا يوجد لدي منظر حديث من الكاميرا. آخر مشاهدة كانت قبل 19 ثانية.",
+        "language": "ar",
+        "speech_error": "tts_unavailable"
+      },
+      "concurrent_voice": {
+        "wall_ms": 4940.13,
+        "transcript": "What does the sign say?",
+        "answer": "النص المكتوب: \"DOOR CLOSED\".",
+        "language": "ar",
+        "speech_error": "tts_unavailable"
+      },
+      "frames_completed": 3,
+      "arrival_ticks_dropped": 9,
+      "frames": [
+        {
+          "wall_ms": 6596.79,
+          "ocr": true,
+          "status": "complete",
+          "issues": [],
+          "provenance": {
+            "pipeline_version": "vision-pipeline/0.3",
+            "source": "camera_frame",
+            "processed_width": 1100,
+            "processed_height": 360,
+            "detection": {
+              "provider": "yolo-onnx",
+              "model_version": "yolo-world-s.onnx@8.4.216",
+              "status": "ok",
+              "min_confidence": 0.35,
+              "latency_ms": 1227.28,
+              "issue": null
+            },
+            "ocr": {
+              "provider": "paddleocr",
+              "model_version": "paddleocr-3.4.0:PP-OCRv5_mobile_det+en_PP-OCRv5_mobile_rec",
+              "status": "ok",
+              "min_confidence": 0.5,
+              "latency_ms": 1763.14,
+              "issue": null
+            },
+            "quality_issues": [
+              "image_overexposed"
+            ],
+            "enhancement": null,
+            "decoder": "pillow-11.3.0",
+            "embedding": {
+              "provider": "openclip",
+              "model_version": "openclip-ViT-B-32@open_clip_pytorch_model.bin",
+              "status": "ok",
+              "min_confidence": null,
+              "latency_ms": 3576.58,
+              "issue": null
+            }
+          }
+        },
+        {
+          "wall_ms": 3289.83,
+          "ocr": true,
+          "status": "complete",
+          "issues": [],
+          "provenance": {
+            "pipeline_version": "vision-pipeline/0.3",
+            "source": "camera_frame",
+            "processed_width": 1100,
+            "processed_height": 360,
+            "detection": {
+              "provider": "yolo-onnx",
+              "model_version": "yolo-world-s.onnx@8.4.216",
+              "status": "ok",
+              "min_confidence": 0.35,
+              "latency_ms": 1180.98,
+              "issue": null
+            },
+            "ocr": {
+              "provider": "paddleocr",
+              "model_version": "paddleocr-3.4.0:PP-OCRv5_mobile_det+en_PP-OCRv5_mobile_rec",
+              "status": "ok",
+              "min_confidence": 0.5,
+              "latency_ms": 1719.99,
+              "issue": null
+            },
+            "quality_issues": [
+              "image_overexposed"
+            ],
+            "enhancement": null,
+            "decoder": "pillow-11.3.0",
+            "embedding": {
+              "provider": "openclip",
+              "model_version": "openclip-ViT-B-32@open_clip_pytorch_model.bin",
+              "status": "ok",
+              "min_confidence": null,
+              "latency_ms": 363.73,
+              "issue": null
+            }
+          }
+        },
+        {
+          "wall_ms": 1668.64,
+          "ocr": false,
+          "status": "complete",
+          "issues": [],
+          "provenance": {
+            "pipeline_version": "vision-pipeline/0.3",
+            "source": "camera_frame",
+            "processed_width": 1100,
+            "processed_height": 360,
+            "detection": {
+              "provider": "yolo-onnx",
+              "model_version": "yolo-world-s.onnx@8.4.216",
+              "status": "ok",
+              "min_confidence": 0.35,
+              "latency_ms": 1219.93,
+              "issue": null
+            },
+            "ocr": {
+              "provider": "paddleocr",
+              "model_version": "paddleocr-3.4.0:PP-OCRv5_mobile_det+en_PP-OCRv5_mobile_rec",
+              "status": "skipped",
+              "min_confidence": null,
+              "latency_ms": null,
+              "issue": "cadence_5s"
+            },
+            "quality_issues": [
+              "image_overexposed"
+            ],
+            "enhancement": null,
+            "decoder": "pillow-11.3.0",
+            "embedding": {
+              "provider": "openclip",
+              "model_version": "openclip-ViT-B-32@open_clip_pytorch_model.bin",
+              "status": "ok",
+              "min_confidence": null,
+              "latency_ms": 416.03,
+              "issue": null
+            }
+          }
+        }
+      ],
+      "gate": {
+        "active": 0,
+        "max_concurrent": 1,
+        "waited": 2,
+        "calls": {
+          "detection": 3,
+          "ocr": 2,
+          "stt": 1,
+          "embedding": 3
+        },
+        "wait_seconds_by_stage": {
+          "detection": 4.060007631778717e-05,
+          "ocr": 2.4699955247342587e-05,
+          "stt": 1.7601539000170305,
+          "embedding": 3.1695584000553936
+        }
+      },
+      "elapsed_ms": 12670.08
+    },
+    "bilingual": {
+      "idle_voice": {
+        "wall_ms": 3304.28,
+        "transcript": "What does the sign say?",
+        "answer": "النص المكتوب: \"DOOR CLOSED\"، \"الباب مغلق\".",
+        "language": "ar",
+        "speech_error": "tts_unavailable"
+      },
+      "concurrent_voice": {
+        "wall_ms": 6281.21,
+        "transcript": "What does the sign say?",
+        "answer": "النص المكتوب: \"DOOR CLOSED\"، \"الباب مغلق\".",
+        "language": "ar",
+        "speech_error": "tts_unavailable"
+      },
+      "frames_completed": 2,
+      "arrival_ticks_dropped": 10,
+      "frames": [
+        {
+          "wall_ms": 7917.27,
+          "ocr": true,
+          "status": "complete",
+          "issues": [],
+          "provenance": {
+            "pipeline_version": "vision-pipeline/0.3",
+            "source": "camera_frame",
+            "processed_width": 1100,
+            "processed_height": 360,
+            "detection": {
+              "provider": "yolo-onnx",
+              "model_version": "yolo-world-s.onnx@8.4.216",
+              "status": "ok",
+              "min_confidence": 0.35,
+              "latency_ms": 1186.16,
+              "issue": null
+            },
+            "ocr": {
+              "provider": "paddleocr",
+              "model_version": "paddleocr-3.4.0:PP-OCRv5_mobile_det+en_PP-OCRv5_mobile_rec+arabic_PP-OCRv5_mobile_rec:shared-detector",
+              "status": "ok",
+              "min_confidence": 0.5,
+              "latency_ms": 2947.67,
+              "issue": null
+            },
+            "quality_issues": [
+              "image_overexposed"
+            ],
+            "enhancement": null,
+            "decoder": "pillow-11.3.0",
+            "embedding": {
+              "provider": "openclip",
+              "model_version": "openclip-ViT-B-32@open_clip_pytorch_model.bin",
+              "status": "ok",
+              "min_confidence": null,
+              "latency_ms": 3757.93,
+              "issue": null
+            }
+          }
+        },
+        {
+          "wall_ms": 3398.1,
+          "ocr": true,
+          "status": "complete",
+          "issues": [],
+          "provenance": {
+            "pipeline_version": "vision-pipeline/0.3",
+            "source": "camera_frame",
+            "processed_width": 1100,
+            "processed_height": 360,
+            "detection": {
+              "provider": "yolo-onnx",
+              "model_version": "yolo-world-s.onnx@8.4.216",
+              "status": "ok",
+              "min_confidence": 0.35,
+              "latency_ms": 1123.47,
+              "issue": null
+            },
+            "ocr": {
+              "provider": "paddleocr",
+              "model_version": "paddleocr-3.4.0:PP-OCRv5_mobile_det+en_PP-OCRv5_mobile_rec+arabic_PP-OCRv5_mobile_rec:shared-detector",
+              "status": "ok",
+              "min_confidence": 0.5,
+              "latency_ms": 2031.71,
+              "issue": null
+            },
+            "quality_issues": [
+              "image_overexposed"
+            ],
+            "enhancement": null,
+            "decoder": "pillow-11.3.0",
+            "embedding": {
+              "provider": "openclip",
+              "model_version": "openclip-ViT-B-32@open_clip_pytorch_model.bin",
+              "status": "ok",
+              "min_confidence": null,
+              "latency_ms": 216.16,
+              "issue": null
+            }
+          }
+        }
+      ],
+      "gate": {
+        "active": 0,
+        "max_concurrent": 1,
+        "waited": 2,
+        "calls": {
+          "detection": 2,
+          "ocr": 2,
+          "stt": 1,
+          "embedding": 2
+        },
+        "wait_seconds_by_stage": {
+          "detection": 1.5499885194003582e-05,
+          "ocr": 3.180012572556734e-05,
+          "stt": 2.945503000053577,
+          "embedding": 3.3343852000543848
+        }
+      },
+      "elapsed_ms": 11398.83
+    }
+  }
+}
