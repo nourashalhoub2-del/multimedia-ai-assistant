@@ -8,6 +8,7 @@ import '../l10n/app_localizations.dart';
 import '../livekit/livekit_publisher.dart';
 import '../session/active_owner_session.dart';
 import '../session/owner_session.dart';
+import '../widgets/assist_controls.dart';
 import '../widgets/connection_status_banner.dart';
 import '../widgets/screen_layout.dart';
 
@@ -126,7 +127,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     hint: l10n.historyOpenAssistHint,
                     child: FilledButton.icon(
                       key: const Key('history-open-assist'),
-                      onPressed: widget.onOpenAssist,
+                      onPressed: withEasyTick(widget.onOpenAssist),
                       icon: const Icon(Icons.photo_camera_outlined),
                       label: Text(l10n.historyOpenAssist),
                     ),
@@ -149,7 +150,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 message: l10n.historyClearHint,
                 child: IconButton(
                   key: const Key('history-clear'),
-                  onPressed: _clear,
+                  onPressed: withEasyTick(_clear),
                   tooltip: l10n.historyClear,
                   icon: const Icon(Icons.delete_outline),
                 ),
@@ -173,7 +174,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           const SizedBox(height: 12),
           FilledButton.icon(
             key: const Key('history-refresh'),
-            onPressed: _loading ? null : () => _refresh(session),
+            onPressed: _loading ? null : withEasyTick(() => _refresh(session)),
             icon: _loading
                 ? const SizedBox.square(
                     dimension: 18,

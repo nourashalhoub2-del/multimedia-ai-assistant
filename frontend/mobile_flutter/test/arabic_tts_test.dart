@@ -67,7 +67,7 @@ void main() {
     },
   );
   test(
-    'Arabic selects Google and English restores the Samsung default',
+    'both languages prefer the installed Google engine',
     () async {
       defaultEngine = 'com.samsung.SMT';
       final playback = AnswerPlayback();
@@ -75,7 +75,7 @@ void main() {
       await playback.speakText('English answer.', languageCode: 'en');
       expect(
         calls.where((c) => c.method == 'setEngine').map((c) => c.arguments),
-        ['com.google.android.tts', 'com.samsung.SMT'],
+        ['com.google.android.tts'],
       );
     },
   );

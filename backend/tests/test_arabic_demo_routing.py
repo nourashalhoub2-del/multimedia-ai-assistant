@@ -21,10 +21,10 @@ CASES = [
     ('ماذا ترى', 'scene', None, 'كوب'),
     ('في لابتوب قدامي', 'find', 'laptop', 'نعم'),
     ('هل يوجد حاسوب أمامي', 'find', 'laptop', 'نعم'),
-    ('قديش في كوبايات', 'count', 'cup', '(2)'),
-    ('كم كوبًا يوجد', 'count', 'cup', '(2)'),
-    ('شفت لابتوب قبل شوي', 'history', 'laptop', 'رأيت'),
-    ('هل رأيت حاسوبًا سابقًا', 'history', 'laptop', 'رأيت'),
+    ('قديش في كوبايات', 'count', 'cup', 'كوبان'),
+    ('كم كوبًا يوجد', 'count', 'cup', 'كوبان'),
+    ('شفت لابتوب قبل شوي', 'history', 'laptop', 'كان هناك حاسوب محمول'),
+    ('هل رأيت حاسوبًا سابقًا', 'history', 'laptop', 'كان هناك حاسوب محمول'),
     ('اقرا المكتوب', 'read_text', None, 'EXIT'),
     ('اقرأ النص', 'read_text', None, 'EXIT'),
 ]
@@ -108,8 +108,8 @@ def test_arabic_count_uses_current_detections_and_localized_image_positions(ques
     answer = GroundedTemplateProvider(clock=lambda: NOW).generate_answer(QuestionContext(
         session_id=uuid4(), language='ar', question_text=question,
         evidence_frames=[current, frame(60, det('cup'))]))
-    assert 'كوب (2)' in answer.answer_text
-    assert '1 على اليسار' in answer.answer_text and '1 على اليمين' in answer.answer_text
+    assert 'كوبان' in answer.answer_text and '(2)' not in answer.answer_text
+    assert 'واحد على اليسار' in answer.answer_text and 'واحد على اليمين' in answer.answer_text
     assert answer.uncertainty.level == 'low'
     assert [ref.frame_id for ref in answer.evidence_refs] == [current.frame_id]
 
@@ -136,7 +136,7 @@ def test_arabic_missing_current_objects_does_not_invent_zero_or_past_count():
     answer = GroundedTemplateProvider(clock=lambda: NOW).generate_answer(QuestionContext(
         session_id=uuid4(), language='ar', question_text='قديش في كوبايات',
         evidence_frames=[frame(1, det('chair')), frame(60, det('cup'), det('cup'))]))
-    assert 'لا أتعرف' in answer.answer_text and 'قد يخطئ' in answer.answer_text
+    assert 'لا أرى أي كوب' in answer.answer_text and 'قد يخطئ' in answer.answer_text
     assert '(2)' not in answer.answer_text and answer.uncertainty.level == 'medium'
 
 

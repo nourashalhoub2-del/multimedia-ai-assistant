@@ -9,6 +9,8 @@ import 'package:viewsense_flutter/session/capabilities.dart';
 import 'package:viewsense_flutter/session/owner_session.dart';
 import 'package:viewsense_flutter/widgets/viewer_grant_qr.dart';
 
+import 'helpers.dart' show startAssist;
+
 const _sessionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _viewerToken = 'vs_viewer_token_zyxwvutsrqponmlkji';
 
@@ -128,8 +130,7 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
 }
 
 Future<void> _startSession(WidgetTester tester) async {
-  await _tapVisible(tester, find.byKey(const Key('camera-consent-camera')));
-  await _tapVisible(tester, find.byKey(const Key('camera-start')));
+  await startAssist(tester);
 }
 
 final _shareMenu = find.byKey(const Key('camera-menu'));

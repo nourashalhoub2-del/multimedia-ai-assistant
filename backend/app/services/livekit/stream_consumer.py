@@ -45,7 +45,11 @@ class LiveKitStreamConsumer:
         def _sink(packet):  # noqa: ANN001 - callback for VideoTrackSource
             self._sampler.on_video_frame(subscription, packet)
 
-        source.start(_sink)
+        start_async = getattr(source, "start_async", None)
+        if callable(start_async):
+            start_async(lambda packet: self._sampler.on_video_frame_async(subscription, packet))
+        else:
+            source.start(_sink)
         self._active = ActiveStream(subscription=subscription, source=source)
         return subscription
 

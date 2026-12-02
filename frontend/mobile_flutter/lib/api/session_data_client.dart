@@ -90,6 +90,14 @@ class HistoryEntry {
   }
 }
 
+/// Colour names reported by the backend for the newest frame.
+class SceneAppearance {
+  const SceneAppearance({required this.primaryColour, this.secondaryColour});
+
+  final String primaryColour;
+  final String? secondaryColour;
+}
+
 class QuestionAnswer {
   const QuestionAnswer({
     required this.answerId,
@@ -148,6 +156,8 @@ class ProactiveAlert {
     required this.announce,
     this.capturedAt,
     this.validUntil,
+    this.severity = 'warning',
+    this.uncertain = false,
   });
 
   final int sequence;
@@ -159,6 +169,8 @@ class ProactiveAlert {
   final bool announce;
   final DateTime? capturedAt;
   final DateTime? validUntil;
+  final String severity;
+  final bool uncertain;
 
   factory ProactiveAlert.fromJson(Map<String, Object?> json, {DateTime? serverTime, Duration roundTrip = Duration.zero}) {
     final captured = DateTime.parse((json['captured_at'] ?? json['timestamp'])! as String).toUtc();
@@ -170,6 +182,8 @@ class ProactiveAlert {
       value: json['value'] as String?,
       timestamp: DateTime.parse(json['timestamp']! as String).toUtc(),
       announce: json['announce'] == true,
+      severity: json['severity'] as String? ?? 'warning',
+      uncertain: json['uncertain'] == true,
       capturedAt: captured,
       validUntil: serverTime == null ? null : DateTime.now().toUtc().add(
           captured.add(const Duration(seconds: 5)).difference(serverTime) - roundTrip),
@@ -245,6 +259,25 @@ class SessionDataClient {
     } on TypeError {
       throw const SessionDataException(SessionDataFailure.invalidResponse);
     }
+  }
+
+  /// Main colours of the newest frame (`GET /sessions/{id}/appearance`).
+  Future<SceneAppearance> latestAppearance(OwnerSession session) async {
+    final response = await _getAuthorized(
+      session,
+      'sessions/${session.sessionId}/appearance',
+      {'session_id': session.sessionId},
+    );
+    _expectSessionId(response['session_id'], session.sessionId);
+    final primary = response['primary_color'];
+    final secondary = response['secondary_color'];
+    if (primary is! String || (secondary != null && secondary is! String)) {
+      throw const SessionDataException(SessionDataFailure.invalidResponse);
+    }
+    return SceneAppearance(
+      primaryColour: primary,
+      secondaryColour: secondary as String?,
+    );
   }
 
   Future<ProactiveAlertBatch> listProactiveAlerts(

@@ -17,9 +17,14 @@ void main() {
       )
       .toList();
 
-  test('no logging calls anywhere in app code', () {
+  test('logging is confined to the content-limited warning diagnostic sink', () {
     final logging = RegExp(r'\b(print|debugPrint|log)\s*\(|developer\.log');
     for (final source in sources) {
+      if (source.path == 'lib/diagnostics/warning_diagnostics.dart') {
+        expect(logging.allMatches(source.text), hasLength(1));
+        expect(source.text, contains("debugPrint('[warnings] \$status')"));
+        continue;
+      }
       expect(logging.hasMatch(source.text), isFalse, reason: source.path);
     }
   });

@@ -15,6 +15,11 @@ void main() {
     expect(kAndroidApplicationId, 'com.viewsense.flutterdev');
   });
 
+  test('home-screen label is the app name', () {
+    expect(manifest, contains('android:label="ViewSense"'));
+    expect(manifest, isNot(contains('ViewSense Dev')));
+  });
+
   test('declares camera and optional microphone without storage permissions', () {
     expect(manifest, contains('android.permission.CAMERA'));
     expect(manifest, contains('android.permission.RECORD_AUDIO'));

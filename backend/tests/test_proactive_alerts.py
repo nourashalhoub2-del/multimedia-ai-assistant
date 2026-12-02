@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import re
+from pathlib import Path
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
@@ -75,7 +76,7 @@ def clock() -> Clock:
 
 @pytest.fixture
 def service(clock: Clock) -> ProactiveAlertService:
-    return ProactiveAlertService(AlertPolicy(), clock=clock)
+    return ProactiveAlertService(AlertPolicy(door_min_area=0.25, door_min_height=0.7), clock=clock)
 
 
 SID = UUID("7c9e6679-7425-40de-944b-e07fc1f90ae7")
@@ -86,17 +87,17 @@ SID = UUID("7c9e6679-7425-40de-944b-e07fc1f90ae7")
 
 def test_static_scene_produces_zero_alerts(service: ProactiveAlertService, clock: Clock) -> None:
     first = service.observe(_frame(SID, texts=[("EXIT", 0.9)], labels=[("door", 0.9)]), preview_rgb=_rgb())
-    assert [alert.message for alert in first] == ["Sign: EXIT"]
+    assert [alert.message for alert in first] == ["Sign: EXIT", "Door ahead."]
     for _ in range(9):
         alerts = service.observe(_frame(SID, texts=[("EXIT", 0.9)], labels=[("door", 0.9)]), preview_rgb=_rgb())
         assert alerts == []
         clock.advance(2)
-    assert len(service.list_alerts(SID)[0]) == 1
+    assert len(service.list_alerts(SID)[0]) == 2
 
 
 def test_first_frame_alerts_for_a_recognised_sign(service: ProactiveAlertService) -> None:
     alerts = service.observe(_frame(SID, texts=[("EXIT", 0.9)], labels=[("door", 0.9)]))
-    assert [(alert.alert_type, alert.message) for alert in alerts] == [("sign", "Sign: EXIT")]
+    assert [(alert.alert_type, alert.message) for alert in alerts] == [("sign", "Sign: EXIT"), ("closed_door", "Door ahead.")]
     assert alerts[0].spoken_message == "Text: EXIT"
     assert alerts[0].value == "EXIT"
 
@@ -172,7 +173,7 @@ def test_object_spoken_phrases_are_short_and_reflect_confidence(service: Proacti
     assert unsure.spoken_message == "Maybe a bench."
 
 
-def test_wall_speaks_only_at_sixty_percent_and_respects_cooldown(
+def test_wall_speaks_at_forty_percent_and_respects_cooldown(
     service: ProactiveAlertService, clock: Clock
 ) -> None:
     def wall_frame(area_box: BoundingBox) -> FrameEvidence:
@@ -181,8 +182,8 @@ def test_wall_speaks_only_at_sixty_percent_and_respects_cooldown(
             "detections": [ObjectDetection(label="wall", confidence=0.9, bbox=area_box)]
         })
 
-    below = BoundingBox(x_min=0.0, y_min=0.0, x_max=0.59, y_max=1.0)
-    threshold = BoundingBox(x_min=0.0, y_min=0.0, x_max=0.60, y_max=1.0)
+    below = BoundingBox(x_min=0.0, y_min=0.0, x_max=0.39, y_max=1.0)
+    threshold = BoundingBox(x_min=0.0, y_min=0.0, x_max=0.40, y_max=1.0)
     assert service.observe(wall_frame(below)) == []
     clock.advance(1)
     first = service.observe(wall_frame(threshold))
@@ -293,7 +294,7 @@ class CloseMarginPromptEncoder:
         return [0.99, 0.141067]
 
 
-def test_closed_door_threshold_cooldown_and_wording(clock: Clock) -> None:
+def test_whole_frame_embedding_never_classifies_an_unboxed_door(clock: Clock) -> None:
     service = ProactiveAlertService(
         AlertPolicy(closed_door_min_probability=0.55, closed_door_min_margin=0.04),
         clock=clock,
@@ -301,20 +302,16 @@ def test_closed_door_threshold_cooldown_and_wording(clock: Clock) -> None:
     )
     closed = [1.0, 0.0, 0.0]
     first = service.observe(_frame(SID, embedding=closed))
-    assert [(a.alert_type, a.message) for a in first] == [
-        ("closed_door", "Possible closed door detected ahead."),
-    ]
-    assert first[0].spoken_message == "Maybe a closed door ahead."
-    assert first[0].value == "closed door"
+    assert first == []
     clock.advance(19)
     assert service.observe(_frame(SID, embedding=closed)) == []
     clock.advance(1)
-    assert len(service.observe(_frame(SID, embedding=closed))) == 1
+    assert service.observe(_frame(SID, embedding=closed)) == []
 
 
 @pytest.mark.parametrize(
     ("confidence", "spoken"),
-    [(0.9, "Closed door ahead."), (0.45, "Maybe a closed door ahead.")],
+    [(0.9, "Door ahead."), (0.45, "Door ahead.")],
 )
 def test_detected_closed_door_spoken_confidence(confidence: float, spoken: str, clock: Clock) -> None:
     service = ProactiveAlertService(AlertPolicy(detector_closed_door_min_confidence=0.3), clock=clock)
@@ -326,13 +323,13 @@ def test_detected_closed_door_spoken_confidence(confidence: float, spoken: str, 
 
 def test_near_duplicate_door_only_check_respects_cooldown(clock: Clock) -> None:
     service = ProactiveAlertService(AlertPolicy(), clock=clock, clip_text_encoder=PromptEncoder())
-    closed = _frame(SID, embedding=[1.0, 0.0, 0.0])
+    closed = _frame(SID, labels=[("closed door", 0.9)], embedding=[1.0, 0.0, 0.0])
 
     assert len(service.observe_door(closed)) == 1
     clock.advance(19)
-    assert service.observe_door(_frame(SID, embedding=closed.clip_embedding)) == []
+    assert service.observe_door(_frame(SID, labels=[("closed door", 0.9)], embedding=closed.clip_embedding)) == []
     clock.advance(1)
-    assert len(service.observe_door(_frame(SID, embedding=closed.clip_embedding))) == 1
+    assert len(service.observe_door(_frame(SID, labels=[("closed door", 0.9)], embedding=closed.clip_embedding))) == 1
 
 
 def test_clip_closed_door_threshold_one_is_an_off_switch(clock: Clock) -> None:
@@ -390,9 +387,9 @@ def test_target_signs_are_read_without_advice(text: str, expected: str, clock: C
 
 @pytest.mark.parametrize(
     ("text", "confidence"),
-    [("EXIT", 0.59), ("WC", 0.95), ("ordinary text", 0.99)],
+    [("EXIT", 0.499), ("EXITSCREEN", 0.95), ("ordinary text", 0.99)],
 )
-def test_sign_announcement_requires_keyword_length_and_confidence(
+def test_sign_announcement_requires_bounded_keyword_and_specific_confidence(
     text: str, confidence: float, clock: Clock
 ) -> None:
     service = ProactiveAlertService(AlertPolicy(), clock=clock)
@@ -528,9 +525,9 @@ def test_ingest_to_poll_end_to_end(alerts_client) -> None:
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["enabled"] is True
-    assert [a["message"] for a in body["alerts"]] == ["Sign: EXIT", "New text visible: Platform 3"]
-    assert body["next_after_seq"] == 2
-    again = client.get(f"/api/v1/sessions/{sid}/alerts", params={"after_seq": 2}, headers=_auth(token)).json()
+    assert [a["message"] for a in body["alerts"]] == ["Sign: EXIT", "Door ahead.", "New text visible: Platform 3"]
+    assert body["next_after_seq"] == 3
+    again = client.get(f"/api/v1/sessions/{sid}/alerts", params={"after_seq": 3}, headers=_auth(token)).json()
     assert again["alerts"] == []
 
 
@@ -568,7 +565,7 @@ def test_session_delete_purges_alerts(alerts_client) -> None:
     ocr.text = "OPEN"
     _send(client, sid, token, clock)
     service = client.app.dependency_overrides[get_alert_service]()
-    assert len(service.list_alerts(UUID(sid))[0]) == 2
+    assert len(service.list_alerts(UUID(sid))[0]) == 3
     assert client.delete(f"/api/v1/sessions/{sid}", headers=_auth(token)).status_code == 200
     assert service.list_alerts(UUID(sid))[0] == []
 
@@ -590,10 +587,61 @@ def test_closed_door_warns_only_when_the_door_is_close(clock: Clock) -> None:
     assert [a.alert_type for a in service.observe(door_frame(tall))] == ["closed_door"]
 
 
-def test_door_size_check_is_off_by_default(clock: Clock) -> None:
-    service = ProactiveAlertService(AlertPolicy(detector_closed_door_min_confidence=0.3), clock=clock)
+def test_door_size_check_can_be_explicitly_disabled(clock: Clock) -> None:
+    service = ProactiveAlertService(AlertPolicy(detector_closed_door_min_confidence=0.3, door_min_area=0, door_min_height=0), clock=clock)
     small = BoundingBox(x_min=0.4, y_min=0.4, x_max=0.5, y_max=0.5)
     frame = _frame(SID).model_copy(update={
         "detections": [ObjectDetection(label="closed door", confidence=0.8, bbox=small)]
     })
     assert [a.alert_type for a in service.observe(frame)] == ["closed_door"]
+
+
+@pytest.mark.parametrize("box,expected", [
+    ((0.4, 0.3, 0.6, 0.7), []),
+    ((0.4, 0.1, 0.6, 0.9), ["closed_door"]),
+    ((0.1, 0.2, 0.8, 0.8), ["closed_door"]),
+])
+def test_stable_launcher_door_settings(clock, monkeypatch, box, expected):
+    """Use the actual committed launcher thresholds, including the CLIP off switch."""
+    from app.config import Settings
+
+    launcher = Path(__file__).resolve().parents[2] / "scripts/start-viewsense-postgres.cmd"
+    values = dict(re.findall(r'^set "(ALERT_[A-Z_]+)=([^"\r\n]*)"', launcher.read_text(), re.MULTILINE))
+    for key, value in values.items():
+        monkeypatch.setenv(key, value)
+    settings = Settings(_env_file=None)
+    assert settings.alert_proximity_only is False
+    assert settings.alert_closed_door_min_probability == 1.0
+    service = ProactiveAlertService(AlertPolicy(
+        proximity_only=settings.alert_proximity_only,
+        closed_door_min_probability=settings.alert_closed_door_min_probability,
+        door_min_area=settings.alert_door_min_area,
+        door_min_height=settings.alert_door_min_height,
+    ), clock=clock)
+    evidence = _frame(SID).model_copy(update={"captured_at": clock(), "detections": [
+        ObjectDetection(label="closed door", confidence=0.9, bbox=BoundingBox(
+            x_min=box[0], y_min=box[1], x_max=box[2], y_max=box[3],
+        )),
+    ]})
+    assert [a.alert_type for a in service.observe(evidence)] == expected
+    # The near-duplicate path must preserve detector warnings with CLIP disabled.
+    service.forget_session(SID)
+    assert [a.alert_type for a in service.observe_door(evidence)] == expected
+
+
+def test_full_warning_mode_keeps_proximity_wall_and_sign(clock):
+    service = ProactiveAlertService(AlertPolicy(closed_door_min_probability=1.0), clock=clock)
+    evidence = _frame(SID, texts=[("EXIT", 0.95)]).model_copy(update={
+        "captured_at": clock(),
+        "detections": [ObjectDetection(label=label, confidence=0.9,
+            bbox=BoundingBox(x_min=0.1, y_min=0.1, x_max=0.9, y_max=0.9))
+            for label in ("chair", "wall")],
+    })
+    # Round 2 (B4): a "wall" box on a frame whose OCR reads a sign keyword is the
+    # paper sign itself, so the wall candidate is suppressed for that frame.
+    assert {a.alert_type for a in service.observe(evidence)} == {"proximity", "sign"}
+    assert service.observe(evidence) == []
+    clock.advance(5)
+    wall_only = evidence.model_copy(update={"captured_at": clock(), "ocr_lines": [],
+        "detections": [d for d in evidence.detections if d.label == "wall"]})
+    assert {a.alert_type for a in service.observe(wall_only)} == {"wall"}

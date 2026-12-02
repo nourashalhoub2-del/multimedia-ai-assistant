@@ -9,6 +9,7 @@ import 'livekit_token_client.dart';
 import 'operator_message_receiver.dart';
 import 'operator_messages.dart';
 import 'publisher_consent.dart';
+import '../diagnostics/warning_diagnostics.dart';
 
 /// The LiveKit room/signalling connection failed (network, wrong URL, server down).
 ///
@@ -86,10 +87,13 @@ class LiveKitPublisherController {
     _boundBearer = sessionBearer;
     _setPhase(LiveKitPublisherPhase.fetchingToken);
     _lastError = null;
+    final totalClock = Stopwatch()..start();
+    final tokenClock = Stopwatch()..start();
     final token = await _tokenClient.fetchPublisherToken(
       sessionId: sessionId,
       sessionBearer: sessionBearer,
     );
+    warningDiagnostic('session_start stage=token elapsed_ms=${tokenClock.elapsedMilliseconds}');
     _setPhase(LiveKitPublisherPhase.connecting);
     final publishVideo = LiveKitPublishPlan.publishVideo(consent);
     final publishAudio = LiveKitPublishPlan.publishAudio(consent);
@@ -98,16 +102,23 @@ class LiveKitPublisherController {
     _bindConnectionHandlers(port);
     try {
       try {
+        final connectClock = Stopwatch()..start();
         await port.connect(url: token.livekitUrl, token: token.jwt);
+        warningDiagnostic('session_start stage=livekit_connect elapsed_ms=${connectClock.elapsedMilliseconds}');
       } on Object {
         throw const LiveKitConnectionException();
       }
-      if (publishVideo) {
-        await port.setCameraEnabled(true);
+      Future<void> enableTrack(String stage, Future<void> Function() enable) async {
+        final clock = Stopwatch()..start();
+        await enable();
+        warningDiagnostic('session_start stage=$stage elapsed_ms=${clock.elapsedMilliseconds}');
       }
-      if (publishAudio) {
-        await port.setMicrophoneEnabled(true);
-      }
+      // Capture initialization can overlap; the SDK serializes publication.
+      await Future.wait([
+        if (publishVideo) enableTrack('camera_init_publish', () => port.setCameraEnabled(true)),
+        if (publishAudio) enableTrack('microphone_init_publish', () => port.setMicrophoneEnabled(true)),
+      ]);
+      warningDiagnostic('session_start stage=publisher_ready elapsed_ms=${totalClock.elapsedMilliseconds}');
       _activeConsent = consent;
       _setPhase(LiveKitPublisherPhase.connected);
       _bindOperatorInbox(sessionId, port);
@@ -152,7 +163,14 @@ class LiveKitPublisherController {
     _clearOperatorInbox(port);
     _operatorInbox = OperatorMessageReceiver(
       sessionId: sessionId,
-      onAccepted: (msg) => operatorInboxMessage.value = msg,
+      onAccepted: (msg) {
+        operatorInboxMessage.value = msg;
+        // Tell the helper it arrived (ids only, never the text).
+        final ack = OperatorMessages.buildAck(msg);
+        if (ack != null) {
+          unawaited(port.publishData(ack).catchError((Object _) {}));
+        }
+      },
     );
     port.setDataHandler(_operatorInbox!.handlePayload);
   }
@@ -286,21 +304,29 @@ class LiveKitPublisherController {
   }
 }
 
-/// Local CPU demo defaults; override with dart-define for a physical OCR check.
+/// 720p-class 4:3 capture (720x960 when the phone is upright) at a modest frame
+/// rate for laptop CPU; override with dart-define for a physical OCR check.
 const kStreamWidth = int.fromEnvironment('VIEWSENSE_STREAM_WIDTH', defaultValue: 960);
-const kStreamHeight = int.fromEnvironment('VIEWSENSE_STREAM_HEIGHT', defaultValue: 540);
+const kStreamHeight = int.fromEnvironment('VIEWSENSE_STREAM_HEIGHT', defaultValue: 720);
 const kStreamFps = int.fromEnvironment('VIEWSENSE_STREAM_FPS', defaultValue: 12);
+const kStreamMaxBitrate = int.fromEnvironment('VIEWSENSE_STREAM_MAX_BITRATE', defaultValue: 2000000);
 const RoomOptions kPublisherRoomOptions = RoomOptions(
   defaultCameraCaptureOptions: CameraCaptureOptions(
     // Back camera, matching the local preview (B3 finding: front camera was published).
     cameraPosition: CameraPosition.back,
     params: VideoParameters(dimensions: VideoDimensions(kStreamWidth, kStreamHeight)),
     maxFrameRate: kStreamFps * 1.0,
+    // Continuous autofocus (the camera keeps refocusing as the user moves).
+    focusMode: CameraFocusMode.auto,
   ),
   defaultVideoPublishOptions: VideoPublishOptions(
+    // One full-quality layer: the backend and dashboard always get 720p.
     simulcast: false,
     backupVideoCodec: BackupVideoCodec(enabled: false),
-    videoEncoding: VideoEncoding(maxFramerate: kStreamFps, maxBitrate: 1500000),
+    videoEncoding: VideoEncoding(maxFramerate: kStreamFps, maxBitrate: kStreamMaxBitrate),
+    // While bandwidth ramps up, drop frames rather than resolution, so the
+    // first seconds are not blurry/pixelated and OCR gets full-size frames.
+    degradationPreference: DegradationPreference.maintainResolution,
   ),
 );
 

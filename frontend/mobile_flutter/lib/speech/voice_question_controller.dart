@@ -9,6 +9,7 @@ import 'answer_playback_port.dart';
 import 'pcm_wav.dart';
 import 'record_voice_recorder.dart';
 import 'voice_recorder_port.dart';
+import '../diagnostics/warning_diagnostics.dart';
 
 export 'record_voice_recorder.dart' show VoiceRecorderException;
 export 'voice_recorder_port.dart' show VoiceRecorderFailure;
@@ -66,6 +67,8 @@ class VoiceQuestionController {
     VoiceRecorderPort? recorder,
     VoiceQuestionClient? client,
     AnswerPlaybackPort? playback,
+    this.useDeviceSpeech = false,
+    this.canPlay,
     this._maxRecord = const Duration(seconds: 30),
   }) : _recorder = recorder ?? RecordVoiceRecorder(),
        _client = client ?? VoiceQuestionClient(),
@@ -75,19 +78,26 @@ class VoiceQuestionController {
   final VoiceRecorderPort _recorder;
   final VoiceQuestionClient _client;
   final AnswerPlaybackPort _playback;
+  /// The mobile app uses its selected voice and skips server synthesis.
+  final bool useDeviceSpeech;
+  final bool Function()? canPlay;
   final Duration _maxRecord;
   final bool _ownPlayback;
   Timer? _maxTimer;
+  bool _submitting = false;
 
   VoiceQuestionController.test({
     required this._recorder,
     required this._client,
     required this._playback,
+    this.useDeviceSpeech = false,
+    this.canPlay,
   }) : _maxRecord = const Duration(seconds: 30),
        _ownPlayback = false;
 
   VoiceQuestionState state = const VoiceQuestionState();
   bool get isPlaying => _playback.isPlaying;
+  bool get isBusy => _submitting || isPlaying || state.phase == VoiceQuestionPhase.recording;
   void Function(VoiceQuestionState)? onStateChanged;
 
   void _emit(VoiceQuestionState next) {
@@ -151,11 +161,13 @@ class VoiceQuestionController {
     String answerLanguageCode = 'en',
     bool speak = true,
   }) async {
+    if (_submitting) return;
     if (state.phase != VoiceQuestionPhase.recording &&
         state.phase != VoiceQuestionPhase.thinking) {
       if (!_recorder.isRecording) return;
     }
     _maxTimer?.cancel();
+    _submitting = true;
     _emit(state.copyWith(phase: VoiceQuestionPhase.thinking));
     try {
       final pcm = await _recorder.stopToPcm();
@@ -176,13 +188,15 @@ class VoiceQuestionController {
         );
         return;
       }
+      final requestClock = Stopwatch()..start();
       final answer = await _client.askWithWav(
         session,
         wavBytes: wav,
         sttLanguageCode: sttLanguageCode,
         answerLanguageCode: answerLanguageCode,
-        speak: speak && state.playbackConsent,
+        speak: speak && state.playbackConsent && !useDeviceSpeech,
       );
+      warningDiagnostic('voice_answer_ready elapsed_ms=${requestClock.elapsedMilliseconds} device_speech=$useDeviceSpeech');
       _emit(
         state.copyWith(
           phase: VoiceQuestionPhase.success,
@@ -190,7 +204,7 @@ class VoiceQuestionController {
           clearPlaybackError: true,
         ),
       );
-      if (state.playbackConsent) {
+      if (speak && state.playbackConsent && (canPlay?.call() ?? true)) {
         try {
           await _playAnswer(answer, answer.language);
         } on ArabicVoiceUnavailable {
@@ -207,7 +221,7 @@ class VoiceQuestionController {
       };
       _emit(state.copyWith(phase: phase, detail: e.failure.name));
       final message = voiceNotUnderstoodMessage(e.failure, sttLanguageCode);
-      if (message != null) {
+      if (message != null && (canPlay?.call() ?? true)) {
         try {
           await _playback.speakText(message, languageCode: sttLanguageCode);
         } on Object {
@@ -220,12 +234,15 @@ class VoiceQuestionController {
       );
     } on Object {
       _emit(state.copyWith(phase: VoiceQuestionPhase.unavailable));
+    } finally {
+      _submitting = false;
+      onStateChanged?.call(state);
     }
   }
 
   Future<void> _playAnswer(VoiceAnswer answer, String languageCode) async {
     final b64 = answer.speechWavBase64;
-    if (b64 != null && b64.isNotEmpty) {
+    if (!useDeviceSpeech && b64 != null && b64.isNotEmpty) {
       try {
         final wav = Uint8List.fromList(base64Decode(b64));
         await _playback.playWav(wav);

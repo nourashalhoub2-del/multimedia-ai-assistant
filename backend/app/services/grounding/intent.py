@@ -8,6 +8,7 @@ from datetime import timedelta
 from typing import Literal
 
 Intent = Literal[
+    "door_state",
     "safety",  # "is it safe to cross?" -> never answered affirmatively
     "change",  # "what changed?"
     "similar",  # "did I see something like this before?" (CLIP/pgvector)
@@ -36,6 +37,14 @@ _ROOM_NUMBER = re.compile(
 def is_room_number_question(question: str) -> bool:
     return bool(_ROOM_NUMBER.search(normalize_question(question)))
 
+# Memory ("seen before") questions. Kept as one alternation so the intent pattern
+# and the yes/no history-presence pattern accept exactly the same phrasings.
+_SEEN_VERBS = (
+    r"(?:did|have|had) (?:you|u) (?:see|seen|saw|notice|noticed|spot|spotted|come across)"
+    r"|do you see (?:\w+ ){0,4}before|(?:have|had) (?:you|u) ever seen|you seen|seen an?"
+)
+_SEEN_PHRASES = r"|\b(?:" + _SEEN_VERBS + r")\b"
+
 _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
     (
         "safety",
@@ -46,6 +55,11 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
             r"|آمن|خطر|أعبر|اعبر",
         ),
     ),
+    ("door_state", re.compile(
+        r"^(?=.*(?:\bdoor\b|باب))(?=.*(?:\b(?:open|opened|closed|close|shut|locked)\b|مفتوح|مسكر|مغلق|مقفل)).*$"
+        r"|\bis there a door\b"
+        r"|(?:هل )?الباب (?:مفتوح|مغلق|مسكر)|(?:^|\s)في باب(?:\s|$|[؟?])|هل يوجد باب"
+    )),
     ("read_text", re.compile(
         r"^(?=.*(?:\b(?:now|currently)\b|الآن|الان|هلق|هلأ))"
         r"(?=.*(?:\b(?:text|read|writing|room number)\b|اقرأ|اقرا|قرأت|قرات|نص|رقم الغرفة)).*$"
@@ -76,6 +90,8 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
             # Task 46: past-tense "did I pass / have I seen / was there" are history questions.
             r"|\b(did i (pass|see|walk (past|by))|have (i|you) (seen|passed)|what did i (pass|walk past)"
             r"|was there|were there)\b"
+            # "Seen before" phrasings, plus common Whisper mishearings ("did you saw").
+            + _SEEN_PHRASES +
             r"|هل مررت|مررت ب|هل رأيت|هل رايت|هل شاهدت|سبق.*(?:رأيت|رايت|شاهدت|شفت)"
             r"|سابقا|سابقاً|من قبل|قبل قليل|قبل شوي|متى رأيت|ماذا رأيت|شفت",
         ),
@@ -97,7 +113,7 @@ _PATTERNS: list[tuple[Intent, re.Pattern[str]]] = [
     (
         "scene",
         re.compile(
-            r"\b(in front|around me|what (do|can) you see|what objects|what is (this|that|here)|describe)\b"
+            r"\b(in (?:the )?front|around me|what (do|can) you see|what objects|what is (this|that|here)|describe)\b"
             r"|\b(what('?s| is) (happening|going on|visible)|explain (this|the) (scene|image|picture)|what (is|can you see) in (this|the) (image|picture)|understand (this|the) scene)\b"
             r"|\b(what am i looking at|tell me about (this|the) (scene|image|picture)|what can you tell me about (this|the) (scene|image|picture))\b"
             r"|ما الذي تراه|ماذا يوجد|شو شايف|اشرح.*(الصورة|المشهد)"
@@ -130,7 +146,8 @@ _FIND_CUE = re.compile(
 
 # A historical yes/no question must not be answered with a history inventory.
 _HISTORY_PRESENCE = re.compile(
-    r"^(?:did (?:you|i) (?:see|pass)|have (?:you|i) (?:seen|passed)|was there|were there)\b"
+    r"^(?:did (?:you|i) (?:see|pass)|have (?:you|i) (?:seen|passed)|was there|were there"
+    r"|" + _SEEN_VERBS + r")\b"
     r"|^(?:هل\s+)?(?:رأيت|رايت|شفت)\b"
 )
 
@@ -186,7 +203,7 @@ def classify_with_target(question: str, vocabulary) -> tuple[Intent, str | None]
     from app.services.grounding.labels import find_requested_label
 
     base = classify(question)
-    if base in ("safety", "change", "historical_text") or is_room_number_question(question):
+    if base in ("safety", "change", "historical_text", "door_state") or is_room_number_question(question):
         return base, None
     q = normalize_question(question)
     label = find_requested_label(q, vocabulary)

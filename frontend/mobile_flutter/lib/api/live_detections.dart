@@ -124,11 +124,12 @@ class LiveObservation {
 }
 
 /// Image occupancy cue only. It is not depth, meters, or navigation clearance.
+///
+/// Red boxes follow the warning policy: only hazards that can be a red warning
+/// (wall, closed or unknown-state door). A large chair, TV or person is drawn
+/// in the normal colour.
 bool largeInView(LiveDetection detection) {
-  const labels = {
-    'person', 'chair', 'bench', 'bicycle', 'car', 'dog', 'suitcase',
-    'potted plant', 'dining table', 'couch', 'bed', 'tv', 'bottle', 'cup', 'laptop',
-  };
+  const labels = {'wall', 'door', 'closed door'};
   final box = detection.bbox;
   return labels.contains(detection.label.trim().toLowerCase().replaceAll('_', ' ')) &&
       detection.confidence >= 0.6 &&
@@ -145,11 +146,54 @@ bool freshCurrentObservation(LiveObservation observation, DateTime now) {
   return age >= const Duration(seconds: -5) && age <= const Duration(seconds: 15);
 }
 
+/// Boxes and Describe fallbacks must follow the live picture, not old captures.
+const liveOverlayMaxAge = Duration(seconds: 3);
+
+/// On-screen boxes stay until a newer result replaces them, and are removed
+/// only when no newer result came for this long (no flicker between frames).
+const liveBoxHoldAge = Duration(seconds: 5);
+
+bool freshOverlayObservation(LiveObservation observation, DateTime now,
+    {Duration maxAge = liveOverlayMaxAge}) {
+  final age = now.toUtc().difference(observation.capturedAt.toUtc());
+  return age >= const Duration(seconds: -5) && age <= maxAge;
+}
+
+/// Which boxes to draw when a poll result arrives: a newer fresh result
+/// replaces the current one; an empty, stale or older result keeps the
+/// current boxes while they are within [liveBoxHoldAge].
+LiveObservation? nextOverlayObservation(
+    LiveObservation? current, LiveObservation? incoming, DateTime now) {
+  final usable = incoming != null &&
+          freshOverlayObservation(incoming, now, maxAge: liveBoxHoldAge)
+      ? incoming
+      : null;
+  final keep = current != null &&
+          freshOverlayObservation(current, now, maxAge: liveBoxHoldAge)
+      ? current
+      : null;
+  if (usable == null) return keep;
+  if (keep != null && usable.capturedAt.isBefore(keep.capturedAt)) return keep;
+  return usable;
+}
+
+/// Read text: the backend answers within 14 s (it waits for busy OCR itself;
+/// one OCR run on a sign takes ~5-8 s on the demo laptop). The phone allows a
+/// little more for the network, then gives a final answer.
+const readTextPhoneBudget = Duration(seconds: 17);
+
+/// Describe may use a finished OCR result this recent when the newest live
+/// frame has no OCR yet (OCR is slower than detection).
+const recentOcrMaxAge = Duration(seconds: 10);
+
 class LiveTextReading {
-  const LiveTextReading({required this.lines, required this.refreshed});
+  const LiveTextReading({required this.lines, required this.refreshed, this.reasonCode});
 
   final List<LiveOcrLine> lines;
   final bool refreshed;
+  final String? reasonCode;
+  bool get isPending => const {'ocr_busy', 'ocr_not_available', 'ocr_expired',
+      'frame_changed', 'no_recent_ocr_input', 'no_current_frame'}.contains(reasonCode);
 
   factory LiveTextReading.fromJson(Map<String, Object?> json) {
     final raw = json['ocr_lines'];
@@ -164,6 +208,7 @@ class LiveTextReading {
         return LiveOcrLine.fromJson(item);
       }).toList(growable: false),
       refreshed: json['refreshed']! as bool,
+      reasonCode: json['reason_code'] as String?,
     );
   }
 }
@@ -195,9 +240,9 @@ class LiveDetectionPoller {
   LiveDetectionPoller(
     this._fetch,
     this._onObservation, {
-    Duration interval = const Duration(seconds: 2),
+    Duration interval = const Duration(seconds: 1),
     PeriodicSchedule? schedule,
-  }) : assert(interval >= const Duration(seconds: 2)),
+  }) : assert(interval >= const Duration(seconds: 1)),
        _interval = interval,
        _schedule =
            schedule ??

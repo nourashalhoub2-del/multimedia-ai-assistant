@@ -283,21 +283,48 @@ class Settings(BaseSettings):
     alert_closed_door_min_margin: float = Field(
         default=-0.02, alias="ALERT_CLOSED_DOOR_MIN_MARGIN", ge=-2.0, le=2.0
     )
-    # A detector box labelled "closed door" at/above this raises the closed-door alert.
+    # Retained for configuration compatibility; ALERT_DOOR_MIN_CONFIDENCE now
+    # controls both detector door labels in the application alert policy.
     alert_detector_closed_door_min_confidence: float = Field(
         default=0.5, alias="ALERT_DETECTOR_CLOSED_DOOR_MIN_CONFIDENCE", ge=0.0, le=1.0
     )
-    # "Close" door: the closed-door box must cover at least this fraction of the frame
-    # (area) or this fraction of its height. 0 disables the size check.
-    alert_door_min_area: float = Field(default=0.0, alias="ALERT_DOOR_MIN_AREA", ge=0.0, le=1.0)
-    alert_door_min_height: float = Field(default=0.0, alias="ALERT_DOOR_MIN_HEIGHT", ge=0.0, le=1.0)
+    alert_door_min_confidence: float = Field(default=0.35, alias="ALERT_DOOR_MIN_CONFIDENCE", ge=0.0, le=1.0)
+    alert_wall_min_area: float = Field(default=0.40, alias="ALERT_WALL_MIN_AREA", ge=0.0, le=1.0)
+    alert_wall_min_confidence: float = Field(default=0.35, alias="ALERT_WALL_MIN_CONFIDENCE", ge=0.0, le=1.0)
+    alert_sign_min_confidence: float = Field(default=0.5, alias="ALERT_SIGN_MIN_CONFIDENCE", ge=0.0, le=1.0)
+    alert_door_info_min_area: float = Field(default=0.08, alias="ALERT_DOOR_INFO_MIN_AREA", ge=0.0, le=1.0)
+    alert_door_state_min_margin: float = Field(default=0.03, alias="ALERT_DOOR_STATE_MIN_MARGIN", ge=0.0, le=2.0)
+    # A CLIP margin this large decides the door state alone when the pixel vote abstains.
+    alert_door_state_strong_margin: float = Field(
+        default=0.08, alias="ALERT_DOOR_STATE_STRONG_MARGIN", ge=0.0, le=2.0
+    )
+    alert_door_calibration_dir: str = Field(default="", alias="ALERT_DOOR_CALIBRATION_DIR")
+    # Door warning gate is area-only. The legacy height field is accepted but ignored.
+    alert_door_min_area: float = Field(default=0.35, alias="ALERT_DOOR_MIN_AREA", ge=0.0, le=1.0)
+    alert_door_min_height: float = Field(default=0.7, alias="ALERT_DOOR_MIN_HEIGHT", ge=0.0, le=1.0)
     alert_sign_keywords: str = Field(
         default="EXIT,STOP,DANGER,CAUTION,WARNING,PUSH,PULL,NO ENTRY,TOILET,WC,ELEVATOR,STAIRS,خروج,توقف,خطر,تحذير,احذر,ادفع,اسحب,ممنوع الدخول,مرحاض,دورة مياه,مصعد,درج,سلالم",
         alias="ALERT_SIGN_KEYWORDS",
     )
     alert_obstacle_classes: str = Field(
-        default="person,chair,bench,bicycle,car,dog,suitcase,potted plant,dining table,couch,bed,tv",
+        default="person,chair,bench,bicycle,motorcycle,car,dog,cat,suitcase,potted plant,dining table,desk,couch,bed,stairs,staircase,trash can,pole,pillar,table,bus,truck,stroller,wheelchair,cabinet,box",
         alias="ALERT_OBSTACLE_CLASSES",
+    )
+    # Warning policy: only these may be a red warning (banner + sound + vibration).
+    # Allowed values: wall, door (state unknown), closed door, camera_blocked. Every
+    # other event (chair, couch, bed, TV, person, open door, signs...) is information.
+    alert_warning_classes: str = Field(
+        default="wall,door,closed door,camera_blocked",
+        alias="ALERT_WARNING_CLASSES",
+    )
+    # Camera blocked ("Something very close to the camera"): flat, unsharp frames with
+    # nothing recognised, sustained for this long. Phone logs: normal scenes have
+    # vision_sharpness median 0.01-0.35, dark/blocked 0.0004-0.0015.
+    alert_camera_blocked_max_sharpness: float = Field(
+        default=0.004, alias="ALERT_CAMERA_BLOCKED_MAX_SHARPNESS", ge=0.0, le=1.0
+    )
+    alert_camera_blocked_seconds: float = Field(
+        default=0.8, alias="ALERT_CAMERA_BLOCKED_SECONDS", ge=0.0, le=10.0
     )
     # Max cosine distance vs recent session embeddings to treat a frame as near-duplicate (Task 41).
     frame_embedding_duplicate_max_distance: float = Field(
@@ -341,6 +368,7 @@ class Settings(BaseSettings):
     vision_detection_class_min_confidence: str = Field(
         default="", alias="VISION_DETECTOR_CLASS_MIN_CONFIDENCE"
     )
+    vision_blur_min_sharpness: float = Field(default=0.08, alias="VISION_BLUR_MIN_SHARPNESS", ge=0.0, le=1.0)
     vision_detection_iou: float = Field(default=0.45, alias="VISION_DETECTION_IOU", ge=0.0, le=1.0)
     vision_ocr: Literal["none", "paddleocr"] = Field(default="none", alias="VISION_OCR")
     vision_ocr_language: Literal["en", "ar"] = Field(default="en", alias="VISION_OCR_LANGUAGE")
@@ -357,6 +385,19 @@ class Settings(BaseSettings):
     vision_ocr_enable_mkldnn: bool = Field(default=False, alias="VISION_OCR_ENABLE_MKLDNN")
     vision_ocr_min_confidence: float = Field(default=0.5, alias="VISION_OCR_MIN_CONFIDENCE", ge=0.0, le=1.0)
     vision_step_timeout_seconds: float = Field(default=10.0, alias="VISION_STEP_TIMEOUT_SECONDS", ge=0.5, le=120.0)
+    # Background OCR on a frame with a sign takes ~5-8 s on the demo laptop (CPU,
+    # EN+AR). A shorter limit discarded every result. Boxes and warnings use the
+    # separate live detection lane, so this never delays them.
+    vision_ocr_frame_timeout_seconds: float = Field(
+        default=12.0, alias="VISION_OCR_FRAME_TIMEOUT_SECONDS", ge=0.1, le=30.0,
+    )
+    # Opt-in: run OCR in a separate child process. Off by default: in-process OCR
+    # (as before) is the known-good path for Read text.
+    vision_ocr_process_enabled: bool = Field(default=False, alias="VISION_OCR_PROCESS_ENABLED")
+    # Longest side of the image the OCR text DETECTOR sees (0 = no cap). The
+    # 720x960 stream made detection ~2.8 s; 640 matches the old 480x640 frames
+    # (~1.5 s) while recognition still reads sharp full-resolution crops.
+    vision_ocr_det_max_side: int = Field(default=640, alias="VISION_OCR_DET_MAX_SIDE", ge=0, le=4096)
     vision_ocr_first_call_timeout_seconds: float = Field(
         default=30.0,
         alias="VISION_OCR_FIRST_CALL_TIMEOUT_SECONDS",

@@ -5,7 +5,6 @@ import {
   useState,
   type ClipboardEvent,
   type FormEvent,
-  type ReactNode,
 } from "react";
 import {
   ApiError,
@@ -15,7 +14,6 @@ import {
   normalizeBaseUrl,
   type ApiErrorKind,
   type Capabilities,
-  type ComponentState,
   type FramePreview,
   type HistoryItem,
   type Observation,
@@ -27,8 +25,12 @@ import {
 import { AlertsPanel } from "./AlertsPanel";
 import EvidenceTimeline from "./EvidenceTimeline";
 import { FramesTimeline } from "./FramesTimeline";
-import { LatestPanel } from "./LatestPanel";
-import { LiveStreamPanel, type LiveStreamPhase } from "./LiveStreamPanel";
+import { Brand, Logo, type ThemeName } from "./console/Brand";
+import { SessionCard } from "./console/SessionCard";
+import { StatusPanel } from "./console/StatusPanel";
+import { SystemTab } from "./console/SystemTab";
+import { Tabs } from "./console/Tabs";
+import { LiveStreamPanel, type LiveStreamPhase, type OperatorSendResult } from "./LiveStreamPanel";
 import { OperatorMessagingPanel } from "./OperatorMessagingPanel";
 import { QaHistoryPanel } from "./QaHistoryPanel";
 import { SemanticFrameSearch } from "./SemanticFrameSearch";
@@ -39,13 +41,8 @@ import {
   filterFrames,
   filterHistory,
 } from "../panels/sessionData";
-import {
-  connectionStatus,
-  liveOffReason,
-  metricLines,
-  pickNewerObservation,
-  shortTime,
-} from "../panels/dashboardView";
+import { liveOffReason, pickNewerObservation } from "../panels/dashboardView";
+import { connectionChip, ERROR_TEXT, updatedAgo } from "../panels/consoleView";
 import type { SessionDataNotification } from "../livekit/sessionEvents";
 import {
   connectValuesFromPaste,
@@ -55,19 +52,6 @@ import {
   validatedCombinedValues,
   type ConnectField,
 } from "./connectForm";
-
-const ERROR_TEXT: Record<ApiErrorKind, string> = {
-  unauthorized: "Credential invalid, expired or revoked. Ask for a new one.",
-  forbidden: "This credential cannot view this session.",
-  not_found: "Session not found.",
-  rate_limited: "Too many requests. Wait, then retry.",
-  unavailable: "Backend unavailable.",
-  invalid_response: "Unexpected backend response. Nothing shown.",
-  network: "Backend unreachable. Check address and network.",
-  timeout: "Backend timed out.",
-  aborted: "Request cancelled.",
-  bad_request: "Check backend address, session ID and credential.",
-};
 
 type Loaded = {
   session: Session;
@@ -84,37 +68,14 @@ type Loaded = {
 const PAGE_SIZE = 20;
 const AUTO_REFRESH_MS = assertPollIntervalMs(DEFAULT_SESSION_POLL_MS);
 
-const STATE_TEXT: Record<ComponentState["state"], string> = {
-  not_configured: "Off",
-  not_loaded: "Not loaded",
-  loading: "Loading",
-  ready: "Ready",
-  unavailable: "Unavailable",
-};
+type TabId = "timeline" | "qa" | "warnings" | "search" | "system";
 
-function describeComponent(component: ComponentState | undefined): string {
-  if (!component) return "—";
-  if (component.state === "not_configured") return STATE_TEXT.not_configured;
-  const reason = component.reason ? ` (${component.reason.replaceAll("_", " ")})` : "";
-  return `${STATE_TEXT[component.state]} · ${component.provider}${reason}`;
-}
-
-function Brand() {
-  return (
-    <span className="brand">
-      <span className="brand-mark" aria-hidden="true" />
-      ViewSense
-    </span>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{children}</dd>
-    </div>
-  );
+function initialTheme(): ThemeName {
+  try {
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  } catch {
+    return "light";
+  }
 }
 
 export default function SessionViewer() {
@@ -135,8 +96,12 @@ export default function SessionViewer() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [liveDataHint, setLiveDataHint] = useState<string | null>(null);
   const [streamPhase, setStreamPhase] = useState<LiveStreamPhase | "disabled">("disabled");
+  const [theme, setTheme] = useState<ThemeName>(initialTheme);
+  const [largeText, setLargeText] = useState(false);
+  const [tab, setTab] = useState<TabId>("timeline");
+  const [now, setNow] = useState(() => new Date());
   const [operatorSend, setOperatorSend] = useState<
-    ((text: string) => Promise<{ ok: boolean; error?: string }>) | null
+    ((text: string) => Promise<OperatorSendResult>) | null
   >(null);
   const inFlight = useRef<AbortController | null>(null);
   const loadGeneration = useRef(0);
@@ -144,6 +109,12 @@ export default function SessionViewer() {
   useEffect(() => {
     hasDisplayedData.current = data !== null;
   }, [data]);
+
+  // Theme and text size apply to the whole page (kept in memory only).
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.size = largeText ? "large" : "normal";
+  }, [theme, largeText]);
 
   const sessionIdError = sessionIdValidationError(sessionId);
   const credentialError = credentialValidationError(credential);
@@ -250,6 +221,14 @@ export default function SessionViewer() {
 
   useEffect(() => () => inFlight.current?.abort(), []);
 
+  // "Updated x s ago" ticks once a second while data is shown.
+  const hasData = data !== null;
+  useEffect(() => {
+    if (!hasData) return;
+    const timer = setInterval(() => setNow(new Date()), 1_000);
+    return () => clearInterval(timer);
+  }, [hasData]);
+
   // Polling (default on, every 5 s): only while the session is active and the tab is visible.
   const sessionActive = data?.session.status === "active";
   useEffect(() => {
@@ -318,6 +297,8 @@ export default function SessionViewer() {
     setAutoRefresh(true);
     setFilter("");
     setLiveDataHint(null);
+    setStreamPhase("disabled");
+    setTab("timeline");
   }
 
   const onTimelineAuthError = useCallback((kind: ApiErrorKind) => {
@@ -326,12 +307,29 @@ export default function SessionViewer() {
     setLatest(null);
   }, []);
 
-  const status = connectionStatus({ connected: client !== null, session: data?.session ?? null, hasError: error !== null });
+  const chip = connectionChip({
+    connected: client !== null,
+    loading,
+    hasError: error !== null,
+    session: data?.session ?? null,
+    streamPhase,
+  });
   const statusPill = (
-    <span className={`pill pill-${status.tone}`} role="status" aria-live="polite">
+    <span className={`pill pill-${chip.tone}`} role="status" aria-live="polite">
       <span className="dot" aria-hidden="true" />
-      {loading ? "Loading…" : status.label}
+      {chip.label}
     </span>
+  );
+  const displayToggles = (
+    <>
+      <button type="button" className="ghost" aria-pressed={theme === "dark"}
+        onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}>
+        {theme === "dark" ? "☀ Light" : "☾ Dark"}
+      </button>
+      <button type="button" className="ghost" aria-pressed={largeText} onClick={() => setLargeText((v) => !v)}>
+        {largeText ? "Normal text" : "Large text"}
+      </button>
+    </>
   );
 
   if (!client) {
@@ -339,20 +337,31 @@ export default function SessionViewer() {
       <>
         <header className="topbar">
           <div className="topbar-inner">
-            <Brand />
+            <Brand theme={theme} />
             {statusPill}
+            <span className="topbar-actions">{displayToggles}</span>
           </div>
         </header>
         <main className="page" id="main-content" tabIndex={-1}>
           <section className="card connect-card" aria-labelledby="connect-title">
-            <h1 id="connect-title">View a session</h1>
-            <p className="note" title="Ask the phone user to share a viewer credential. It is kept in this tab's memory only and never saved or logged.">
-              Read-only · credential kept in memory only
+            <div className="connect-hero">
+              <Logo theme={theme} />
+              <div>
+                <h1 id="connect-title">Connect to a session</h1>
+                <p className="note">Scan the QR code shown on the phone, or paste the session details.</p>
+              </div>
+            </div>
+            <p className="note" title="The viewer credential is kept in this tab's memory only and is never saved or logged.">
+              Read-only · the credential stays in this tab&apos;s memory only
             </p>
             <form className="connect-form" onSubmit={connect} noValidate>
-              <label htmlFor="api-base">Backend</label>
-              <input id="api-base" type="url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} autoComplete="off" spellCheck={false} />
-              <label htmlFor="paste-both">Paste both</label>
+              <button type="button" className="ghost" onClick={() => setScanningQr(true)}>
+                ⌗ Scan QR code from the phone
+              </button>
+              {scanningQr && (
+                <QrScanner onScan={acceptCombined} onClose={() => setScanningQr(false)} />
+              )}
+              <label htmlFor="paste-both">Or paste both (session ID and credential)</label>
               <input
                 id="paste-both"
                 type="password"
@@ -364,14 +373,10 @@ export default function SessionViewer() {
                 onPaste={pasteBoth}
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="Session ID and viewer credential"
+                placeholder="Paste what the phone shared"
               />
-              <button type="button" className="ghost" onClick={() => setScanningQr(true)}>
-                Scan QR
-              </button>
-              {scanningQr && (
-                <QrScanner onScan={acceptCombined} onClose={() => setScanningQr(false)} />
-              )}
+              <label htmlFor="api-base">Backend address</label>
+              <input id="api-base" type="url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} autoComplete="off" spellCheck={false} />
               <label htmlFor="session-id">Session ID</label>
               <input
                 id="session-id"
@@ -413,25 +418,19 @@ export default function SessionViewer() {
   const normalizedSessionId = sessionId.trim().toLowerCase();
   const offReason = data ? liveOffReason(data.session, data.capabilities) : null;
   const caps = data?.capabilities ?? null;
-  const metrics = [
-    ...metricLines(caps?.vision_metrics ?? null),
-    ...metricLines(caps?.livekit ?? null, "livekit › "),
-  ];
+  const imagesEnabled = Boolean(sessionActive && data?.session.consent.camera && data?.session.consent.image_storage === true);
+  const alertsEnabled = Boolean(caps?.proactive_alerts_enabled);
+  const warningCount = data?.alerts.length ?? 0;
 
   return (
     <>
       <header className="topbar">
         <div className="topbar-inner">
-          <Brand />
+          <Brand theme={theme} />
           {statusPill}
           {data && (
-            <span className="topbar-meta" title={`Session ${data.session.session_id}`}>
-              Expires {shortTime(data.session.expires_at)}
-            </span>
-          )}
-          {data && (
             <span className="topbar-meta" title={liveDataHint ?? undefined}>
-              {softRefreshing ? "Refreshing…" : `Updated ${data.loadedAt.toLocaleTimeString()}`}
+              {softRefreshing ? "Refreshing…" : updatedAgo(data.loadedAt, now)}
             </span>
           )}
           <span className="topbar-actions">
@@ -442,169 +441,159 @@ export default function SessionViewer() {
                 onChange={(e) => setAutoRefresh(e.target.checked)}
                 disabled={!sessionActive}
               />
-              Auto {AUTO_REFRESH_MS / 1000} s
+              Auto-refresh
             </label>
             <button type="button" className="ghost" onClick={() => void load(client, { soft: Boolean(data) })} disabled={loading}>
-              Refresh
+              ↻ Refresh
             </button>
+            {displayToggles}
             <button type="button" className="stop" onClick={disconnect}>Disconnect</button>
           </span>
         </div>
       </header>
 
       <main className="page" id="main-content" tabIndex={-1} aria-busy={loading || softRefreshing}>
-        <h1 className="visually-hidden">Session viewer</h1>
+        <h1 className="visually-hidden">ViewSense helper console</h1>
         {error && (
-          <p role="alert" className="error">
-            {ERROR_TEXT[error]}{" "}
+          <div role="alert" className="error">
+            <span>{ERROR_TEXT[error]}</span>
             <button type="button" className="ghost" onClick={() => void load(client, { soft: Boolean(data) })}>
               Retry
             </button>
-          </p>
+          </div>
+        )}
+        {!data && loading && (
+          <div className="card state-box" role="status">
+            <strong>Connecting to the session…</strong>
+            <span>Loading the session, answers and warnings from the backend.</span>
+          </div>
         )}
         {data && (
           <>
-            <div className="monitor">
-              {viewerBearer && apiBase && !offReason ? (
-                <LiveStreamPanel
-                  apiBase={apiBase}
-                  sessionId={normalizedSessionId}
-                  viewerBearer={viewerBearer}
-                  enabled
-                  liveKitRole="operator"
-                  onSessionEvent={onLiveKitSessionEvent}
-                  onPhaseChange={(p) => setStreamPhase(p)}
-                  onOperatorSendReady={(send) => setOperatorSend(() => send)}
-                  onLatestObservation={onLatestObservation}
-                  client={client}
-                />
-              ) : (
-                <section className="live-panel" aria-labelledby="live-stream-title">
-                  <div className="card-head">
-                    <h2 id="live-stream-title">Live monitor</h2>
-                    <p className="pill">Off</p>
-                  </div>
-                  <div className="live-video-shell">
-                    <p className="live-video-placeholder">{offReason ?? "Live video off"}</p>
-                  </div>
-                </section>
-              )}
-              <LatestPanel observation={latest} />
-            </div>
-            {data.capabilities?.proactive_alerts_enabled && (
-              <AlertsPanel alerts={data.alerts} />
-            )}
-
-            <QaHistoryPanel
-              items={data.history}
-              filtered={filterHistory(data.history, filter)}
-              hasMore={Boolean(data.historyCursor)}
-              loadingMore={loadingMore === "history"}
-              onLoadMore={() => void loadMore("history")}
-              search={
-                <>
-                  <label htmlFor="evidence-filter" className="visually-hidden">Search answers</label>
-                  <input
-                    id="evidence-filter"
-                    className="search-input"
-                    type="search"
-                    value={filter}
-                    onChange={(e) => setFilter(e.target.value)}
-                    placeholder="Search"
-                    title="Filters loaded answers and evidence frames"
-                    autoComplete="off"
+            <div className="console-grid">
+              <div className="side-stack">
+                {viewerBearer && apiBase && !offReason ? (
+                  <LiveStreamPanel
+                    apiBase={apiBase}
+                    sessionId={normalizedSessionId}
+                    viewerBearer={viewerBearer}
+                    enabled
+                    liveKitRole="operator"
+                    onSessionEvent={onLiveKitSessionEvent}
+                    onPhaseChange={(p) => setStreamPhase(p)}
+                    onOperatorSendReady={(send) => setOperatorSend(() => send)}
+                    onLatestObservation={onLatestObservation}
+                    client={client}
                   />
-                </>
-              }
-            />
-
-            <EvidenceTimeline client={client} refreshToken={data.loadedAt.getTime()} onAuthError={onTimelineAuthError}
-              imagesEnabled={sessionActive && data.session.consent.camera && data.session.consent.image_storage === true}
-              sessionExpiresAt={data.session.expires_at} />
-
-            <SemanticFrameSearch client={client} onAuthError={onTimelineAuthError}
-              imagesEnabled={sessionActive && data.session.consent.camera && data.session.consent.image_storage === true}
-              sessionExpiresAt={data.session.expires_at} />
-
-            <details className="card advanced">
-              <summary>Advanced</summary>
-              <div className="advanced-body">
-                <section aria-labelledby="caps-title">
-                  <h3 id="caps-title">Capabilities</h3>
-                  {caps ? (
-                    <dl className="facts">
-                      <Fact label="Objects">{describeComponent(caps.object_detection)}</Fact>
-                      <Fact label="Text (OCR)">{describeComponent(caps.ocr)}</Fact>
-                      <Fact label="Speech-to-text">{describeComponent(caps.speech_to_text)}</Fact>
-                      <Fact label="Text-to-speech">{describeComponent(caps.text_to_speech)}</Fact>
-                      <Fact label="Frame analysis">{caps.frame_ingestion_enabled ? "On (development)" : "Off"}</Fact>
-                      <Fact label="Streaming">{caps.media_streaming_enabled ? "On" : "Off"}</Fact>
-                      <Fact label="Answers">{caps.answer_provider} ({caps.answer_languages.join(", ")})</Fact>
-                      {caps.vision_language_model && (
-                        <Fact label="Vision language model">
-                          {describeComponent(caps.vision_language_model)}
-                          {caps.generation_worker_busy ? " — request in progress" : " — idle"}
-                        </Fact>
-                      )}
-                      {caps.answer_language_certification && (
-                        <Fact label="Certification">
-                          {Object.entries(caps.answer_language_certification)
-                            .map(([lang, s]) => `${lang}: ${s}`)
-                            .join("; ")}
-                        </Fact>
-                      )}
-                    </dl>
-                  ) : (
-                    <p className="empty">Not available.</p>
-                  )}
-                  {caps?.note && <p className="note">{caps.note}</p>}
-                </section>
-
-                <section aria-labelledby="backend-title">
-                  <h3 id="backend-title">Session &amp; backend</h3>
-                  <dl className="facts">
-                    <Fact label="Session">{data.session.session_id}</Fact>
-                    <Fact label="Status">{data.session.status}</Fact>
-                    <Fact label="Camera consent">{data.session.consent.camera ? "Given" : "Not given"}</Fact>
-                    <Fact label="Live-stream consent">{data.session.consent.live_stream ? "Given" : "Not given"}</Fact>
-                    <Fact label="Media stored">No (not supported)</Fact>
-                    <Fact label="Backend">
-                      {data.health
-                        ? `${data.health.service} ${data.health.version} (${data.health.environment})`
-                        : "Health check failed"}
-                    </Fact>
-                  </dl>
-                </section>
-
-                {caps?.media_streaming_enabled && (
+                ) : (
+                  <section className="live-panel" aria-labelledby="live-stream-title">
+                    <div className="card-head">
+                      <h2 id="live-stream-title">Live camera</h2>
+                      <p className="pill">Off</p>
+                    </div>
+                    <div className="live-off">
+                      <p><strong>{offReason ?? "Live video off"}</strong><br />
+                        <span className="note">Answers, warnings and the timeline still update below.</span></p>
+                    </div>
+                  </section>
+                )}
+              </div>
+              <div className="side-stack">
+                <StatusPanel observation={latest} alerts={data.alerts} alertsEnabled={alertsEnabled} />
+                {caps?.media_streaming_enabled ? (
                   <OperatorMessagingPanel
                     sessionId={normalizedSessionId}
                     streamPhase={offReason ? "disabled" : streamPhase}
                     operatorGrantsAvailable={caps.media_streaming_enabled}
                     onSend={operatorSend ?? undefined}
                   />
+                ) : (
+                  <section className="card" aria-labelledby="operator-messaging-title">
+                    <h2 id="operator-messaging-title">Message the user</h2>
+                    <p className="note">Messaging needs the live video, which is off on this backend.</p>
+                  </section>
                 )}
-
-                <FramesTimeline
-                  frames={data.frames}
-                  filtered={filterFrames(data.frames, filter)}
-                  hasMore={Boolean(data.framesCursor)}
-                  loadingMore={loadingMore === "frames"}
-                  onLoadMore={() => void loadMore("frames")}
-                />
-
-                <section aria-labelledby="metrics-title">
-                  <h3 id="metrics-title">Metrics</h3>
-                  {metrics.length ? (
-                    <ul className="metric-list">
-                      {metrics.map((line) => <li key={line}>{line}</li>)}
-                    </ul>
-                  ) : (
-                    <p className="empty">None reported.</p>
-                  )}
-                </section>
+                <SessionCard session={data.session} />
               </div>
-            </details>
+            </div>
+
+            <Tabs
+              label="Session details"
+              active={tab}
+              onChange={(id) => setTab(id as TabId)}
+              tabs={[
+                {
+                  id: "timeline",
+                  label: "Timeline",
+                  content: (
+                    <EvidenceTimeline client={client} refreshToken={data.loadedAt.getTime()} onAuthError={onTimelineAuthError}
+                      imagesEnabled={imagesEnabled} sessionExpiresAt={data.session.expires_at} />
+                  ),
+                },
+                {
+                  id: "qa",
+                  label: "Questions & answers",
+                  badge: data.history.length,
+                  content: (
+                    <QaHistoryPanel
+                      items={data.history}
+                      filtered={filterHistory(data.history, filter)}
+                      hasMore={Boolean(data.historyCursor)}
+                      loadingMore={loadingMore === "history"}
+                      onLoadMore={() => void loadMore("history")}
+                      search={
+                        <>
+                          <label htmlFor="evidence-filter" className="visually-hidden">Search questions and answers</label>
+                          <input
+                            id="evidence-filter"
+                            className="search-input"
+                            type="search"
+                            value={filter}
+                            onChange={(e) => setFilter(e.target.value)}
+                            placeholder="Search questions and answers"
+                            autoComplete="off"
+                          />
+                        </>
+                      }
+                    />
+                  ),
+                },
+                {
+                  id: "warnings",
+                  label: "Warnings",
+                  badge: warningCount,
+                  content: alertsEnabled
+                    ? <AlertsPanel alerts={data.alerts} />
+                    : <p className="empty">Automatic warnings are off on this backend.</p>,
+                },
+                {
+                  id: "search",
+                  label: "Search by meaning",
+                  content: (
+                    <SemanticFrameSearch client={client} onAuthError={onTimelineAuthError}
+                      imagesEnabled={imagesEnabled} sessionExpiresAt={data.session.expires_at} />
+                  ),
+                },
+                {
+                  id: "system",
+                  label: "System",
+                  content: (
+                    <SystemTab caps={caps} health={data.health} streamPhase={offReason ? "disabled" : streamPhase}>
+                      <details className="advanced">
+                        <summary>Recent frame summaries ({data.frames.length})</summary>
+                        <FramesTimeline
+                          frames={data.frames}
+                          filtered={filterFrames(data.frames, filter)}
+                          hasMore={Boolean(data.framesCursor)}
+                          loadingMore={loadingMore === "frames"}
+                          onLoadMore={() => void loadMore("frames")}
+                        />
+                      </details>
+                    </SystemTab>
+                  ),
+                },
+              ]}
+            />
           </>
         )}
       </main>

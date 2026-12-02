@@ -1,0 +1,93 @@
+{
+  "scope": "Enhancer.apply only; generated RGB arrays, 1 warm-up + 10 calls per case; no inference or phone",
+  "rows": [
+    {
+      "size": "640x480",
+      "case": "normal",
+      "tag": null,
+      "n": 10,
+      "p50_ms": 5.15,
+      "p95_ms": 6.0,
+      "mean_ms": 5.23,
+      "min_ms": 4.54,
+      "max_ms": 6.05
+    },
+    {
+      "size": "640x480",
+      "case": "dark",
+      "tag": "clahe+gamma",
+      "n": 10,
+      "p50_ms": 198.46,
+      "p95_ms": 226.07,
+      "mean_ms": 201.71,
+      "min_ms": 183.95,
+      "max_ms": 228.71
+    },
+    {
+      "size": "640x480",
+      "case": "blurry",
+      "tag": "unsharp",
+      "n": 10,
+      "p50_ms": 63.03,
+      "p95_ms": 66.37,
+      "mean_ms": 63.13,
+      "min_ms": 59.44,
+      "max_ms": 67.09
+    },
+    {
+      "size": "640x480",
+      "case": "dark_and_blurry",
+      "tag": "clahe+gamma+unsharp",
+      "n": 10,
+      "p50_ms": 254.07,
+      "p95_ms": 260.75,
+      "mean_ms": 250.61,
+      "min_ms": 235.29,
+      "max_ms": 260.84
+    },
+    {
+      "size": "1280x720",
+      "case": "normal",
+      "tag": null,
+      "n": 10,
+      "p50_ms": 15.68,
+      "p95_ms": 19.21,
+      "mean_ms": 16.26,
+      "min_ms": 13.94,
+      "max_ms": 19.48
+    },
+    {
+      "size": "1280x720",
+      "case": "dark",
+      "tag": "clahe+gamma",
+      "n": 10,
+      "p50_ms": 637.2,
+      "p95_ms": 702.64,
+      "mean_ms": 633.52,
+      "min_ms": 550.84,
+      "max_ms": 705.34
+    },
+    {
+      "size": "1280x720",
+      "case": "blurry",
+      "tag": "unsharp",
+      "n": 10,
+      "p50_ms": 207.2,
+      "p95_ms": 273.9,
+      "mean_ms": 214.48,
+      "min_ms": 180.38,
+      "max_ms": 310.6
+    },
+    {
+      "size": "1280x720",
+      "case": "dark_and_blurry",
+      "tag": "clahe+gamma+unsharp",
+      "n": 10,
+      "p50_ms": 819.96,
+      "p95_ms": 1046.09,
+      "mean_ms": 852.17,
+      "min_ms": 669.53,
+      "max_ms": 1048.1
+    }
+  ]
+}

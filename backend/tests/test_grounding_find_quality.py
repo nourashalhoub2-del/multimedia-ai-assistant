@@ -52,7 +52,9 @@ def test_plurals_and_groups() -> None:
     assert plural("person") == "people" and plural("bus") == "buses" and plural("chair") == "chairs"
     assert describe_group("chair", 2, "right", "en") == "2 chairs on the right"
     assert describe_group("apple", 1, "left", "en") == "an apple on the left"
-    assert describe_group("chair", 2, "right", "ar") == "كرسي (2) على اليمين"
+    assert describe_group("chair", 2, "right", "ar") == "كرسيان على اليمين"
+    assert describe_group("dining table", 3, "left", "ar") == "ثلاث طاولات على اليسار"
+    assert describe_group("chair", 3, "left", "ar") == "ثلاثة كراسٍ على اليسار"
 
 
 @pytest.mark.parametrize(
@@ -128,9 +130,10 @@ def test_find_when_detector_did_not_run() -> None:
 
 def test_find_in_arabic() -> None:
     draft = ask("هل يوجد كرسي؟", [frame(1, [det("chair", RIGHT)])], language="ar")
-    assert draft.answer_text.startswith("نعم، أرى كرسي على اليمين")
+    assert draft.answer_text.startswith("نعم، في صورة الكاميرا قبل")
+    assert "كرسي على اليمين" in draft.answer_text
     absent = ask("أين الباب؟", [frame(1, [det("chair")])], language="ar")
-    assert absent.answer_text.startswith("لا أتعرف على باب")
+    assert absent.answer_text.startswith("لا أرى أي باب الآن")
     assert "door" not in absent.answer_text
 
 
@@ -145,7 +148,7 @@ def test_dark_frame_without_text_is_not_reported_as_no_text() -> None:
 
 def test_blurry_frame_with_objects_adds_caveat() -> None:
     draft = ask("What is in front of me?", [frame(1, [det("chair")], quality=["image_blurry"])])
-    assert draft.answer_text.endswith("Note: the image is blurry, so I may have missed something.")
+    assert draft.answer_text.endswith("The image is a bit blurry.")
     assert draft.uncertainty.level == "medium"
 
 
@@ -173,7 +176,7 @@ def test_read_text_keeps_reading_order() -> None:
     assert draft.answer_text == 'The text reads: "EXIT", "Platform 2".'
 
 
-def test_read_text_reads_all_usable_lines_and_skips_junk() -> None:
+def test_read_text_reads_single_letters_and_skips_low_confidence() -> None:
     lines = [
         OcrLine(text=text, confidence=confidence, bbox=BoundingBox(
             x_min=0.1, y_min=0.1 + index * 0.1, x_max=0.8, y_max=0.15 + index * 0.1
@@ -183,4 +186,4 @@ def test_read_text_reads_all_usable_lines_and_skips_junk() -> None:
         ])
     ]
     draft = ask("what does it say", [frame(1, lines=lines)])
-    assert draft.answer_text == 'The text reads: "First", "Second", "Fourth".'
+    assert draft.answer_text == 'The text reads: "First", "Second", "x", "Fourth".'

@@ -25,7 +25,6 @@ def setup_stt(tmp_path, top, english, segments, debug):
 @pytest.mark.parametrize("top, english", [
     (("ar", 0.524), 0.248),  # first reported Samsung rejection
     (("ar", 0.890), 0.056),  # second reported Samsung rejection
-    (("fr", 0.95), 0.01),   # unrelated language
     (("ar", 0.40), 0.10),   # ambiguous top language, little English evidence
 ])
 @pytest.mark.parametrize("candidate", [
@@ -44,6 +43,25 @@ def test_rejected_audio_cannot_become_an_english_question(
     if debug:
         assert '"rejection_stage": "audio_language_precheck"' in caplog.text
         assert f'"english_probability": {english}' in caplog.text
+
+
+@pytest.mark.parametrize("candidate, accepted", [
+    ("Did you see a bottle before?", True),
+    ("Was there a bottle earlier?", True),
+    ("هل رأيت زجاجة؟", False),
+])
+def test_unrelated_language_guess_lets_the_transcript_decide(tmp_path, candidate, accepted):
+    """Round 2 (B1): tiny Whisper mislabels short English questions as another
+    language. Only the other app language (Arabic) rejects before decoding; for
+    any other guess the English transcript decides, and Arabic script is refused."""
+    model, orch, questions = setup_stt(tmp_path, ("fr", 0.95), 0.01, [_Seg(candidate)], False)
+    if accepted:
+        assert ask(orch, audio_wav=_wav_16k(), speak=False).transcript == candidate
+        assert questions.asked[0].question_text == candidate
+    else:
+        with pytest.raises(UnsupportedSpeechLanguage):
+            ask(orch, audio_wav=_wav_16k(), speak=False)
+        assert questions.asked == []
 
 
 @pytest.mark.parametrize("debug", [False, True])

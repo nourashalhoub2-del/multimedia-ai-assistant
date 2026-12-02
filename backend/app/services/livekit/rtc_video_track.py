@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import io
+import inspect
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
@@ -46,11 +47,11 @@ class RtcVideoTrackSource(VideoTrackSource):
         self._video_stream_factory = video_stream_factory
         self._stop = threading.Event()
         self._task: asyncio.Task[None] | None = None
-        self._sink: Callable[[VideoFramePacket], None] | None = None
+        self._sink: Callable[[VideoFramePacket], None | Awaitable[None]] | None = None
         self._stream: Any | None = None
         self._metrics: dict[str, int | float | None] = {
             "received": 0, "emitted": 0, "skipped_cadence": 0,
-            "unreadable": 0, "pump_errors": 0,
+            "unreadable": 0, "pump_errors": 0, "delivery_errors": 0,
         }
         self._last_received: float | None = None
 
@@ -64,7 +65,7 @@ class RtcVideoTrackSource(VideoTrackSource):
             "captured_at_basis": "backend_receipt_before_encoding",
         }
 
-    def start(self, sink: Callable[[VideoFramePacket], None]) -> None:
+    def start(self, sink: Callable[[VideoFramePacket], None | Awaitable[None]]) -> None:
         self._sink = sink
         self._stop.clear()
 
@@ -75,6 +76,10 @@ class RtcVideoTrackSource(VideoTrackSource):
             self._task = self._loop.create_task(_runner())
 
         self._loop.call_soon_threadsafe(_schedule)
+
+    def start_async(self, sink: Callable[[VideoFramePacket], Awaitable[None]]) -> None:
+        """Use async admission so consent/SQL waits cannot block the RTC loop."""
+        self.start(sink)
 
     def stop(self) -> None:
         if self._stop.is_set():
@@ -115,6 +120,7 @@ class RtcVideoTrackSource(VideoTrackSource):
 
     async def _pump_frames(self) -> None:
         from livekit import rtc
+        first_frame_started = time.monotonic()
 
         sink = self._sink
         if sink is None:
@@ -152,7 +158,13 @@ class RtcVideoTrackSource(VideoTrackSource):
                 if packet is not None and not self._stop.is_set():
                     self._metrics["emitted"] += 1
                     self._metrics["last_encode_seconds"] = (utc_now()-received_at).total_seconds()
-                    sink(packet)
+                    try:
+                        delivered = sink(packet)
+                        if inspect.isawaitable(delivered):
+                            await delivered
+                    except Exception as exc:  # failed admission drops this frame only
+                        self._metrics["delivery_errors"] += 1
+                        logger.warning("rtc video track: frame delivery failed (%s)", type(exc).__name__)
                 elif packet is None:
                     self._metrics["unreadable"] += 1
                 if finished and pending is None:
@@ -167,6 +179,9 @@ class RtcVideoTrackSource(VideoTrackSource):
                 await asyncio.sleep(0)
                 now = self._clock()
                 self._metrics["received"] += 1
+                if self._metrics["received"] == 1:
+                    logger.info("session_start stage=rtc_first_frame elapsed_ms=%.2f",
+                                (time.monotonic() - first_frame_started) * 1000)
                 self._last_received = now
                 self._metrics["last_sdk_timestamp_us"] = getattr(event, "timestamp_us", None)
                 self._metrics["receive_width"] = getattr(getattr(event, "frame", None), "width", None)

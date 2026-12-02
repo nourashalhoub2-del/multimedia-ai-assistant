@@ -1,0 +1,15 @@
+...............................................s........................ [ 46%]
+.ss.......s............................................................. [ 92%]
+............                                                             [100%]
+============================== warnings summary ===============================
+..\..\..\..\..\..\viewsense-models\backend-demo312\Lib\site-packages\starlette\testclient.py:37
+  C:\viewsense-models\backend-demo312\Lib\site-packages\starlette\testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+SKIPPED [1] tests\integration\postgresql\test_historical_smolvlm.py:182: VIEWSENSE_REAL_SMOL_VLM=1 required for real offline generation
+SKIPPED [1] tests\integration\postgresql\test_phase8d_experiment.py:22: Run scripts/run_phase8d_experiment.py for one bounded offline experiment
+SKIPPED [1] tests\integration\postgresql\test_phase8e_validation.py:15: final bounded experiment opt-in
+SKIPPED [1] tests\integration\postgresql\test_phase8f_validation.py:15: final bounded experiment opt-in
+152 passed, 4 skipped, 1 warning in 91.11s (0:01:31)

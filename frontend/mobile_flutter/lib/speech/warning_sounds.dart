@@ -12,6 +12,7 @@ enum WarningTone { door, wall, sign, obstacle }
 
 WarningTone? warningToneForAlert(ProactiveAlert alert) => switch (alert.type) {
   'closed_door' => WarningTone.door,
+  'camera_blocked' => WarningTone.door,
   'wall' => WarningTone.wall,
   'sign' => WarningTone.sign,
   'new_object' => WarningTone.obstacle,
@@ -36,7 +37,9 @@ ParkingToneSelection? selectParkingTone(Iterable<LiveDetection> detections) {
         .clamp(0.0, 1.0);
     final WarningTone tone;
     final Duration interval;
-    if (label == 'closed door') {
+    if ((label == 'closed door' || label == 'door') && detection.confidence >= 0.35) {
+      // Match the stable launcher's door-size gate for the repeating tone too.
+      if (area < 0.35) continue;
       tone = WarningTone.door;
       interval = area < 0.15
           ? const Duration(milliseconds: 1600)

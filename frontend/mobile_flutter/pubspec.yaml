@@ -34,5 +34,5 @@ flutter:
   uses-material-design: true
   generate: true
   assets:
-    - assets/images/viewsense_logo.png
+    - assets/brand/
     - assets/labels_ar.json

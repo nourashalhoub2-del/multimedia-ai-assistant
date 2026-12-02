@@ -183,22 +183,26 @@ def test_closed_door_box_triggers_closed_door_alert_without_clip() -> None:
     events = svc.observe(_frame([("closed door", 0.72)]))
     assert [e.alert_type for e in events] == ["closed_door"]
     assert events[0].confidence == pytest.approx(0.72)
-    assert events[0].message == "Closed door detected ahead."
-    assert events[0].spoken_message == "Closed door ahead."
+    assert events[0].message == "Door ahead."
+    assert events[0].spoken_message == "Door ahead."
 
 
 def test_low_confidence_or_plain_door_box_does_not_claim_closed() -> None:
     svc = ProactiveAlertService(AlertPolicy())
     assert svc.observe(_frame([("closed door", 0.3)])) == []
     other = ProactiveAlertService(AlertPolicy())
-    assert [e.alert_type for e in other.observe(_frame([("door", 0.9), ("window", 0.9)]))] == []
+    events = other.observe(_frame([("door", 0.9), ("window", 0.9)]))
+    assert [e.alert_type for e in events] == ["closed_door"]
+    assert events[0].value == "door"
+    assert events[0].message == events[0].spoken_message == "Door ahead."
 
 
 def test_door_and_window_boxes_surface_as_new_objects_after_baseline() -> None:
     svc = ProactiveAlertService(AlertPolicy())
     svc.observe(_frame([]))
     events = svc.observe(_frame([("open door", 0.8), ("window", 0.7)]))
-    assert sorted(e.message for e in events) == ["New object in view: open door", "New object in view: window"]
+    assert sorted(e.message for e in events) == ["Door ahead.", "New object in view: window"]
+    assert next(e for e in events if e.value == "door").severity == "information"
 
 
 def test_detector_threshold_is_validated() -> None:

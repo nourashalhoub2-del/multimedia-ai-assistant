@@ -253,6 +253,8 @@ def get_question_service(
         current_frames=current if callable(current) else None,
         filter_current_scene=getattr(ingestion, "filter_current_scene", None),
         diagnostics=getattr(ingestion, "question_diagnostics", None),
+        door_assessment=getattr(ingestion, "door_assessment", None),
+        recent_door_frames=getattr(ingestion, "recent_door_frames", None),
     )
 
 

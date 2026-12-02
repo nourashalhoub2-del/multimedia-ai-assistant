@@ -131,14 +131,20 @@ def test_mild_advisory_preserves_original_warning_score_and_pixels():
     assert quality.issues==('image_blurry',)
 
 
-def test_new_settings_are_off_by_default_and_factory_uses_opt_in():
+@pytest.mark.parametrize('threshold,blurry', [(.08,True),(.001,False)])
+def test_new_settings_are_off_by_default_and_factory_uses_opt_in(threshold,blurry):
     assert Settings.model_fields['vision_rotation_retry_enabled'].default is False
     assert Settings.model_fields['vision_mild_blur_tolerance_enabled'].default is False
-    runtime=VisionRuntime(Settings(_env_file=None,VISION_MILD_BLUR_TOLERANCE_ENABLED=True,
+    runtime=VisionRuntime(Settings(_env_file=None,VISION_MILD_BLUR_TOLERANCE_ENABLED=True,VISION_BLUR_MIN_SHARPNESS=threshold,
                                    VISION_DETECTOR='none',VISION_OCR='none',EMBEDDING_PROVIDER='none'))
     try:
         _,quality_fn=runtime._load_decoder()
-        assert quality_fn.keywords=={'mild_blur_tolerance':True}
+        rgb=np.zeros((100,100,3),dtype=np.uint8)
+        rgb[25:75,25:75]=255
+        mild=Image.fromarray(rgb).filter(ImageFilter.GaussianBlur(2.5))
+        quality=quality_fn(DecodedImage(100,100,mild.tobytes()))
+        assert quality.blurry is blurry
+        assert quality.mild_blur is blurry
         assert runtime.pipeline().enhancer is None
     finally:
         runtime.shutdown()

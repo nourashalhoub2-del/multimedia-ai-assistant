@@ -148,6 +148,7 @@ class FrameQuality:
     sharpness: float
     score: float
     mild_blur: bool = False
+    blur_min_sharpness: float = 0.08
 
     @property
     def too_dark(self) -> bool:
@@ -159,7 +160,7 @@ class FrameQuality:
 
     @property
     def blurry(self) -> bool:
-        return self.sharpness < 0.08
+        return self.sharpness < self.blur_min_sharpness
 
     @property
     def issues(self) -> tuple[str, ...]:
@@ -178,7 +179,7 @@ class FrameQuality:
 _SHARPNESS_SCALE = 400.0  # Laplacian variance at which an image counts as "sharp" (=1.0)
 
 
-def frame_quality(image: DecodedImage, *, mild_blur_tolerance: bool = False) -> FrameQuality | None:
+def frame_quality(image: DecodedImage, *, mild_blur_tolerance: bool = False, blur_min_sharpness: float = 0.08) -> FrameQuality | None:
     """Return quality signals, or None when numpy is unavailable."""
     try:
         import numpy as np
@@ -203,5 +204,5 @@ def frame_quality(image: DecodedImage, *, mild_blur_tolerance: bool = False) -> 
     # Local synthetic calibration only: mild examples scored 0.0202–0.1095,
     # severe examples 0.0013–0.0027. Keep the original blur issue/score so
     # downstream answers retain uncertainty; only qualify the dashboard advisory.
-    mild_blur = mild_blur_tolerance and 0.01 <= sharpness < 0.08
-    return FrameQuality(round(brightness, 4), round(sharpness, 4), score, mild_blur)
+    mild_blur = mild_blur_tolerance and 0.01 <= sharpness < blur_min_sharpness
+    return FrameQuality(round(brightness, 4), round(sharpness, 4), score, mild_blur, blur_min_sharpness)

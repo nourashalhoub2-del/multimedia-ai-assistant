@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { buildOperatorMessage } from "../livekit/operatorMessages";
+import { buildOperatorMessageWithId, parseOperatorAck } from "../livekit/operatorMessages";
 import {
   Room,
   RoomEvent,
   Track,
+  VideoQuality,
   type RemoteTrack,
   type RemoteTrackPublication,
   type RemoteParticipant,
@@ -19,6 +20,16 @@ import {
   type ArrivedObservation,
   type DisplayRect,
 } from "./detectionOverlay";
+import { videoAspect } from "../panels/consoleView";
+
+/**
+ * No adaptive stream or dynacast: they let LiveKit ask the phone for a smaller
+ * picture when this video element is small. The helper and the backend need
+ * the full 720p stream, so the highest quality is also requested on subscribe.
+ */
+export const VIEWER_ROOM_OPTIONS = { adaptiveStream: false, dynacast: false } as const;
+
+export type OperatorSendResult = { ok: boolean; delivered?: boolean; error?: string };
 
 export type LiveStreamPhase = "idle" | "fetching_token" | "connecting" | "connected" | "error" | "disconnected";
 
@@ -34,7 +45,9 @@ export interface LiveStreamPanelProps {
   onSessionEvent?: (event: SessionDataNotification) => void;
   onPhaseChange?: (phase: LiveStreamPhase) => void;
   liveKitRole?: "viewer" | "operator";
-  onOperatorSendReady?: (send: (text: string) => Promise<{ ok: boolean; error?: string }>) => void;
+  onOperatorSendReady?: (send: (text: string) => Promise<OperatorSendResult>) => void;
+  /** How long to wait for the phone's delivery receipt (tests use a short value). */
+  ackTimeoutMs?: number;
   client?: ViewerClient;
   /** Latest observation from the 1 s overlay poll (drives the "Latest" panel). */
   onLatestObservation?: (observation: Observation | null) => void;
@@ -58,7 +71,9 @@ export function LiveStreamPanel({
   onOperatorSendReady,
   client,
   onLatestObservation,
+  ackTimeoutMs = 5_000,
 }: LiveStreamPanelProps) {
+  const pendingAcks = useRef(new Map<string, (delivered: boolean) => void>());
   const latestCallback = useRef(onLatestObservation);
   latestCallback.current = onLatestObservation;
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -69,6 +84,8 @@ export function LiveStreamPanel({
   const [publisherIdentity, setPublisherIdentity] = useState<string | null>(null);
   const [arrivedObservation, setArrivedObservation] = useState<ArrivedObservation | null>(null);
   const [videoRect, setVideoRect] = useState<DisplayRect | null>(null);
+  const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
+  const [showBoxes, setShowBoxes] = useState(true);
   const dedupeRef = useRef(new SessionEventDedupe());
 
   useEffect(() => {
@@ -113,17 +130,18 @@ export function LiveStreamPanel({
       }
       if (cancelled) return;
 
-      const room = roomFactory?.() ?? new Room({ adaptiveStream: true, dynacast: true });
+      const room = roomFactory?.() ?? new Room(VIEWER_ROOM_OPTIONS);
       roomRef.current = room;
 
       const onTrack = (
         track: RemoteTrack,
-        _publication: RemoteTrackPublication,
+        publication: RemoteTrackPublication,
         participant: RemoteParticipant,
       ) => {
         if (participant.isLocal) return;
         setPublisherIdentity(participant.identity);
         if (track.kind === Track.Kind.Video) {
+          publication.setVideoQuality?.(VideoQuality.HIGH);
           attachVideo(track, videoRef.current);
         } else if (track.kind === Track.Kind.Audio && audioRef.current) {
           track.attach(audioRef.current);
@@ -132,6 +150,11 @@ export function LiveStreamPanel({
       };
 
       const onData = (payload: Uint8Array) => {
+        const acked = parseOperatorAck(payload, sessionId);
+        if (acked) {
+          pendingAcks.current.get(acked)?.(true);
+          return;
+        }
         const parsed = parseSessionEvent(payload, sessionId);
         if (!parsed || !dedupeRef.current.accept(parsed.dedupeKey)) return;
         onSessionEvent?.(parsed);
@@ -187,6 +210,10 @@ export function LiveStreamPanel({
       return;
     }
     const update = () => {
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        setVideoSize((current) => current?.width === video.videoWidth && current.height === video.videoHeight
+          ? current : { width: video.videoWidth, height: video.videoHeight });
+      }
       setVideoRect(
         containedVideoRect(
           { width: video.clientWidth, height: video.clientHeight },
@@ -255,21 +282,34 @@ export function LiveStreamPanel({
   }, [arrivedObservation]);
 
   const publishOperatorText = useCallback(
-    async (text: string): Promise<{ ok: boolean; error?: string }> => {
+    async (text: string): Promise<OperatorSendResult> => {
       const room = roomRef.current;
       if (!room || phase !== "connected") {
-        return { ok: false, error: "LiveKit room is not connected." };
+        return { ok: false, error: "The live video is not connected." };
       }
-      const payload = buildOperatorMessage(sessionId, text);
-      if (!payload) return { ok: false, error: "Message is empty or too long." };
+      const built = buildOperatorMessageWithId(sessionId, text);
+      if (!built) return { ok: false, error: "The message is empty or too long." };
+      // Wait briefly for the phone's receipt (ids only); never log the text.
+      const delivered = new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => {
+          pendingAcks.current.delete(built.messageId);
+          resolve(false);
+        }, ackTimeoutMs);
+        pendingAcks.current.set(built.messageId, (ok) => {
+          clearTimeout(timer);
+          pendingAcks.current.delete(built.messageId);
+          resolve(ok);
+        });
+      });
       try {
-        await room.localParticipant.publishData(new Uint8Array(payload), { reliable: true });
-        return { ok: true };
+        await room.localParticipant.publishData(new Uint8Array(built.payload), { reliable: true });
       } catch {
-        return { ok: false, error: "publishData failed." };
+        pendingAcks.current.get(built.messageId)?.(false);
+        return { ok: false, error: "The message could not be sent." };
       }
+      return { ok: true, delivered: await delivered };
     },
-    [phase, sessionId],
+    [phase, sessionId, ackTimeoutMs],
   );
 
   useEffect(() => {
@@ -289,26 +329,47 @@ export function LiveStreamPanel({
     disconnected: "Stream ended",
   };
 
+  const portrait = videoSize ? videoSize.height > videoSize.width : true;
+  const placeholder: Record<LiveStreamPhase, string> = {
+    idle: "Live video is starting…",
+    fetching_token: "Connecting to the live video…",
+    connecting: detail ? "Waiting for the phone to start the camera…" : "Connecting to the live video…",
+    connected: "",
+    error: detail ?? "The live video could not be opened.",
+    disconnected: "The live video ended. The phone may have stopped the session.",
+  };
+
   return (
     <section className="live-panel" aria-labelledby="live-stream-title" aria-busy={phase === "connecting" || phase === "fetching_token"}>
       <div className="card-head">
-        <h2 id="live-stream-title">Live monitor</h2>
-        <p
-          role="status"
-          aria-live="polite"
-          className={phase === "error" ? "pill pill-error" : phase === "connected" ? "pill pill-ok" : "pill"}
-          title={[
-            detail,
-            publisherIdentity ? `Publisher: ${publisherIdentity}` : null,
-            "Subscribe-only viewer token: the dashboard never publishes camera or microphone. Boxes may lag 1–2 s.",
-          ].filter(Boolean).join(" · ")}
-        >
-          {statusText[phase]}
-        </p>
+        <h2 id="live-stream-title">Live camera</h2>
+        <div className="live-tools">
+          <label className="toggle">
+            <input type="checkbox" checked={showBoxes} onChange={(e) => setShowBoxes(e.target.checked)} />
+            Show boxes
+          </label>
+          <p
+            role="status"
+            aria-live="polite"
+            className={phase === "error" ? "pill pill-error" : phase === "connected" ? "pill pill-live" : "pill pill-connecting"}
+            title={[
+              detail,
+              publisherIdentity ? `Publisher: ${publisherIdentity}` : null,
+              "Subscribe-only viewer token: the dashboard never publishes camera or microphone. Boxes may lag 1–2 s.",
+            ].filter(Boolean).join(" · ")}
+          >
+            <span className="dot" aria-hidden="true" />
+            {statusText[phase]}
+          </p>
+        </div>
       </div>
-      <div className="live-video-shell">
-        <video ref={videoRef} className="live-video" playsInline autoPlay muted aria-label="Remote camera preview" />
-        {observation && videoRect && (
+      <div
+        className={portrait ? "live-video-shell portrait" : "live-video-shell"}
+        style={{ aspectRatio: videoAspect(videoSize?.width ?? 0, videoSize?.height ?? 0) }}
+      >
+        <video ref={videoRef} className="live-video" playsInline autoPlay muted aria-label="Live camera from the phone" />
+        {phase === "connected" && <span className="live-badge" aria-hidden="true">LIVE</span>}
+        {showBoxes && observation && videoRect && (
           <div className="detection-overlay" aria-label="Recent visual detections">
             {observation.detections.map((detection, index) => {
               const box = scaleBoundingBox(detection.bbox, videoRect);
@@ -338,11 +399,7 @@ export function LiveStreamPanel({
         )}
         <audio ref={audioRef} autoPlay className="visually-hidden" aria-label="Remote microphone audio" />
         {phase !== "connected" && (
-          <p className="live-video-placeholder">
-            {phase === "connecting" || phase === "fetching_token"
-              ? "Connecting…"
-              : "No video yet"}
-          </p>
+          <p className="live-video-placeholder">{placeholder[phase]}</p>
         )}
       </div>
     </section>

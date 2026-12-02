@@ -1,4 +1,7 @@
 import type { ProactiveAlert } from "../api/client";
+import { shortTime } from "../panels/dashboardView";
+import { alertTone } from "../panels/consoleView";
+import { AlertIcon } from "./console/AlertIcon";
 
 export function alertDisplayGroups(alerts: ProactiveAlert[]): {
   latest: ProactiveAlert | null;
@@ -8,38 +11,32 @@ export function alertDisplayGroups(alerts: ProactiveAlert[]): {
   return { latest: timeline.find((alert) => alert.announce) ?? null, timeline };
 }
 
-function formatTime(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
-}
-
+/** Warnings tab: newest first; red only for real warnings, information muted. */
 export function AlertsPanel({ alerts }: { alerts: ProactiveAlert[] }) {
-  const { latest, timeline } = alertDisplayGroups(alerts);
+  const { timeline } = alertDisplayGroups(alerts);
+  if (timeline.length === 0) {
+    return <p className="empty">No warnings received in this session.</p>;
+  }
   return (
-    <section aria-labelledby="warnings-title">
-      <h2 id="warnings-title">Automatic warnings</h2>
-      <div className="warning-latest" aria-live="polite">
-        <h3>Latest</h3>
-        {latest ? (
-          <p><strong>{latest.message}</strong> <time dateTime={latest.timestamp}>{formatTime(latest.timestamp)}</time></p>
-        ) : (
-          <p className="empty">No warnings received.</p>
-        )}
-      </div>
-      {timeline.length > 0 && (
-        <div className="warning-timeline">
-          <h3>Timeline</h3>
-          <ol className="evidence-list timeline-ol">
-            {timeline.map((alert) => (
-              <li key={alert.event_id}>
-                <time dateTime={alert.timestamp}>{formatTime(alert.timestamp)}</time>
-                <p>{alert.message}</p>
-                {!alert.announce && <small>Information only — not announced</small>}
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-    </section>
+    <ol className="alert-list" aria-label="Automatic warnings, newest first">
+      {timeline.map((alert) => {
+        const tone = alertTone(alert);
+        return (
+          <li key={alert.event_id} className={`alert-card ${tone === "warning" ? "alert-warning" : "alert-info"}`}>
+            <span className="alert-icon"><AlertIcon type={alert.alert_type} /></span>
+            <strong>
+              <span className="visually-hidden">{tone === "warning" ? "Warning: " : "Information: "}</span>
+              {alert.message}
+            </strong>
+            <span>
+              <time dateTime={alert.timestamp}>{shortTime(alert.timestamp)}</time>
+              {!alert.announce && <small> · Information only — not announced</small>}
+              {alert.announce && tone === "info" && <small> · Spoken information</small>}
+              {tone === "warning" && <small> · Sound and vibration on the phone</small>}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

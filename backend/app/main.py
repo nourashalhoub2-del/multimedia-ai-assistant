@@ -143,7 +143,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from app.services.vision.factory import VisionRuntime
 
         vision_runtime = VisionRuntime(settings)
+        # Complete real model inference before ASGI advertises startup complete.
+        await asyncio.to_thread(vision_runtime.warmup)
+    logger.warning(
+        "Effective alert settings: proactive_alerts_enabled=%s alert_proximity_only=%s "
+        "frame_ingestion_enabled=%s door_min_area=%s door_min_height=%s "
+        "door_min_confidence=%s wall_min_area=%s min_confidence=%s "
+        "cooldown_seconds=%s closed_door_min_probability=%s",
+        settings.proactive_alerts_enabled, settings.alert_proximity_only,
+        settings.frame_ingestion_enabled, settings.alert_door_min_area, settings.alert_door_min_height,
+        settings.alert_door_min_confidence, settings.alert_wall_min_area,
+        settings.alert_min_confidence, settings.alert_cooldown_seconds, settings.alert_closed_door_min_probability,
+    )
     alert_service = None
+    logger.warning("Effective warning thresholds: warning_classes=%s camera_blocked_max_sharpness=%s camera_blocked_seconds=%s door_info_min_area=%s wall_min_confidence=%s sign_min_confidence=%s detector_class_min_confidence=%s blur_min_sharpness=%s",
+        settings.alert_warning_classes, settings.alert_camera_blocked_max_sharpness,
+        settings.alert_camera_blocked_seconds,
+        settings.alert_door_info_min_area, settings.alert_wall_min_confidence, settings.alert_sign_min_confidence,
+        settings.vision_detection_class_min_confidence, settings.vision_blur_min_sharpness)
     if settings.proactive_alerts_enabled:
         from app.services.alerts import AlertPolicy, ProactiveAlertService
 
@@ -156,17 +173,30 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 scene_change_threshold=settings.alert_scene_change_threshold,
                 closed_door_min_probability=settings.alert_closed_door_min_probability,
                 closed_door_min_margin=settings.alert_closed_door_min_margin,
-                detector_closed_door_min_confidence=settings.alert_detector_closed_door_min_confidence,
+                detector_closed_door_min_confidence=settings.alert_door_min_confidence,
                 door_min_area=settings.alert_door_min_area,
                 door_min_height=settings.alert_door_min_height,
+                door_info_min_area=settings.alert_door_info_min_area,
+                door_state_min_margin=settings.alert_door_state_min_margin,
+                door_state_strong_margin=settings.alert_door_state_strong_margin,
+                wall_min_area=settings.alert_wall_min_area,
+                wall_min_confidence=settings.alert_wall_min_confidence,
                 sign_terms=tuple(term.strip() for term in settings.alert_sign_keywords.split(",") if term.strip()),
+                sign_min_confidence=settings.alert_sign_min_confidence,
                 obstacle_labels=tuple(
                     label.strip() for label in settings.alert_obstacle_classes.split(",") if label.strip()
+                ),
+                blocked_max_sharpness=settings.alert_camera_blocked_max_sharpness,
+                blocked_min_seconds=settings.alert_camera_blocked_seconds,
+                warning_classes=tuple(
+                    label.strip() for label in settings.alert_warning_classes.split(",") if label.strip()
                 ),
             ),
             clip_text_encoder=(
                 vision_runtime.pipeline().embedder if vision_runtime is not None else None
             ),
+            crop_inference=vision_runtime.pipeline().run_alert_inference if vision_runtime is not None else None,
+            calibration_dir=settings.alert_door_calibration_dir or None,
         )
         logger.warning("PROACTIVE_ALERTS_ENABLED=true: proposed B-01 alert routes are mounted.")
     init_alert_service(alert_service)

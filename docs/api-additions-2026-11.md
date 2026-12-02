@@ -135,7 +135,7 @@ Response:
 
 ## 7. Proactive change alerts — bonus B-01 (**PROPOSED, not approved**; added 2026-11-18)
 
-**Not mounted** unless `PROACTIVE_ALERTS_ENABLED=true` (default `false`). Alerts are produced only from frames the ingestion pipeline stores, so they also need frame ingestion. Clients poll; there is no push (BONUS-06 polling variant). Needs team approval before clients depend on it.
+**Not mounted** unless `PROACTIVE_ALERTS_ENABLED=true` (default `false`). Alerts require frame ingestion. Detector warnings can be produced from progressive analyzed frames before OCR/storage completes; completed frames, semantic duplicates and explicit OCR reads also evaluate warnings. Clients poll; there is no push (BONUS-06 polling variant).
 
 ### `GET /sessions/{session_id}/alerts?after_seq=0&limit=50` (owner or viewer of this session)
 
@@ -177,6 +177,49 @@ Body `{"enabled": false}` turns alerts off for this session; a viewer gets `403`
 | `ALERT_SCENE_CHANGE_THRESHOLD` | 0.35 | 16×16 thumbnail + histogram change score (0–1) |
 | `ALERT_SIGN_KEYWORDS` | EXIT, STOP, … | Comma-separated keywords eligible for announcement, including configured Arabic equivalents |
 | `ALERT_OBSTACLE_CLASSES` | person, chair, … | Comma-separated detector classes eligible for announcement |
+| `ALERT_DOOR_MIN_CONFIDENCE` | 0.35 (launcher: 0.2) | `door`, `closed door`, `open door`; supersedes the older detector-specific setting |
+| `ALERT_DOOR_MIN_AREA` | 0.35 | Door close gate, area only; legacy `ALERT_DOOR_MIN_HEIGHT` is ignored |
+| `ALERT_DOOR_INFO_MIN_AREA` | 0.08 | Minimum door area for spoken information below the close gate |
+| `ALERT_DOOR_STATE_MIN_MARGIN` | 0.08 | Strict difference between averaged closed/open crop prompt scores |
+| `ALERT_DOOR_CALIBRATION_DIR` | unset | Optional external prototype folder; ordinary operation needs no photos |
+| `ALERT_WALL_MIN_AREA` | 0.40 | Wall occupancy gate |
+| `ALERT_WALL_MIN_CONFIDENCE` | 0.35 | Dedicated wall confidence, independent of general object confidence |
+| `ALERT_SIGN_MIN_CONFIDENCE` | 0.5 | Dedicated OCR sign confidence |
+
+Full-mode door events retain `alert_type: "closed_door"` for compatibility;
+`value` is `closed door`, `open door` or `door`. Clients use the value and supplied
+wording, rather than interpreting the legacy type name as a closure assertion.
+Optional additive fields are `severity: "information" | "warning"` (default
+warning) and `uncertain: boolean` (default false). Information can have
+`announce: true`: it is spoken without warning tone/vibration. Dashboard labels
+it “Spoken information”. Medium doors use information; close closed/unsure doors
+use warning, and close open doors use information. Information and warning have
+separate cooldown keys so an informational event cannot suppress an approach warning.
+
+Existing local OpenCLIP encodes only the detected door crop. Three prompt scores
+per state are averaged. Only a difference meeting the strict margin establishes
+open/closed; all other results use the generic door description. Detector wording
+never establishes state, including when pixels/provider are unavailable. Crop states
+are cached for about 3 s per session/box position (IoU ≥0.8). SmolVLM is not involved.
+Whole-frame door guessing is no longer used;
+the old whole-frame probability/margin settings remain accepted for compatibility.
+Crop inference uses the shared inference gate/executor with a 2 s bound; failures
+yield unsure. Pixels/crops are ephemeral. Optional local prototype averaging is
+documented in `docs/door-state-calibration.md`; it remains unset in the default path.
+
+Generic occupancy cues and spoken object-change alerts are restricted to supported
+obstacle labels from the detector vocabulary. Configuration can choose these classes;
+electronic devices, reading material, cups/bottles and small fixtures are excluded.
+
+`camera_blocked` is an additional warning type: an empty blurry/dark capture
+within 3 s of a genuine large door/wall emits the generic camera description.
+Poor frames never renew the per-session memory; teardown removes it. Each warning
+type and each canonical sign keyword respects the 20 s cooldown.
+
+Latin sign words of length ≥4 allow one edit, using whole tokens no longer than
+keyword+1; short words such as WC require exact tokens. Arabic uses exact tokens
+after NFKC normalization and removal of diacritics/tatweel. Only canonical sign
+keywords are included in diagnostic logs.
 
 ### Local conservative image-occupancy warnings
 
@@ -204,7 +247,8 @@ queued for later interruption. Stop, session expiry and warning-disable cancel
 polling/output; an already-delivered native haptic pulse cannot be undone.
 The old area-dependent repeating parking-tone path is no longer used by Assist.
 
-- The first frame of a session is a silent baseline.
+- The first frame initializes the generic change baseline; eligible door, wall,
+  sign and occupancy warnings can fire immediately.
 - Messages only describe evidence. They never judge safety, never say a path is clear and never give directions. OCR text is quoted as read.
 - Privacy: no images are kept; only the last 16×16 grayscale signature per session plus the event list. Both are deleted with the session's derived evidence (`DELETE /sessions/{id}`, `POST /sessions/{id}/end`, expiry sweep).
 - Evidence: `backend/tests/test_proactive_alerts.py` (static scene → 0 alerts; sign A then B → exactly 1; repeats suppressed; low confidence "Possibly"; cross-session 403; viewer read-only; purge on delete). Not verified with real detector/OCR output or on a phone.

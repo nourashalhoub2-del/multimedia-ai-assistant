@@ -49,7 +49,8 @@ def test_english_voice_question_succeeds_with_fake_stt(voice) -> None:  # noqa: 
 def test_arabic_stt_with_default_english_answer_succeeds(voice) -> None:
     client, stt, _, _, _ = voice
     sid, auth = start(client)
-    stt.text = "What is this?"
+    # Arabic speech (an English transcript in Arabic mode is refused since round 2).
+    stt.text = "ما هذا؟"
     r = post(client, sid, auth, language="ar")
     assert r.status_code == 200
     assert r.json()["answer"]["language"] == "en"

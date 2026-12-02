@@ -37,6 +37,8 @@ class EphemeralVlmFrameCache:
         self._lock = threading.Lock()
         self._by_session: OrderedDict[UUID, OrderedDict[tuple, FrameVlmImage]] = OrderedDict()
         self._scene_floor: dict[UUID, datetime] = {}
+        # Metadata survives RGB eviction and near-duplicate replacement. No pixels.
+        self._analysed: dict[UUID, dict[tuple, FrameEvidence]] = {}
 
     def put(self, session_id: UUID, frame_id: UUID, rgb: bytes, width: int, height: int,
             *, evidence: FrameEvidence | None = None) -> None:
@@ -47,6 +49,12 @@ class EphemeralVlmFrameCache:
             raise ValueError("preview evidence scope mismatch")
         image = FrameVlmImage(rgb=rgb, width=width, height=height, evidence=evidence)
         with self._lock:
+            if evidence is not None and (evidence.provenance is None or evidence.provenance.detection.status == "ok"):
+                analysed = self._analysed.setdefault(session_id, {})
+                analysed[(frame_id, evidence.captured_at)] = evidence
+                newest = max(f.captured_at for f in analysed.values())
+                self._analysed[session_id] = {k: f for k, f in analysed.items()
+                    if (newest - f.captured_at).total_seconds() <= 5}
             bucket = self._by_session.get(session_id)
             if bucket is None:
                 bucket = OrderedDict()
@@ -92,6 +100,11 @@ class EphemeralVlmFrameCache:
             while len(self._by_session) > self._max_sessions:
                 removed, _ = self._by_session.popitem(last=False)
                 self._scene_floor.pop(removed, None)
+                self._analysed.pop(removed, None)
+
+    def recent_analysed(self, session_id: UUID) -> list[FrameEvidence]:
+        with self._lock:
+            return list(self._analysed.get(session_id, {}).values())
 
     def scene_floor(self, session_id: UUID) -> datetime | None:
         """Capture boundary after a substantial pixel change, not object identity."""
@@ -118,6 +131,7 @@ class EphemeralVlmFrameCache:
         with self._lock:
             bucket = self._by_session.pop(session_id, None)
             self._scene_floor.pop(session_id, None)
+            self._analysed.pop(session_id, None)
             return len(bucket) if bucket is not None else 0
 
 

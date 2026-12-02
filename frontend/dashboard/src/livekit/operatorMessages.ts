@@ -16,6 +16,8 @@ export type OperatorToMobilePayload = {
 };
 
 const MAX_TEXT = 500;
+/** Laptop and phone clocks can differ; replays are stopped by message_id, not the clock. */
+export const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -58,7 +60,7 @@ export function parseOperatorMessage(
   const ts = o.ts;
   if (typeof ts !== "string" || Number.isNaN(Date.parse(ts))) return null;
   const age = now.getTime() - Date.parse(ts);
-  if (age < 0 || age > maxAgeMs) return null;
+  if (age < -MAX_CLOCK_SKEW_MS || age > maxAgeMs) return null;
   const messageId = o.message_id;
   if (messageId !== undefined) {
     if (typeof messageId !== "string" || !UUID_RE.test(messageId.trim())) return null;
@@ -77,15 +79,45 @@ export function parseOperatorMessage(
 }
 
 export function buildOperatorMessage(sessionId: string, text: string, now: () => Date = () => new Date()): Uint8Array | null {
+  return buildOperatorMessageWithId(sessionId, text, now)?.payload ?? null;
+}
+
+/** Same payload, plus its message_id so the phone's receipt can be matched. */
+export function buildOperatorMessageWithId(
+  sessionId: string,
+  text: string,
+  now: () => Date = () => new Date(),
+): { payload: Uint8Array; messageId: string } | null {
   const trimmed = text.trim();
   if (!trimmed || trimmed.length > MAX_TEXT) return null;
+  const messageId = crypto.randomUUID();
   const payload: OperatorToMobilePayload = {
     schema_version: OPERATOR_MESSAGE_SCHEMA_VERSION,
     event: "operator_message",
     session_id: sessionId.trim().toLowerCase(),
     text: trimmed,
     ts: now().toISOString(),
-    message_id: crypto.randomUUID(),
+    message_id: messageId,
   };
-  return new TextEncoder().encode(JSON.stringify(payload));
+  return { payload: new TextEncoder().encode(JSON.stringify(payload)), messageId };
+}
+
+/**
+ * The phone's delivery receipt: {event: "operator_message_ack", session_id,
+ * message_id, ts}. Ids only, never the text. Returns the acknowledged id.
+ */
+export function parseOperatorAck(payload: Uint8Array, expectedSessionId: string): string | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(payload));
+  } catch {
+    return null;
+  }
+  if (typeof raw !== "object" || raw === null) return null;
+  const o = raw as Record<string, unknown>;
+  if (o.schema_version !== OPERATOR_MESSAGE_SCHEMA_VERSION || o.event !== "operator_message_ack") return null;
+  if (typeof o.session_id !== "string"
+    || o.session_id.trim().toLowerCase() !== expectedSessionId.trim().toLowerCase()) return null;
+  if (typeof o.message_id !== "string" || !UUID_RE.test(o.message_id.trim())) return null;
+  return o.message_id.trim().toLowerCase();
 }

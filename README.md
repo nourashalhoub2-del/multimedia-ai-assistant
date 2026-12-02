@@ -15,6 +15,160 @@ ViewSense is an AI-powered visual assistant for visually impaired people. The ph
 
 Contributor rules are in [`AGENTS.md`](AGENTS.md). Never commit secrets, camera or audio recordings, private images, or model weights.
 
+## Final local PostgreSQL demo launcher
+
+For the final candidate, use `scripts/start-viewsense-postgres.cmd`. It uses
+grounded answers, bilingual OCR, all warning types and 180-second visual-memory
+retention. The `.env.example` defaults still leave streaming/frame ingestion off;
+this explicitly local demo launcher enables those gates in its child process.
+It defaults `VISION_DETECTOR_CLASS_MIN_CONFIDENCE` to
+`door:0.2,closed door:0.2,open door:0.25`, preserving a caller's explicit override,
+and uses `ALERT_DOOR_MIN_CONFIDENCE=0.2`. Effective class thresholds appear in the
+allowlisted startup/dry-run output. Model files remain local.
+The door warning gate now uses only box area (default 0.35). Crop-only OpenCLIP
+state needs a strict margin (default 0.08); detector state labels are ignored.
+A strong CLIP margin (`ALERT_DOOR_STATE_STRONG_MARGIN`, default 0.08) decides
+open/closed alone when the pixel vote abstains ("The door looks open"); opposite
+or weak votes still answer "can't tell", and "closed" is never given when a dark
+gap / opening is visible. The door answer's "a bit blurry" caveat is added only
+when the sharpest door frame of the last 5 s is truly blurry (sharpness < 0.008).
+Calibration is optional and unset by default; see
+[door-state calibration](docs/door-state-calibration.md). `VISION_BLUR_MIN_SHARPNESS`
+keeps its 0.08 code default; the stable launcher supplies 0.01 only when the
+caller has no override (phone logs: normal scenes median 0.01-0.35, dark/blocked
+0.0004-0.0015), and prints the effective value at startup/dry-run.
+No SM A515F sharpness statistics were available for calibration; this value follows
+the current phone trial and **needs physical test** against unusable frames.
+`ALERT_DEBUG=1` also enables session-local numeric `vision_sharpness` min/median/max
+and sample counts. Compare ordinary door views with unusable frames before tuning.
+Question answering prefers a usable sharper capture from the last two seconds
+and retains a blur caveat when using detections. Door-state questions use the most
+recent door detection within three seconds and the warning crop classifier result.
+See the [door state and UI report](docs/door-state-and-ui-report.md) for current
+test evidence and the phone retest checklist.
+
+**Warning policy.** A red banner, the warning sound and vibration are used
+only for three hazards: the camera almost touching something
+(`camera_blocked`), a wall close ahead, and a closed door (or a door whose
+state is unknown) close ahead. They are set by
+`ALERT_WARNING_CLASSES=wall,door,closed door,camera_blocked` (code, `.env.example`
+and launcher default; values outside this list are ignored). Everything else
+(chair, couch, bed, TV, laptop, person, open door, signs, new objects) is spoken
+information at most and never vibrates. The app applies the same rule to
+alerts from an older backend.
+
+**Very close door/wall and camera blocked.** When the phone almost touches a
+door or wall the detector usually loses the box. Two rules cover this:
+(1) *large-box memory*: a door/wall box that was large (at least 15 % of the
+image) and growing in the last 2.5 s, then vanished while the frame turned
+flat or unsharp, gives the door/wall warning once (cooldown applies);
+(2) *camera blocked*: flat frames (low thumbnail contrast **and** few edges)
+that are also very unsharp (`ALERT_CAMERA_BLOCKED_MAX_SHARPNESS`, default
+0.004) and show nothing recognised, for `ALERT_CAMERA_BLOCKED_SECONDS`
+(default 0.8, i.e. two frames about a second apart), give "Something very close
+to the camera". Darkness alone never counts, so a dim room stays quiet. The
+`proactive_alert_frame` debug line records texture, sharpness, the blocked timer,
+the memory decision and each candidate's source. Thresholds **need a phone test**.
+
+**Signs are never walls.** A sign keyword (EXIT, خروج, ...) read in the frame,
+or in the last 4 s, suppresses the wall candidate; a wall seen before OCR has
+read that frame waits for OCR (at most 4 s, so a real wall is never silenced for
+long). While a wall-like box or a recent sign is in view, the LiveKit sampler
+reads text on every analysed frame (about 1 s) instead of every
+`LIVEKIT_OCR_INTERVAL_MS`. Signs are spoken information, never a red warning.
+The `wall_gate` field of `proactive_alert_frame` shows the decision.
+Older status/test counts elsewhere in this README describe earlier checkpoints;
+see [final review](docs/final-review-report.md) for fresh results and limitations.
+
+1. Run `ipconfig` and find the laptop's active Wi-Fi IPv4 address. Keep the phone
+   and laptop on the same network. Put private `DATABASE_URL`, `LIVEKIT_API_KEY`
+   and `LIVEKIT_API_SECRET` values in your untracked root `.env`, matching the
+   local PostgreSQL/LiveKit services. Image persistence additionally needs
+   `PRIVATE_IMAGE_STORAGE_ENABLED=true` and explicit in-app image consent.
+2. Place already-installed models outside Git, for example:
+
+   ```text
+   C:\viewsense-models\yolo-world\yolo-world-s.onnx
+   C:\viewsense-models\openclip\open_clip_pytorch_model.bin
+   C:\viewsense-models\ocr\paddlex-cache\official_models\PP-OCRv5_mobile_det\
+   C:\viewsense-models\ocr\paddlex-cache\official_models\en_PP-OCRv5_mobile_rec\
+   C:\viewsense-models\ocr\paddlex-cache\official_models\arabic_PP-OCRv5_mobile_rec\
+   C:\viewsense-models\ocr\paddlex-cache\official_models\PP-LCNet_x1_0_textline_ori\
+   C:\viewsense-models\speech\faster-whisper-tiny\
+   ```
+
+   No model download is performed. `VIEWSENSE_DEMO_DATA_ROOT` can point to a
+   separate OCR/speech root. Individual standard model path variables can also
+   override the derived paths. The launcher reports missing paths before launch.
+3. Start PostgreSQL with the existing image/configuration:
+   `docker compose -f database/docker-compose.yml up -d --pull never`.
+   See [database setup](database/README.md) if its local configuration is missing.
+   From `backend`, load the private database URL without displaying it, then
+   apply migrations **0001–0009** in order:
+
+   ```powershell
+   # Use your existing Python environment with psycopg and the model runtimes.
+   $demoPython = '.\.venv\Scripts\python.exe'
+   @'
+   import os
+   from dotenv import dotenv_values
+   from app.db.migrate import main
+   url = dotenv_values('../.env').get('DATABASE_URL')
+   if not url:
+       raise SystemExit('Set DATABASE_URL in the private root .env first')
+   os.environ['DATABASE_URL'] = url
+   raise SystemExit(main(['--apply']))
+   '@ | & $demoPython -
+   ```
+
+4. Start LiveKit using the existing private compose configuration:
+   `docker compose -f livekit/docker-compose.yml up -d --pull never`.
+   On another laptop, prepare the LAN config as described in
+   [LiveKit setup](livekit/README.md); use the same LAN address and credentials
+   for backend and server. No `.env` preparation commands were executed by the
+   final review.
+5. From the repository root, set launcher inputs in PowerShell. The `.cmd` reads
+   the **calling shell**, not dotenv, for these inputs; backend settings still
+   read private `.env` normally:
+
+   ```powershell
+   $env:VIEWSENSE_DEMO_LAN_IP = '<laptop-wifi-ip>'
+   $env:VIEWSENSE_DEMO_MODEL_ROOT = 'C:\viewsense-models'
+   # Optional separate OCR/speech root:
+   # $env:VIEWSENSE_DEMO_DATA_ROOT = 'D:\viewsense-models'
+   $env:VIEWSENSE_DEMO_PYTHON = "$PWD\backend\.venv\Scripts\python.exe"
+   $env:VLM_PROVIDER = 'grounded'
+   # Optional CPU comparison; default is 4 ONNX vision threads:
+   # $env:VISION_THREADS = '1'
+   # Bonus 2 segment: set to 1, then restart backend; 0 for main demo:
+   $env:VIEWSENSE_DEMO_ENHANCEMENT = '0'
+   .\scripts\start-viewsense-postgres.cmd
+   ```
+
+   `VIEWSENSE_DEMO_CHECK_ONLY=1` validates model paths/settings without starting
+   a server. Unset it (or set to `0`) before actually starting the demo.
+   The bounded frame queue, single in-flight frame, one-second sampling, five-second
+   OCR cadence and heavy-inference gate remain enabled. Enhancement provenance
+   appears as `enhanced: ...` in the dashboard for frames where it is applied;
+   the original preview is retained. See [measurements](docs/final-review-report.md)
+   before choosing enhancement for the main demonstration.
+6. In separate terminals:
+
+   ```powershell
+   cd frontend/dashboard
+   npm run dev -- --host 0.0.0.0
+   ```
+
+   ```powershell
+   cd frontend/mobile_flutter
+   flutter run --dart-define=VIEWSENSE_API_BASE_URL=http://<IP>:8000/api/v1/
+   ```
+
+   Use the laptop LAN address for dashboard pairing/API selection as well.
+   Complete the [EN/AR phone checklist](docs/final-demo-checklist.md). The
+   [answer-mode explanation](docs/answer-mode.md) distinguishes AI-derived
+   evidence from optional SmolVLM generation.
+
 ---
 
 ## 1. Required software

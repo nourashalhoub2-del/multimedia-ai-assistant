@@ -265,8 +265,12 @@ def test_matching_language_transcribes(tmp_path: Path) -> None:
 @pytest.mark.parametrize("detected, probabilities, rejected", [
     (("en", 0.99), [("en", 0.99)], False),
     (("fr", 0.4), [("fr", 0.4), ("en", 0.35)], False),
-    (("fr", 0.8), [("fr", 0.8), ("en", 0.1)], True),
-    (("fr", 0.4), [("fr", 0.4), ("en", 0.1)], True),
+    # Round 2: a non-Arabic guess never rejects English speech; the English
+    # transcript decides (tiny Whisper mislabels short English questions).
+    (("fr", 0.8), [("fr", 0.8), ("en", 0.1)], False),
+    (("fr", 0.4), [("fr", 0.4), ("en", 0.1)], False),
+    (("ar", 0.8), [("ar", 0.8), ("en", 0.1)], True),
+    (("ar", 0.3), [("ar", 0.3), ("fa", 0.2), ("en", 0.1)], True),
 ])
 def test_historical_questions_language_gate_before_question_service(
     tmp_path: Path, question, detected, probabilities, rejected,

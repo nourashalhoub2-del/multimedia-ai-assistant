@@ -23,14 +23,14 @@ NOW = datetime(2026, 11, 25, 12, tzinfo=timezone.utc)
 @pytest.mark.parametrize("question, frames, expected, level", [
     ("ماذا ترى أمامي؟", [frame(1, det("bottle"), det("laptop"))], ["زجاجة", "حاسوب محمول"], None),
     ("هل توجد زجاجة؟", [frame(1, det("bottle"))], ["نعم", "زجاجة"], None),
-    ("هل توجد زجاجة؟", [frame(1, det("chair"))], ["لا أتعرف", "قد يخطئ"], "medium"),
-    ("ماذا ترى أمامي؟", [frame(1, det("bottle", confidence=0.4))], ["زجاجة", "غير مؤكدة"], "medium"),
+    ("هل توجد زجاجة؟", [frame(1, det("chair"))], ["لا أرى أي زجاجة", "قد يخطئ"], "medium"),
+    ("ماذا ترى أمامي؟", [frame(1, det("bottle", confidence=0.4))], ["زجاجة", "دقيقة تماماً"], "medium"),
     ("اقرأ اللافتة", [frame(1, ocr_lines=[OcrLine(text="مخرج الطوارئ", confidence=0.95,
                                                 bbox=det("sign").bbox)])], ["النص المكتوب", "مخرج الطوارئ"], None),
     ("ماذا رأيت سابقاً؟", [frame(1, det("laptop")), frame(60, det("bottle"))], ["رأيت سابقاً", "زجاجة"], "medium"),
-    ("ماذا ترى أمامي؟", [], ["لا توجد", "مشاهدات"], "high"),
+    ("ماذا ترى أمامي؟", [], ["لم تصلني", "الكاميرا"], "high"),
     ("اقرأ اللافتة", [frame(1, quality_issues=["image_blurry"])], ["لا أستطيع", "غير واضحة"], "high"),
-    ("ماذا ترى أمامي؟", [frame(60, det("bottle"))], ["لا يوجد", "حديث"], "high"),
+    ("ماذا ترى أمامي؟", [frame(60, det("bottle"))], ["ليس لدي", "حديث"], "high"),
 ])
 def test_arabic_text_is_grounded(provider, question, frames, expected, level):
     def unexpected(*args, **kwargs):
@@ -66,7 +66,7 @@ def test_factory_wires_grounded_arabic_opt_in(tmp_path):
         SMOL_VLM_MODEL_PATH=str(tmp_path), ARABIC_ANSWER_DRAFT_ENABLED=True))
     answer = provider.generate_answer(QuestionContext(session_id=uuid4(), language="ar",
                                                      question_text="ماذا ترى أمامي؟", evidence_frames=[]))
-    assert "لا توجد" in answer.answer_text
+    assert "لم تصلني" in answer.answer_text
     assert answer.uncertainty.reason_code == "grounded_arabic_draft"
 
 

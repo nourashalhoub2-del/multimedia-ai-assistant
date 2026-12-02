@@ -25,7 +25,8 @@ import hashlib
 import logging
 import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
+from statistics import median
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -56,6 +57,17 @@ from app.services.vision.frame_persistence import persist_frame_metadata
 from app.services.vision.session_frame import process_session_frame
 from app.services.grounding.evidence import SelectionPolicy
 from app.services.inference_gate import GATE
+
+# Explicit Read text: one bounded answer, never a "still busy" loop. One OCR
+# run on a sign takes ~5-8 s on the demo laptop (CPU, EN+AR), so the budget
+# must exceed that. The phone waits a little longer for the HTTP reply.
+READ_TEXT_BUDGET_SECONDS = 14.0
+# How long Read text reuses background OCR already running on a current frame
+# (cheaper than starting a second OCR run behind it).
+READ_TEXT_REUSE_WAIT_SECONDS = 6.0
+# A finished OCR result is reused only from a frame this recent; otherwise the
+# newest frame is read (~1.5-2 s with the capped detector).
+READ_TEXT_REUSE_MAX_AGE_SECONDS = 4.0
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +102,11 @@ class _SessionState:
     in_flight_captured_at: datetime | None = None
     processing_started_at: datetime | None = None
     in_flight_done: threading.Event = field(default_factory=threading.Event)
+    in_flight_ocr: bool = False
+    ocr_done: threading.Event = field(default_factory=threading.Event)
     recent: OrderedDict[str, IngestOutcome] = field(default_factory=OrderedDict)
+    sharpness_history: deque = field(default_factory=lambda: deque(maxlen=120))
+    last_quality_capture: datetime | None = None
 
 
 class FrameIngestionService:
@@ -146,8 +162,22 @@ class FrameIngestionService:
 
     # ----- public ---------------------------------------------------------------------
 
+    def wants_ocr(self, session_id: UUID) -> bool:
+        """Alert hint: a sign is likely in view, so read text on every sampled frame."""
+        wants = getattr(self._alerts, "wants_ocr", None)
+        try:
+            return bool(callable(wants) and wants(session_id))
+        except Exception:  # noqa: BLE001 - a hint must never break sampling
+            return False
+
+    def door_assessment(self, session_id, captured_at, bbox):
+        from app.services.alerts.door import DoorAssessment
+        if self._alerts is None:
+            return DoorAssessment("unsure")
+        return self._alerts.door_assessment(session_id, captured_at, bbox)
+
     def preview_ingest(self, *, session_id, image_bytes, content_type, captured_at) -> None:
-        """Cheap live lane: one decoder at a time, no detector/OCR/CLIP calls."""
+        """Bounded live lane: fresh CPU ONNX boxes, independently of OCR/CLIP."""
         if self._vlm_frame_cache is None or not self._preview_slot.acquire(blocking=False):
             return
         try:
@@ -159,6 +189,10 @@ class FrameIngestionService:
                 captured_at=captured_at, image_bytes=image_bytes, declared_mime=content_type,
                 preview_only=True, should_continue=lambda: self._still_consented(session_id),
             )
+            if "detection" in result.timings_ms:
+                latency = getattr(self._runtime, "latency", None)
+                if latency is not None:
+                    latency.add({"live_detection": result.timings_ms["detection"]})
             # Live consent can change while decoding, independently of camera consent.
             if self._registry.media_snapshot(session_id).consent.live_stream:
                 self._publish_current(session_id, result)
@@ -171,6 +205,7 @@ class FrameIngestionService:
             return
         if evidence.session_id != session_id:
             return
+        early = False
         with self._lock:
             if not self._still_consented(session_id):
                 return
@@ -188,20 +223,39 @@ class FrameIngestionService:
                 self._count("quality_flagged")
             state = self._sessions.get(session_id)
             if (state is not None and state.in_flight_captured_at == evidence.captured_at
+                    and evidence.provenance is not None
+                    and evidence.provenance.ocr.status in ("ok", "failed", "unavailable")):
+                state.in_flight_ocr = False
+                state.ocr_done.set()
+            sharpness = evidence.provenance.sharpness if evidence.provenance else None
+            if state is not None and sharpness is not None and state.last_quality_capture != evidence.captured_at:
+                state.last_quality_capture = evidence.captured_at
+                state.sharpness_history.append(sharpness)
+                values = state.sharpness_history
+                logger.debug("vision_sharpness session_id=%s min=%.4f median=%.4f max=%.4f samples=%d",
+                    str(session_id), min(values), median(values), max(values), len(values))
+            if (state is not None and state.in_flight_captured_at == evidence.captured_at
                     and evidence.provenance is not None and evidence.provenance.detection.status != "skipped"):
                 state.in_flight_done.set()  # detection answers need not wait for OCR/CLIP
-            if (self._alerts is not None and getattr(self._alerts, "proximity_only", False)
-                    and evidence.provenance.detection.status == "ok"
+            if (self._alerts is not None
+                    and callable(getattr(self._alerts, "observe_proximity", None))
+                    and evidence.provenance.detection.status != "skipped"
                     and (previous is None or previous.evidence is None
                          or previous.evidence.provenance.detection.status != "ok")):
-                # Do not delay capture-based warnings behind OCR/embedding.
-                try:
-                    self._alerts.observe_proximity(evidence)
-                except Exception as exc:  # noqa: BLE001 - alerts cannot fail frame publication
-                    logger.warning("frame ingest: early proximity evaluation failed (%s)", type(exc).__name__)
+                early = True
             self._count("current_frame_published")
             if self._last_preview_capture_at is None or evidence.captured_at > self._last_preview_capture_at:
                 self._last_preview_capture_at = evidence.captured_at
+        # Crop inference must not hold the cache/session mutex.
+        if early and self._still_consented(session_id):
+            try:
+                if callable(getattr(self._alerts, "observe_detection", None)):
+                    self._alerts.observe_detection(evidence, preview_rgb=result.preview_rgb,
+                        should_continue=lambda: self._still_consented(session_id))
+                else:
+                    self._alerts.observe_proximity(evidence)
+            except Exception as exc:  # noqa: BLE001 - alert failures cannot break publication
+                logger.warning("frame ingest: early detection alert evaluation failed (%s)", type(exc).__name__)
 
     def current_frames(self, session_id: UUID) -> list[FrameEvidence]:
         if self._vlm_frame_cache is None or not self._still_consented(session_id):
@@ -212,6 +266,16 @@ class FrameIngestionService:
              if -5 <= (now - f.captured_at).total_seconds() <= SelectionPolicy().current_window.total_seconds()),
             key=lambda f: (f.captured_at, str(f.frame_id)), reverse=True,
         )
+
+    def recent_door_frames(self, session_id: UUID) -> list[FrameEvidence]:
+        """All recent detector results, including early and near-duplicate captures."""
+        if self._vlm_frame_cache is None or not self._still_consented(session_id):
+            return []
+        now = self._clock()
+        return self.filter_current_scene(session_id, [
+            f for f in self._vlm_frame_cache.recent_analysed(session_id)
+            if 0 <= (now - f.captured_at).total_seconds() <= 5
+        ])
 
     def filter_current_scene(self, session_id: UUID, frames: list[FrameEvidence]) -> list[FrameEvidence]:
         floor = self._vlm_frame_cache.scene_floor(session_id) if self._vlm_frame_cache is not None else None
@@ -313,6 +377,8 @@ class FrameIngestionService:
             self._count("processing_started")
             self._count("accepted")
             state.in_flight_done = threading.Event()
+            state.in_flight_ocr = run_ocr
+            state.ocr_done = threading.Event()
             previous_accepted, state.last_accepted = state.last_accepted, now
 
         stage = "processing"
@@ -327,7 +393,8 @@ class FrameIngestionService:
                     try:
                         # Use fresh detection geometry, but cite the retained
                         # observation rather than an unstored duplicate's id.
-                        self._alerts.observe_door(result.evidence.model_copy(update={"frame_id": near.frame_id}))
+                        self._alerts.observe_door(result.evidence.model_copy(update={"frame_id": near.frame_id}),
+                                                  preview_rgb=result.preview_rgb)
                     except Exception as exc:  # noqa: BLE001 - alerts are best-effort
                         logger.warning("frame ingest: near-duplicate door evaluation failed (%s)", type(exc).__name__)
                 self._count("near_duplicate")
@@ -394,6 +461,8 @@ class FrameIngestionService:
                 }
                 self._count("processing_completed")
                 state.in_flight = False
+                state.in_flight_ocr = False
+                state.ocr_done.set()
                 state.in_flight_captured_at = None
                 state.in_flight_done.set()
 
@@ -428,6 +497,7 @@ class FrameIngestionService:
             state = self._sessions.pop(session_id, None)
             if state is not None:
                 state.in_flight_done.set()
+                state.ocr_done.set()
         if self._vlm_frame_cache is not None:
             self._vlm_frame_cache.forget_session(session_id)
         self._queue_waits.pop(session_id, None)
@@ -468,7 +538,33 @@ class FrameIngestionService:
         completed = done.wait(timeout=timeout)
         self._count("current_frame_wait_completed" if completed else "current_frame_wait_timeout")
 
-    def read_latest_text(self, session_id: UUID, *, max_age_seconds: float = 3.0) -> ReadTextOutcome:
+    def read_latest_text(self, session_id: UUID, *, max_age_seconds: float = 3.0,
+                         budget_seconds: float = READ_TEXT_BUDGET_SECONDS) -> ReadTextOutcome:
+        # Reuse an OCR stage already processing this session (its result is for
+        # a current frame), then read directly. Never answer "busy" just because
+        # background OCR was running: the whole call is bounded by one budget.
+        deadline = time.monotonic() + budget_seconds
+        # Reuse only OCR of frames captured shortly before the user tapped, even
+        # if that OCR finishes several seconds later.
+        not_before = self._clock() - timedelta(seconds=READ_TEXT_REUSE_MAX_AGE_SECONDS)
+        outcome = self._read_latest_text_once(session_id, max_age_seconds=max_age_seconds,
+                                              deadline=deadline, not_before=not_before)
+        if outcome.reason_code == "ocr_busy":
+            pending = self._pending_ocr(session_id)
+            if pending is not None:
+                pending.wait(timeout=max(0.0, min(READ_TEXT_REUSE_WAIT_SECONDS, deadline - time.monotonic())))
+            outcome = self._read_latest_text_once(session_id, max_age_seconds=max_age_seconds,
+                                                  deadline=deadline, force=True, not_before=not_before)
+        return outcome
+
+    def _pending_ocr(self, session_id: UUID) -> threading.Event | None:
+        with self._lock:
+            state = self._sessions.get(session_id)
+            return state.ocr_done if state is not None and state.in_flight and state.in_flight_ocr else None
+
+    def _read_latest_text_once(self, session_id: UUID, *, max_age_seconds: float,
+                               deadline: float | None = None, force: bool = False,
+                               not_before: datetime | None = None) -> ReadTextOutcome:
         """Reuse current OCR, or read a fresh cached frame once. Never re-date it.
 
         max_age_seconds bounds the input age for a NEW OCR call. Completed OCR
@@ -481,15 +577,20 @@ class FrameIngestionService:
         for frame in recent:
             cached = versions.get((frame.frame_id, frame.captured_at))
             if cached is None or frame.captured_at >= cached.captured_at:
-                versions[(frame.frame_id, frame.captured_at)] = frame
+                versions[(frame.frame_id, frame.captured_at)] = self._retain_same_capture_ocr(frame, cached)
         candidates = sorted(versions.values(), key=lambda f: f.captured_at, reverse=True)
         candidates = self.filter_current_scene(session_id, candidates)
         # Match question-time OCR selection: completed empty/failed results
         # supersede older text; raw previews cannot shadow observed current OCR.
+        # Read text answers for what the camera sees NOW: a finished OCR result is
+        # reused only from a frame a few seconds old (a 9 s old empty result
+        # answered "no text" while the user already pointed at a sign).
+        if not_before is None:
+            not_before = self._clock() - timedelta(seconds=READ_TEXT_REUSE_MAX_AGE_SECONDS)
         observed = [f for f in candidates
                     if (f.provenance is None or f.provenance.ocr.status == "ok")
                     and -5 <= (self._clock() - f.captured_at).total_seconds()
-                    <= SelectionPolicy().current_window.total_seconds()]
+                    and f.captured_at >= not_before]
         recent = observed or candidates
         if not recent:
             return ReadTextOutcome(None, None, (), reason_code="no_current_frame")
@@ -502,6 +603,8 @@ class FrameIngestionService:
         refreshed = False
         processed_at = None
         if stale and self._vlm_frame_cache is not None:
+            if not force and self._pending_ocr(session_id) is not None:
+                return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (), reason_code="ocr_busy")
             if age > max_age_seconds:
                 return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (), reason_code="no_recent_ocr_input")
             cached = self._vlm_frame_cache.get(session_id, evidence.frame_id, evidence.captured_at)
@@ -510,23 +613,42 @@ class FrameIngestionService:
             if cached is not None:
                 if cached.evidence is not None and cached.evidence.captured_at != evidence.captured_at:
                     return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (), reason_code="frame_changed")
+                # A second simultaneous Read text is answered "busy" (the phone
+                # never sends two); it must not queue a duplicate OCR call.
                 if not self._ocr_slot.acquire(blocking=False):
                     return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (), reason_code="ocr_busy")
                 try:
-                    lines, run = self._runtime.pipeline().read_text(
-                        DecodedImage(cached.width, cached.height, cached.rgb)
-                    )
+                    if deadline is None:
+                        lines, run = self._runtime.pipeline().read_text(
+                            DecodedImage(cached.width, cached.height, cached.rgb))
+                    else:
+                        lines, run = self._runtime.pipeline().read_text(
+                            DecodedImage(cached.width, cached.height, cached.rgb),
+                            timeout_seconds=max(0.5, deadline - time.monotonic()))
                     processed_at = self._clock()
                     self._require_camera_consent(session_id)
+                    if run.status != "ok":
+                        return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (),
+                                               processed_at=processed_at,
+                                               reason_code="ocr_busy" if run.issue == "timeout" else "ocr_not_available")
                     if (processed_at - evidence.captured_at) > SelectionPolicy().current_window:
                         return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (),
                                                processed_at=processed_at, reason_code="ocr_expired")
                     current = self._vlm_frame_cache.get(session_id, evidence.frame_id, evidence.captured_at)
                     stored_current = self._resolve_stored_frame(session_id, evidence.frame_id)
-                    if (current is None or not self.filter_current_scene(session_id, [evidence])
-                            or (stored_current is not None and stored_current.captured_at > evidence.captured_at)):
+                    if not self.filter_current_scene(session_id, [evidence]):
                         return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (),
                                                processed_at=processed_at, reason_code="frame_changed")
+                    if (current is None
+                            or (stored_current is not None and stored_current.captured_at > evidence.captured_at)):
+                        # Same scene, but a near-identical newer capture replaced
+                        # this one during the read (every ~1 s on a steady view).
+                        # The text is what the camera saw at the tap: answer with
+                        # it, but never store it over the newer capture.
+                        read = tuple(reading_order([line for line in lines
+                                                    if len(line.text.strip()) >= 2 and line.confidence >= 0.6]))
+                        return ReadTextOutcome(evidence.frame_id, evidence.captured_at, read, False,
+                                               processed_at, None if read else "no_readable_text")
                     if evidence.provenance is not None:
                         evidence = current.evidence or evidence
                         provenance = evidence.provenance.model_copy(update={"ocr": run})
@@ -545,6 +667,11 @@ class FrameIngestionService:
             # Progressive previews may not have a database row yet. Persist
             # derived OCR metadata, never pixels, with the original capture time.
             self._store_if_still_consented(session_id, VisionResult("complete", evidence))
+            if self._alerts is not None:
+                try:
+                    self._alerts.observe(evidence)
+                except Exception as exc:  # noqa: BLE001 - warning delivery cannot break Read text
+                    logger.warning("frame ingest: explicit OCR alert evaluation failed (%s)", type(exc).__name__)
         return ReadTextOutcome(evidence.frame_id, evidence.captured_at, lines, refreshed,
                                processed_at, None if lines else "no_readable_text")
 

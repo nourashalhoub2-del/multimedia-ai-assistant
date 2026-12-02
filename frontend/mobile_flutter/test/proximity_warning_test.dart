@@ -16,9 +16,9 @@ import 'package:viewsense_flutter/speech/warning_sounds.dart';
 import 'package:viewsense_flutter/widgets/detection_overlay.dart';
 
 final now = DateTime.utc(2026, 11, 22, 12);
-LiveDetection detection({double confidence = 0.9, bool large = true}) =>
+LiveDetection detection({double confidence = 0.9, bool large = true, String label = 'wall'}) =>
     LiveDetection(
-      label: 'chair',
+      label: label,
       confidence: confidence,
       bbox: DetectionBoundingBox(
         xMin: 0.1,
@@ -27,9 +27,9 @@ LiveDetection detection({double confidence = 0.9, bool large = true}) =>
         yMax: large ? 0.9 : 0.4,
       ),
     );
-ProactiveAlert alert({int seq = 1, int age = 0}) => ProactiveAlert(
+ProactiveAlert alert({int seq = 1, int age = 0, String type = 'proximity'}) => ProactiveAlert(
   sequence: seq,
-  type: 'proximity',
+  type: type,
   message: 'Large chair in camera view. Distance unknown.',
   spokenMessage: 'Large chair in view. Distance unknown.',
   value: 'chair',
@@ -41,7 +41,7 @@ void main() {
   test('failed sound cannot prevent warning vibration', () async {
     final speech = Playback(); final haptics = Haptics();
     final announcer = ProactiveAlertAnnouncer(speech, sounds: FailedSound(), haptics: haptics, clock: () => now);
-    await announcer.announce([alert()], enabled: true, languageCode: 'en');
+    await announcer.announce([alert(type: 'wall')], enabled: true, languageCode: 'en');
     expect(haptics.patterns, hasLength(1));
     expect(speech.words, hasLength(1));
   });
@@ -49,8 +49,8 @@ void main() {
   test('failed vibration cannot prevent warning sound', () async {
     final sounds = Sounds();
     final announcer = ProactiveAlertAnnouncer(Playback(), sounds: sounds, haptics: FailedHaptics(), clock: () => now);
-    await announcer.announce([alert()], enabled: true, languageCode: 'en');
-    expect(sounds.tones, [WarningTone.obstacle]);
+    await announcer.announce([alert(type: 'wall')], enabled: true, languageCode: 'en');
+    expect(sounds.tones, [WarningTone.wall]);
   });
   test('Arabic proximity speech explicitly leaves distance unknown', () async {
     final speech = Playback();
@@ -94,6 +94,11 @@ void main() {
     expect(largeInView(detection(large: false)), isFalse);
     expect(largeInView(detection(confidence: 0.45)), isFalse);
     expect(largeInView(detection()), isTrue);
+    expect(largeInView(detection(label: 'door')), isTrue);
+    // Warning policy: a large chair, TV or person is never a red cue.
+    for (final label in ['chair', 'tv', 'person', 'couch', 'bed', 'laptop', 'open door']) {
+      expect(largeInView(detection(label: label)), isFalse, reason: label);
+    }
     for (final seconds in [6, -1]) {
       expect(
         freshWarningObservation(
@@ -157,7 +162,7 @@ void main() {
     expect(await paint(true, confidence: 0.45), const Color(0xff35e0c1));
   });
 
-  test('fresh event plays existing obstacle tone vibration and conservative speech once', () async {
+  test('fresh chair proximity is spoken information once: no tone, no vibration', () async {
     final speech = Playback();
     final sounds = Sounds();
     final haptics = Haptics();
@@ -173,8 +178,8 @@ void main() {
       enabled: true,
       languageCode: 'en',
     );
-    expect(sounds.tones, [WarningTone.obstacle]);
-    expect(haptics.patterns, [WarningVibrationPattern.obstacleThreeShort]);
+    expect(sounds.tones, isEmpty);
+    expect(haptics.patterns, isEmpty);
     expect(speech.words, ['Large chair in view. Distance unknown.']);
   });
 
@@ -191,7 +196,7 @@ void main() {
         clock: () => now,
         audioBusy: () => true,
       );
-      await announcer.announce([alert()], enabled: true, languageCode: 'en');
+      await announcer.announce([alert(type: 'wall')], enabled: true, languageCode: 'en');
       expect(speech.words, isEmpty);
       expect(sounds.tones, isEmpty);
       expect(haptics.patterns, hasLength(1));
@@ -211,7 +216,7 @@ void main() {
         clock: () => now,
       );
       final pending = announcer.announce(
-        [alert()],
+        [alert(type: 'wall')],
         enabled: true,
         languageCode: 'en',
       );

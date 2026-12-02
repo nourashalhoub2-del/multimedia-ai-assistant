@@ -41,8 +41,8 @@ def test_possible_history_for_supported_labels(label, language):
                  label=label, language=language, explicit_target=True)
     assert answer.uncertainty.reason_code == "historical_object_possible"
     assert answer.uncertainty.level == "high"
-    assert answer.answer_text.startswith("I may have seen" if language == "en" else "ربما رأيت")
-    assert ("can't confirm" if language == "en" else "لا أستطيع تأكيد") in answer.answer_text
+    assert answer.answer_text.startswith("I may have seen" if language == "en" else "ربما كان هناك")
+    assert ("can't confirm" if language == "en" else "لا أستطيع التأكيد") in answer.answer_text
     assert [r.frame_id for r in answer.evidence_refs] == [ev.frame_id]
 
 

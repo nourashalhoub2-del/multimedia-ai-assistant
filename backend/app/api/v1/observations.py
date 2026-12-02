@@ -8,7 +8,9 @@ OCR text, provenance); never images. Filters: repeated ``label``, ``text``
 
 from __future__ import annotations
 
-from datetime import datetime
+import logging
+import time
+from datetime import datetime, timezone
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -29,8 +31,10 @@ from app.services.memory.query import InvalidCursor, InvalidQuery, ObservationQu
 from app.services.memory.visual_memory import VisualMemory
 from app.services.sessions.rate_limit import SlidingWindowRateLimiter
 from app.services.questions import history_trace
+from app.services.vision.ocr_noise import incidental_ocr_noise
 
 router = APIRouter(tags=["observations"])
+logger = logging.getLogger(__name__)
 
 
 class Observation(BaseModel):
@@ -54,7 +58,7 @@ class Observation(BaseModel):
             observation_id=ev.frame_id,
             captured_at=ev.captured_at,
             detections=list(ev.detections),
-            ocr_lines=list(ev.ocr_lines),
+            ocr_lines=[line for line in ev.ocr_lines if not incidental_ocr_noise(line.text)],
             quality_score=ev.quality_score,
             quality_issues=list(p.quality_issues) if p else [],
             enhancement=p.enhancement if p else None,
@@ -172,7 +176,14 @@ def read_latest_text(
     authorize_session(principal, session_id, ("owner",))
     if ingestion is None:
         raise ServiceUnavailableError("Frame analysis is unavailable.", error="frame_analysis_unavailable")
+    started = time.perf_counter()
     outcome = ingestion.read_latest_text(session_id, max_age_seconds=3.0)
+    # Diagnostics only: outcome, counts and timings; never the text itself.
+    age = (None if outcome.captured_at is None
+           else round((datetime.now(timezone.utc) - outcome.captured_at).total_seconds() * 1000))
+    logger.warning("read_text_result reason=%s lines=%d refreshed=%s frame_age_ms=%s elapsed_ms=%d",
+                   outcome.reason_code or "ok", len(outcome.lines), outcome.refreshed, age,
+                   round((time.perf_counter() - started) * 1000))
     return ReadTextResponse(
         session_id=session_id,
         observation_id=outcome.frame_id,

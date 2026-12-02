@@ -43,12 +43,12 @@ async def _yielding_sleep(_seconds: float) -> None:
     await asyncio.sleep(0)
 
 
-async def _wait_for(predicate, *, attempts: int = 100) -> None:
-    for _ in range(attempts):
-        if predicate():
-            return
-        await asyncio.sleep(0)
-    raise AssertionError("condition was not reached")
+async def _wait_for(predicate) -> None:
+    # Registry validation now runs on a real worker thread. A fixed number of
+    # zero-delay loop turns can expire before that OS thread gets CPU time.
+    async with asyncio.timeout(3):
+        while not predicate():
+            await asyncio.sleep(.005)
 
 
 def _active_room(registry):

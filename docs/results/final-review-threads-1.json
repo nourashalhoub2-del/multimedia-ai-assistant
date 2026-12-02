@@ -1,0 +1,238 @@
+{
+  "status": "RUN",
+  "vision_threads": 1,
+  "torch_threads_after_model_initialization": 1,
+  "scope": "Existing run_speed + run_accuracy_for; 5 warm-up/10 measured synthetic frames; 20 structured golden questions. In-memory storage; no LiveKit, STT/TTS or phone. Existing backend may be running on host.",
+  "stages": {
+    "detection": {
+      "available": true,
+      "reason": null
+    },
+    "ocr": {
+      "available": true,
+      "reason": null
+    },
+    "embedding": {
+      "available": true,
+      "reason": null
+    }
+  },
+  "frame": {
+    "n": 10,
+    "p50_ms": 964.68,
+    "p95_ms": 1471.18,
+    "mean_ms": 1052.36,
+    "min_ms": 911.79,
+    "max_ms": 1532.98
+  },
+  "frame_runs": [
+    {
+      "ms": 1532.982799981255,
+      "status": "complete",
+      "stages": {
+        "detection": "ok",
+        "ocr": "ok",
+        "embedding": "ok"
+      }
+    },
+    {
+      "ms": 998.1035999953747,
+      "status": "complete",
+      "stages": {
+        "detection": "ok",
+        "ocr": "ok",
+        "embedding": "ok"
+      }
+    },
+    {
+      "ms": 977.8179999848362,
+      "status": "complete",
+      "stages": {
+        "detection": "ok",
+        "ocr": "ok",
+        "embedding": "ok"
+      }
+    },
+    {
+      "ms": 990.9892000141554,
+      "status": "complete",
+      "stages": {
+        "detection": "ok",
+        "ocr": "ok",
+        "embedding": "ok"
+      }
+    },
+    {
+      "ms": 923.772399983136,
+      "status": "complete",
+      "stages": {
+        "detection": "ok",
+        "ocr": "ok",
+        "embedding": "ok"
+      }
+    },
+    {
+      "ms": 1395.6437000015285,
+      "status": "complete",
+      "stages": {
+        "detection": "ok",
+        "ocr": "ok",
+        "embedding": "ok"
+      }
+    },
+    {
+      "ms": 911.7866999877151,
+      "status": "complete",
+      "stages": {
+        "detection": "ok",
+        "ocr": "ok",
+        "embedding": "ok"
+      }
+    },
+    {
+      "ms": 951.5375999908429,
+      "status": "complete",
+      "stages": {
+        "detection": "ok",
+        "ocr": "ok",
+        "embedding": "ok"
+      }
+    },
+    {
+      "ms": 913.9935999992304,
+      "status": "complete",
+      "stages": {
+        "detection": "ok",
+        "ocr": "ok",
+        "embedding": "ok"
+      }
+    },
+    {
+      "ms": 926.9423000223469,
+      "status": "complete",
+      "stages": {
+        "detection": "ok",
+        "ocr": "ok",
+        "embedding": "ok"
+      }
+    }
+  ],
+  "speed": [
+    {
+      "stage": "decode_preprocess",
+      "provider": "pillow",
+      "note": "validate + EXIF + resize + RGB",
+      "status": "RUN",
+      "n": 10,
+      "p50_ms": 0.82,
+      "p95_ms": 0.99,
+      "mean_ms": 0.84,
+      "min_ms": 0.7,
+      "max_ms": 0.99,
+      "peak_rss_mb_after": 2125.9
+    },
+    {
+      "stage": "quality_check",
+      "provider": "frame_quality",
+      "note": "brightness/exposure/blur metrics",
+      "status": "RUN",
+      "n": 10,
+      "p50_ms": 8.2,
+      "p95_ms": 9.13,
+      "mean_ms": 8.32,
+      "min_ms": 7.4,
+      "max_ms": 9.19,
+      "peak_rss_mb_after": 2125.9
+    },
+    {
+      "stage": "detection",
+      "provider": "yolo-onnx",
+      "note": null,
+      "status": "RUN",
+      "n": 10,
+      "p50_ms": 324.33,
+      "p95_ms": 355.92,
+      "mean_ms": 330.41,
+      "min_ms": 314.82,
+      "max_ms": 359.62,
+      "peak_rss_mb_after": 2125.9
+    },
+    {
+      "stage": "ocr",
+      "provider": "paddleocr",
+      "note": null,
+      "status": "RUN",
+      "n": 10,
+      "p50_ms": 397.21,
+      "p95_ms": 921.09,
+      "mean_ms": 498.34,
+      "min_ms": 369.45,
+      "max_ms": 967.44,
+      "peak_rss_mb_after": 2125.9
+    },
+    {
+      "stage": "embedding",
+      "provider": "openclip",
+      "note": null,
+      "status": "RUN",
+      "n": 10,
+      "p50_ms": 211.26,
+      "p95_ms": 232.75,
+      "mean_ms": 213.41,
+      "min_ms": 192.59,
+      "max_ms": 233.31,
+      "peak_rss_mb_after": 2125.9
+    },
+    {
+      "stage": "db_write",
+      "provider": "in-memory (default backend)",
+      "note": "in-memory (default backend)",
+      "status": "RUN",
+      "n": 10,
+      "p50_ms": 0.0,
+      "p95_ms": 0.01,
+      "mean_ms": 0.0,
+      "min_ms": 0.0,
+      "max_ms": 0.01,
+      "peak_rss_mb_after": 2125.9
+    },
+    {
+      "stage": "retrieval",
+      "provider": "in-memory (default backend)",
+      "note": "in-memory (default backend); cosine top-5 over 10 observations",
+      "status": "RUN",
+      "n": 10,
+      "p50_ms": 0.87,
+      "p95_ms": 1.05,
+      "mean_ms": 0.9,
+      "min_ms": 0.84,
+      "max_ms": 1.14,
+      "peak_rss_mb_after": 2125.9
+    },
+    {
+      "stage": "stt",
+      "provider": "none",
+      "note": null,
+      "status": "NOT RUN",
+      "reason": "not configured (STT_PROVIDER=none)",
+      "peak_rss_mb_after": 2125.9
+    },
+    {
+      "stage": "tts",
+      "provider": "none",
+      "note": null,
+      "status": "NOT RUN",
+      "reason": "not configured (TTS_PROVIDER=none)",
+      "peak_rss_mb_after": 2125.9
+    }
+  ],
+  "question": {
+    "n": 20,
+    "p50_ms": 5.26,
+    "p95_ms": 8.95,
+    "mean_ms": 7.18,
+    "min_ms": 0.38,
+    "max_ms": 43.97
+  },
+  "question_status": "RUN"
+}

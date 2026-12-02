@@ -8,7 +8,8 @@ void main() {
     await pumpApp(tester);
 
     expect(find.text('Assist'), findsWidgets);
-    expect(find.text('Session permissions'), findsOneWidget);
+    expect(assistStartScreen, findsOneWidget);
+    expect(find.byKey(const Key('camera-start')), findsOneWidget);
     expect(find.byType(NavigationDestination), findsNWidgets(3));
     expect(_selectedIndex(tester), 0);
     expect(find.text('Assistant not connected yet'), findsNothing);
@@ -33,6 +34,9 @@ void main() {
 
     await tapTab(tester, 'nav-settings');
     expect(find.text('Language'), findsOneWidget);
+    // Speech options live in the collapsed "More settings".
+    expect(find.text('Announce objects'), findsNothing);
+    await openMoreSettings(tester);
     expect(find.text('Announce objects'), findsOneWidget);
     expect(find.text('Speak answers'), findsOneWidget);
     expect(
@@ -45,7 +49,7 @@ void main() {
     );
 
     await tapTab(tester, 'nav-assist');
-    expect(find.text('Session permissions'), findsOneWidget);
+    expect(assistStartScreen, findsOneWidget);
   });
 
   testWidgets('advanced backend status is collapsed by default', (
@@ -53,6 +57,7 @@ void main() {
   ) async {
     await pumpApp(tester);
     await tapTab(tester, 'nav-settings');
+    await openMoreSettings(tester);
 
     expect(find.text('Advanced / backend status'), findsOneWidget);
     expect(find.byKey(const Key('check-connection')), findsNothing);
