@@ -243,7 +243,11 @@ def test_late_ocr_cannot_overwrite_a_newer_near_duplicate(
         return [line("OLD")], AnalysisRun(provider="fake", status="ok")
     ingestion._runtime.pipeline().read_text = read
     result = ingestion.read_latest_text(sid)
-    assert result.reason_code == "frame_changed" and not result.lines
+    # Same scene: the user hears the text read at the tap (phone log: a steady
+    # view was answered "frame changed" after every slow read)...
+    assert [l.text for l in result.lines] == ["OLD"] and result.reason_code is None
+    assert result.captured_at == original.captured_at and not result.refreshed
+    # ...but the late OCR is never stored over the newer near-duplicate.
     latest = memory_store.list_recent_frame_evidence(sid)[0]
     assert latest.captured_at == fake_clock() and latest.ocr_lines == []
 

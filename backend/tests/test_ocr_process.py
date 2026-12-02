@@ -102,10 +102,11 @@ def test_demo_defaults_let_real_ocr_finish():
     settings = Settings(_env_file=None)
     assert settings.vision_ocr_process_enabled is False
     assert settings.vision_ocr_frame_timeout_seconds >= 10
-    # Read text waits only briefly for background OCR, then reads the newest
-    # frame itself with enough budget left for one real run.
-    assert READ_TEXT_REUSE_WAIT_SECONDS <= 2
-    assert READ_TEXT_BUDGET_SECONDS - READ_TEXT_REUSE_WAIT_SECONDS >= 10
+    # Read text reuses background OCR already running on a frame from the tap,
+    # else reads the newest frame with enough budget left for one real run.
+    assert READ_TEXT_REUSE_WAIT_SECONDS <= 6
+    assert READ_TEXT_BUDGET_SECONDS - READ_TEXT_REUSE_WAIT_SECONDS >= 8
+    assert READ_TEXT_BUDGET_SECONDS < 17  # the installed app waits 17 s
 
 
 def test_ocr_detector_input_is_capped_but_recognition_stays_full_size(monkeypatch):

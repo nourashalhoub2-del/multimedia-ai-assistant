@@ -64,7 +64,7 @@ from app.services.inference_gate import GATE
 READ_TEXT_BUDGET_SECONDS = 14.0
 # How long Read text reuses background OCR already running on a current frame
 # (cheaper than starting a second OCR run behind it).
-READ_TEXT_REUSE_WAIT_SECONDS = 1.5
+READ_TEXT_REUSE_WAIT_SECONDS = 6.0
 # A finished OCR result is reused only from a frame this recent; otherwise the
 # newest frame is read (~1.5-2 s with the capped detector).
 READ_TEXT_REUSE_MAX_AGE_SECONDS = 4.0
@@ -544,13 +544,17 @@ class FrameIngestionService:
         # a current frame), then read directly. Never answer "busy" just because
         # background OCR was running: the whole call is bounded by one budget.
         deadline = time.monotonic() + budget_seconds
-        outcome = self._read_latest_text_once(session_id, max_age_seconds=max_age_seconds, deadline=deadline)
+        # Reuse only OCR of frames captured shortly before the user tapped, even
+        # if that OCR finishes several seconds later.
+        not_before = self._clock() - timedelta(seconds=READ_TEXT_REUSE_MAX_AGE_SECONDS)
+        outcome = self._read_latest_text_once(session_id, max_age_seconds=max_age_seconds,
+                                              deadline=deadline, not_before=not_before)
         if outcome.reason_code == "ocr_busy":
             pending = self._pending_ocr(session_id)
             if pending is not None:
                 pending.wait(timeout=max(0.0, min(READ_TEXT_REUSE_WAIT_SECONDS, deadline - time.monotonic())))
             outcome = self._read_latest_text_once(session_id, max_age_seconds=max_age_seconds,
-                                                  deadline=deadline, force=True)
+                                                  deadline=deadline, force=True, not_before=not_before)
         return outcome
 
     def _pending_ocr(self, session_id: UUID) -> threading.Event | None:
@@ -559,7 +563,8 @@ class FrameIngestionService:
             return state.ocr_done if state is not None and state.in_flight and state.in_flight_ocr else None
 
     def _read_latest_text_once(self, session_id: UUID, *, max_age_seconds: float,
-                               deadline: float | None = None, force: bool = False) -> ReadTextOutcome:
+                               deadline: float | None = None, force: bool = False,
+                               not_before: datetime | None = None) -> ReadTextOutcome:
         """Reuse current OCR, or read a fresh cached frame once. Never re-date it.
 
         max_age_seconds bounds the input age for a NEW OCR call. Completed OCR
@@ -580,10 +585,12 @@ class FrameIngestionService:
         # Read text answers for what the camera sees NOW: a finished OCR result is
         # reused only from a frame a few seconds old (a 9 s old empty result
         # answered "no text" while the user already pointed at a sign).
+        if not_before is None:
+            not_before = self._clock() - timedelta(seconds=READ_TEXT_REUSE_MAX_AGE_SECONDS)
         observed = [f for f in candidates
                     if (f.provenance is None or f.provenance.ocr.status == "ok")
                     and -5 <= (self._clock() - f.captured_at).total_seconds()
-                    <= READ_TEXT_REUSE_MAX_AGE_SECONDS]
+                    and f.captured_at >= not_before]
         recent = observed or candidates
         if not recent:
             return ReadTextOutcome(None, None, (), reason_code="no_current_frame")
@@ -629,10 +636,19 @@ class FrameIngestionService:
                                                processed_at=processed_at, reason_code="ocr_expired")
                     current = self._vlm_frame_cache.get(session_id, evidence.frame_id, evidence.captured_at)
                     stored_current = self._resolve_stored_frame(session_id, evidence.frame_id)
-                    if (current is None or not self.filter_current_scene(session_id, [evidence])
-                            or (stored_current is not None and stored_current.captured_at > evidence.captured_at)):
+                    if not self.filter_current_scene(session_id, [evidence]):
                         return ReadTextOutcome(evidence.frame_id, evidence.captured_at, (),
                                                processed_at=processed_at, reason_code="frame_changed")
+                    if (current is None
+                            or (stored_current is not None and stored_current.captured_at > evidence.captured_at)):
+                        # Same scene, but a near-identical newer capture replaced
+                        # this one during the read (every ~1 s on a steady view).
+                        # The text is what the camera saw at the tap: answer with
+                        # it, but never store it over the newer capture.
+                        read = tuple(reading_order([line for line in lines
+                                                    if len(line.text.strip()) >= 2 and line.confidence >= 0.6]))
+                        return ReadTextOutcome(evidence.frame_id, evidence.captured_at, read, False,
+                                               processed_at, None if read else "no_readable_text")
                     if evidence.provenance is not None:
                         evidence = current.evidence or evidence
                         provenance = evidence.provenance.model_copy(update={"ocr": run})
