@@ -102,9 +102,10 @@ def test_demo_defaults_let_real_ocr_finish():
     settings = Settings(_env_file=None)
     assert settings.vision_ocr_process_enabled is False
     assert settings.vision_ocr_frame_timeout_seconds >= 10
-    # After waiting for background OCR, a fresh read still has time for one real run.
-    assert READ_TEXT_BUDGET_SECONDS - READ_TEXT_REUSE_WAIT_SECONDS >= 5
-    assert READ_TEXT_REUSE_WAIT_SECONDS >= 7.5
+    # Read text waits only briefly for background OCR, then reads the newest
+    # frame itself with enough budget left for one real run.
+    assert READ_TEXT_REUSE_WAIT_SECONDS <= 2
+    assert READ_TEXT_BUDGET_SECONDS - READ_TEXT_REUSE_WAIT_SECONDS >= 10
 
 
 def test_ocr_detector_input_is_capped_but_recognition_stays_full_size(monkeypatch):
@@ -147,3 +148,34 @@ def test_read_text_waits_for_a_busy_worker_slot_instead_of_failing_at_once():
         assert time.monotonic() - started < 2.0
     finally:
         executor.shutdown()
+
+
+def test_read_text_has_priority_over_background_frames_in_child_mode():
+    """Child mode: a background frame waiting for its reply must not keep Read
+    text waiting for the lock, and no new background frame is sent meanwhile."""
+    import threading
+    engine = ProcessOcrEngine(factory=FakeEngine, frame_timeout=5)
+    try:
+        engine.warmup(image())
+        background = {}
+        def run_background():
+            try:
+                background["result"] = engine.read(image(), {"en"})  # slow (0.4 s) frame
+            except StepTimeout:
+                background["result"] = "yielded"
+        worker = threading.Thread(target=run_background)
+        worker.start()
+        time.sleep(0.1)  # background frame now owns the child
+        started = time.monotonic()
+        assert engine.read_with_timeout(image(7), {"en"}, timeout=5, wait_pending=True) == [7]
+        assert time.monotonic() - started < 2.0
+        worker.join(2)
+        assert background["result"] == "yielded"
+        # While Read text is pending, background frames are skipped at once.
+        engine._priority = 1
+        with pytest.raises(StepTimeout):
+            engine.read(image(3), {"en"})
+        engine._priority = 0
+        assert engine.read(image(4), {"en"}) == [4]
+    finally:
+        engine.close()

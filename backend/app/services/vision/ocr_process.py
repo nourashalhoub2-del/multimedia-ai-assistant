@@ -55,6 +55,8 @@ class ProcessOcrEngine:
         self._connection = None
         self._serial = 0
         self._pending = None
+        self._priority = 0  # Read text calls currently waiting for the child
+        self._priority_lock = threading.Lock()
         self.languages = frozenset({config.get("language", "en")})
         if config.get("secondary_rec_model_dir"):
             self.languages |= {"ar", "en"}
@@ -72,6 +74,34 @@ class ProcessOcrEngine:
         child.close()
 
     def _request(self, command, image, languages, timeout, wait_pending=False):
+        # Read text (wait_pending) has priority: while one is waiting, background
+        # frame OCR is not sent to the child, and a background call already
+        # waiting for its reply hands over the lock (its result is discarded).
+        if wait_pending:
+            with self._priority_lock:
+                self._priority += 1
+            try:
+                return self._locked_request(command, image, languages, timeout, True)
+            finally:
+                with self._priority_lock:
+                    self._priority -= 1
+        if self._priority:
+            raise StepTimeout()  # Read text pending: skip this background frame
+        return self._locked_request(command, image, languages, timeout, False)
+
+    def _wait_reply(self, timeout, wait_pending):
+        """Poll for the child's reply; background callers yield to Read text."""
+        deadline = time.monotonic() + timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            if self._connection.poll(min(0.05, remaining)):
+                return True
+            if not wait_pending and self._priority:
+                return False
+
+    def _locked_request(self, command, image, languages, timeout, wait_pending):
         started = time.monotonic()
         if not self._lock.acquire(timeout=timeout):
             raise StepTimeout()
@@ -92,7 +122,7 @@ class ProcessOcrEngine:
             self._pending = serial
             self._connection.send((command, serial, image, languages))
             remaining = max(0, timeout - (time.monotonic() - started))
-            if not self._connection.poll(remaining):
+            if not self._wait_reply(remaining, wait_pending):
                 raise StepTimeout()
             reply, ok, result = self._connection.recv()
             self._pending = None

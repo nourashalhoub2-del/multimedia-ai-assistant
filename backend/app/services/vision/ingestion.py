@@ -64,7 +64,7 @@ from app.services.inference_gate import GATE
 READ_TEXT_BUDGET_SECONDS = 14.0
 # How long Read text reuses background OCR already running on a current frame
 # (cheaper than starting a second OCR run behind it).
-READ_TEXT_REUSE_WAIT_SECONDS = 8.0
+READ_TEXT_REUSE_WAIT_SECONDS = 1.5
 # A finished OCR result is reused only from a frame this recent; otherwise the
 # newest frame is read (~1.5-2 s with the capped detector).
 READ_TEXT_REUSE_MAX_AGE_SECONDS = 4.0
