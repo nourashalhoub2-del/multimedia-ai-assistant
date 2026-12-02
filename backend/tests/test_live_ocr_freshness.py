@@ -86,6 +86,30 @@ def test_ocr_completion_never_redates_capture(frame_client, ingestion, fake_cloc
         assert outcome.reason_code == "ocr_expired"
 
 
+@pytest.mark.parametrize("text", ["EXIT", "خروج"])
+def test_old_empty_reading_never_answers_for_the_current_view(
+    frame_client, ingestion, fake_clock, monotonic, text,
+):
+    """Phone log: Read text said "no text" from a 9-10 s old empty OCR result
+    while the camera already pointed at a sign. Old results are not reused."""
+    sid, _ = seed(frame_client, ingestion, fake_clock)
+    ingestion._runtime.pipeline().read_text = lambda image, **_: ([], AnalysisRun(provider="fake", status="ok"))
+    assert ingestion.read_latest_text(sid).reason_code == "no_readable_text"
+    fake_clock.advance(9)
+    monotonic.t += 9
+    newer = ingestion.ingest(session_id=sid, image_bytes=png((20, 50, 80)), content_type="image/png",
+                             captured_at=fake_clock(), run_ocr=False)
+    assert newer.stored
+    calls = []
+    def read(image, **_):
+        calls.append(1)
+        return [line(text)], AnalysisRun(provider="fake", status="ok")
+    ingestion._runtime.pipeline().read_text = read
+    outcome = ingestion.read_latest_text(sid)
+    assert [l.text for l in outcome.lines] == [text] and calls == [1]
+    assert outcome.captured_at == fake_clock()
+
+
 def test_stale_frame_is_not_reprocessed(frame_client, ingestion, fake_clock):
     sid, _ = seed(frame_client, ingestion, fake_clock)
     fake_clock.advance(16)

@@ -65,6 +65,9 @@ READ_TEXT_BUDGET_SECONDS = 14.0
 # How long Read text reuses background OCR already running on a current frame
 # (cheaper than starting a second OCR run behind it).
 READ_TEXT_REUSE_WAIT_SECONDS = 8.0
+# A finished OCR result is reused only from a frame this recent; otherwise the
+# newest frame is read (~1.5-2 s with the capped detector).
+READ_TEXT_REUSE_MAX_AGE_SECONDS = 4.0
 
 logger = logging.getLogger(__name__)
 
@@ -574,10 +577,13 @@ class FrameIngestionService:
         candidates = self.filter_current_scene(session_id, candidates)
         # Match question-time OCR selection: completed empty/failed results
         # supersede older text; raw previews cannot shadow observed current OCR.
+        # Read text answers for what the camera sees NOW: a finished OCR result is
+        # reused only from a frame a few seconds old (a 9 s old empty result
+        # answered "no text" while the user already pointed at a sign).
         observed = [f for f in candidates
                     if (f.provenance is None or f.provenance.ocr.status == "ok")
                     and -5 <= (self._clock() - f.captured_at).total_seconds()
-                    <= SelectionPolicy().current_window.total_seconds()]
+                    <= READ_TEXT_REUSE_MAX_AGE_SECONDS]
         recent = observed or candidates
         if not recent:
             return ReadTextOutcome(None, None, (), reason_code="no_current_frame")

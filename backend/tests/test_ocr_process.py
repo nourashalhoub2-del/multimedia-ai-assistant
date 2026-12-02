@@ -130,3 +130,20 @@ def test_ocr_detector_input_is_capped_but_recognition_stays_full_size(monkeypatc
     shape, kwargs = seen[0]
     assert shape[:2] == (960, 720)  # full-resolution pixels for sharp recognition crops
     assert kwargs == {"text_det_limit_type": "max", "text_det_limit_side_len": 640}
+
+
+def test_read_text_waits_for_a_busy_worker_slot_instead_of_failing_at_once():
+    """Phone log: Read text answered "busy" in 59 ms because timed-out background
+    jobs still held every executor slot. Background work is still refused."""
+    from app.services.vision.pipeline import InferenceExecutor
+    executor = InferenceExecutor(max_workers=1)
+    try:
+        with pytest.raises(StepTimeout):
+            executor.run(time.sleep, 0.4, timeout=0.01)  # runaway job keeps the only slot
+        with pytest.raises(StepTimeout):
+            executor.run(lambda: "background", timeout=1.0)  # refused at once
+        started = time.monotonic()
+        assert executor.run(lambda: "read text", timeout=3.0, wait_for_slot=True) == "read text"
+        assert time.monotonic() - started < 2.0
+    finally:
+        executor.shutdown()

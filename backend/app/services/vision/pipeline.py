@@ -115,11 +115,16 @@ class InferenceExecutor:
         self._pool = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="vision")
         self._slots = threading.BoundedSemaphore(max_workers)
 
-    def run(self, fn: Callable[..., Any], *args: Any, timeout: float | None) -> Any:
+    def run(self, fn: Callable[..., Any], *args: Any, timeout: float | None,
+            wait_for_slot: bool = False) -> Any:
         if timeout is None:
             return fn(*args)
-        if not self._slots.acquire(blocking=False):
+        started = time.monotonic()
+        # Background work is refused when saturated; an explicit user request
+        # (Read text) waits for a slot within its own deadline instead.
+        if not (self._slots.acquire(timeout=timeout) if wait_for_slot else self._slots.acquire(blocking=False)):
             raise StepTimeout()
+        timeout = max(0.0, timeout - (time.monotonic() - started))
         try:
             from contextvars import copy_context
             future = self._pool.submit(copy_context().run, fn, *args)
@@ -367,6 +372,7 @@ class VisionPipeline:
         *args: Any,
         stage: str = "vision",
         timeout_seconds: float | None = None,
+        wait_for_slot: bool = False,
     ) -> Any:
         timeout = self.step_timeout_seconds if timeout_seconds is None else timeout_seconds
         deadline = time.monotonic() + timeout if timeout is not None else None
@@ -384,6 +390,8 @@ class VisionPipeline:
 
         if self.executor is None or timeout is None:
             return gated(*args)
+        if wait_for_slot:
+            return self.executor.run(gated, *args, timeout=timeout, wait_for_slot=True)
         return self.executor.run(gated, *args, timeout=timeout)
 
     def _ocr_timeout(self) -> float | None:
@@ -479,6 +487,7 @@ class VisionPipeline:
                 self.ocr_config.languages,
                 stage="ocr",
                 timeout_seconds=timeout,
+                wait_for_slot=explicit_timeout is not None,
             )
             result = normalize_ocr(
                 raw, width=decoded.width, height=decoded.height, config=self.ocr_config
