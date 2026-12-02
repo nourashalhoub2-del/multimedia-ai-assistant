@@ -81,6 +81,7 @@ def test_arabic_recognizer_warms_even_when_primary_finds_no_text(monkeypatch):
     engine._v3 = True
     engine._language = "en"
     engine._secondary_language = "ar"
+    engine._det_kwargs = {}
     engine._engine = SimpleNamespace(predict=lambda pixels: calls.append("en") or [])
     engine._secondary = SimpleNamespace(predict=lambda pixels, **kwargs: calls.append("ar") or [])
     monkeypatch.setattr("app.services.vision.adapters._to_array", lambda decoded: np.zeros((480, 640, 3), dtype=np.uint8))
@@ -104,3 +105,28 @@ def test_demo_defaults_let_real_ocr_finish():
     # After waiting for background OCR, a fresh read still has time for one real run.
     assert READ_TEXT_BUDGET_SECONDS - READ_TEXT_REUSE_WAIT_SECONDS >= 5
     assert READ_TEXT_REUSE_WAIT_SECONDS >= 7.5
+
+
+def test_ocr_detector_input_is_capped_but_recognition_stays_full_size(monkeypatch):
+    """720x960 frames made text detection ~2.8 s; capping only the detector
+    input at 640 (the old 480x640 size) brings it to ~1.5 s on the demo laptop."""
+    np = pytest.importorskip("numpy")
+    from app.config import Settings
+    assert Settings(_env_file=None).vision_ocr_det_max_side == 640
+    seen = []
+    engine = object.__new__(PaddleOcrEngine)
+    engine._v3 = True
+    engine._language = "en"
+    engine._secondary = None
+    engine.languages = frozenset({"en"})
+    engine._det_kwargs = {"text_det_limit_type": "max", "text_det_limit_side_len": 640}
+    def predict(pixels, **kwargs):
+        seen.append((pixels.shape, kwargs))
+        return []
+    engine._engine = SimpleNamespace(predict=predict)
+    monkeypatch.setattr("app.services.vision.adapters._to_array",
+                        lambda decoded: np.zeros((decoded.height, decoded.width, 3), dtype=np.uint8))
+    engine.read(DecodedImage(720, 960, bytes(720 * 960 * 3)), frozenset({"en"}))
+    shape, kwargs = seen[0]
+    assert shape[:2] == (960, 720)  # full-resolution pixels for sharp recognition crops
+    assert kwargs == {"text_det_limit_type": "max", "text_det_limit_side_len": 640}

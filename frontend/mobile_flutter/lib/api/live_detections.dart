@@ -182,6 +182,10 @@ LiveObservation? nextOverlayObservation(
 /// little more for the network, then gives a final answer.
 const readTextPhoneBudget = Duration(seconds: 17);
 
+/// Describe may use a finished OCR result this recent when the newest live
+/// frame has no OCR yet (OCR is slower than detection).
+const recentOcrMaxAge = Duration(seconds: 10);
+
 class LiveTextReading {
   const LiveTextReading({required this.lines, required this.refreshed, this.reasonCode});
 

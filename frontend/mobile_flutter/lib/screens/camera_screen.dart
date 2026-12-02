@@ -437,6 +437,7 @@ class _CameraScreenState extends State<CameraScreen>
         if (mounted && identical(_latestObservation, current)) setState(() => _latestObservation = null);
       });
     }
+    if (current != null) _rememberOcr(current.ocrLines);
     setState(() {
       _latestObservation = current;
     });
@@ -485,7 +486,23 @@ class _CameraScreenState extends State<CameraScreen>
     );
   }
 
+  /// Last finished OCR (a live frame's or Read text's), for Describe while recent.
+  List<LiveOcrLine> _lastOcrLines = const [];
+  DateTime? _lastOcrAt;
+
+  void _rememberOcr(List<LiveOcrLine> lines) {
+    if (lines.isEmpty) return;
+    _lastOcrLines = lines;
+    _lastOcrAt = DateTime.now();
+  }
+
+  List<LiveOcrLine> _recentOcrLines(DateTime now) {
+    final at = _lastOcrAt;
+    return at != null && now.difference(at) <= recentOcrMaxAge ? _lastOcrLines : const [];
+  }
+
   void _showReadTextBoxes(List<LiveOcrLine> lines) {
+    _rememberOcr(lines);
     _readTextBoxesExpiry?.cancel();
     setState(() {
       _readTextLines = lines;
@@ -944,6 +961,7 @@ class _CameraScreenState extends State<CameraScreen>
         language: language,
         observationNow: () => _latestObservation,
         labelText: (label) => _labelLocalizer.translate(label, language),
+        recentOcrLines: _recentOcrLines(DateTime.now()),
       );
       warningDiagnostic('describe_ready elapsed_ms=${started.elapsedMilliseconds} has_answer=${text != null}');
       if (!mounted || !identical(_ownerSession, owner)) return;
@@ -1005,6 +1023,8 @@ class _CameraScreenState extends State<CameraScreen>
     _observationExpiry?.cancel();
     _readTextBoxesExpiry?.cancel();
     _readTextLines = const [];
+    _lastOcrLines = const [];
+    _lastOcrAt = null;
     _latestAlert = null;
     _alertBannerExpiry?.cancel();
     _answerExpiry?.cancel();

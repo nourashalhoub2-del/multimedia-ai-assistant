@@ -1,5 +1,12 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:viewsense_flutter/l10n/app_localizations.dart';
+import 'package:viewsense_flutter/session/scene_description.dart';
+import 'package:viewsense_flutter/session/owner_session.dart';
 import 'package:viewsense_flutter/api/live_detections.dart';
+
+final _owner = OwnerSession(sessionId: 'test-session', accessToken: 'test-only',
+    expiresAt: DateTime.utc(2100), consent: const SessionConsent(camera: true, microphone: false, liveStream: true));
 
 LiveObservation _obs(String id, DateTime capturedAt) => LiveObservation(
       observationId: id,
@@ -48,4 +55,34 @@ void main() {
     // Longer than one real OCR run on a sign (~5-8 s on the demo laptop).
     expect(readTextPhoneBudget, const Duration(seconds: 17));
   });
+
+  group('Describe uses a finished OCR result', () {
+    const exit = LiveOcrLine(text: 'EXIT', confidence: 0.95,
+        bbox: DetectionBoundingBox(xMin: 0.2, yMin: 0.3, xMax: 0.6, yMax: 0.4), language: 'en');
+    final en = lookupAppLocalizations(const Locale('en'));
+    SceneDescriber describer(List<LiveOcrLine> live) => SceneDescriber(
+        ask: (_, _, _) async => 'A sign is ahead.',
+        readText: (_) async => live,
+        appearance: (_) async => throw StateError('unavailable'));
+
+    test('when the newest frame has no OCR yet, the recent result is read out', () async {
+      final text = await describer(const []).describe(_owner, l10n: en, language: 'en',
+          recentOcrLines: const [exit]);
+      expect(text, contains('EXIT'));
+    });
+
+    test('the newest frame text wins when it has some', () async {
+      const live = LiveOcrLine(text: 'ROOM 204', confidence: 0.95,
+          bbox: DetectionBoundingBox(xMin: 0.2, yMin: 0.5, xMax: 0.6, yMax: 0.6), language: 'en');
+      final text = await describer(const [live]).describe(_owner, l10n: en, language: 'en',
+          recentOcrLines: const [exit]);
+      expect(text, contains('ROOM 204'));
+      expect(text, isNot(contains('EXIT')));
+    });
+
+    test('Describe forgets OCR after 10 s', () {
+      expect(recentOcrMaxAge, const Duration(seconds: 10));
+    });
+  });
 }
+

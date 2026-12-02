@@ -191,7 +191,16 @@ class PaddleOcrEngine:
         textline_orientation_model_dir: str | None = None,
         enable_mkldnn: bool = False,
         secondary_rec_model_dir: str | None = None,
+        det_max_side: int | None = None,
     ) -> None:
+        # Cap only the text DETECTOR's input (PaddleOCR 3 does not downscale by
+        # default). Recognition crops still come from the full-resolution frame,
+        # so text stays sharp while detection on a 720x960 frame drops from
+        # ~2.8 s to ~1.5 s on the demo laptop (640 = the old 480x640 stream).
+        self._det_kwargs: dict[str, Any] = (
+            {"text_det_limit_type": "max", "text_det_limit_side_len": int(det_max_side)}
+            if det_max_side else {}
+        )
         if language not in _PADDLE_LANG:
             raise ProviderUnavailable(f"PaddleOCR language '{language}' is not configured", reason="language_unavailable")
         if secondary_rec_model_dir and language == "ar":
@@ -267,7 +276,7 @@ class PaddleOcrEngine:
         bgr = _to_array(image)[:, :, ::-1].copy()
         started = time.perf_counter()
         if self._v3:
-            list(self._engine.predict(bgr))
+            list(self._engine.predict(bgr, **self._det_kwargs))
         else:
             self._engine.ocr(bgr, cls=True)
         timings = {self._language: (time.perf_counter() - started) * 1000}
@@ -286,7 +295,7 @@ class PaddleOcrEngine:
         bgr = _to_array(image)[:, :, ::-1].copy()
         if self._secondary is not None:
             # Keep even English-unreadable regions for the Arabic recognizer.
-            pages = list(self._engine.predict(bgr, text_rec_score_thresh=0.0))
+            pages = list(self._engine.predict(bgr, text_rec_score_thresh=0.0, **self._det_kwargs))
             primary = parse_paddle_output(pages, language=self._language)
             crops, boxes = [], []
             for page in pages:
@@ -332,7 +341,7 @@ class PaddleOcrEngine:
                 ))
             return merge_bilingual_ocr(primary, secondary)
         if self._v3:
-            output = self._engine.predict(bgr)
+            output = self._engine.predict(bgr, **self._det_kwargs)
         else:
             output = self._engine.ocr(bgr, cls=True)
         return parse_paddle_output(output, language=self._language)

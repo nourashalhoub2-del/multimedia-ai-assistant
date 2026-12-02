@@ -981,7 +981,9 @@ void main() {
       await _pump(tester, h);
       await _startStreaming(tester);
       await _tap(tester, const Key('camera-describe'));
-      expect(find.text('I can see: bottle.'), findsOneWidget);
+      // The displayed frame's finished OCR ("EXIT") is used too.
+      expect(find.textContaining('I can see: bottle.'), findsOneWidget);
+      expect(find.textContaining('EXIT'), findsOneWidget);
     });
 
     testWidgets('Describe without the live stream explains what is needed', (

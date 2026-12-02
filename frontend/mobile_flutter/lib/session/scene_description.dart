@@ -52,6 +52,7 @@ class SceneDescriber {
     LiveObservation? observation,
     LiveObservation? Function()? observationNow,
     String Function(String label)? labelText,
+    List<LiveOcrLine> recentOcrLines = const [],
   }) async {
     Future<T?> optional<T>(Future<T> future, Duration timeout) async {
       try {
@@ -77,10 +78,13 @@ class SceneDescriber {
       }).toSet();
       scene = l10n.cameraAnnounceObjectsMessage(labels.join(language == 'ar' ? '، ' : ', '));
     }
+    // The newest live frame often has no OCR yet (OCR is slower than boxes):
+    // then use the last finished OCR result the caller still holds as current.
+    final liveOcr = results[1] as List<LiveOcrLine>? ?? const [];
     return composeSceneDescription(
       l10n,
       sceneAnswer: scene,
-      ocrLines: results[1] as List<LiveOcrLine>? ?? const [],
+      ocrLines: liveOcr.isNotEmpty ? liveOcr : recentOcrLines,
       appearance: results[2] as SceneAppearance?,
     );
   }

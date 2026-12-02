@@ -327,6 +327,7 @@ class VisionRuntime:
                 textline_orientation_model_dir=s.vision_ocr_textline_orientation_model_dir or None,
                 enable_mkldnn=s.vision_ocr_enable_mkldnn,
                 secondary_rec_model_dir=s.vision_ocr_secondary_rec_model_dir.strip() or None,
+                det_max_side=s.vision_ocr_det_max_side or None,
             )
         except (ProviderUnavailable, ValueError) as exc:
             self._ocr_status = ComponentStatus(s.vision_ocr, "unavailable", reason=_reason(exc))

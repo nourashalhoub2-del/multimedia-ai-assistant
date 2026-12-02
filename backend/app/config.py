@@ -394,6 +394,10 @@ class Settings(BaseSettings):
     # Opt-in: run OCR in a separate child process. Off by default: in-process OCR
     # (as before) is the known-good path for Read text.
     vision_ocr_process_enabled: bool = Field(default=False, alias="VISION_OCR_PROCESS_ENABLED")
+    # Longest side of the image the OCR text DETECTOR sees (0 = no cap). The
+    # 720x960 stream made detection ~2.8 s; 640 matches the old 480x640 frames
+    # (~1.5 s) while recognition still reads sharp full-resolution crops.
+    vision_ocr_det_max_side: int = Field(default=640, alias="VISION_OCR_DET_MAX_SIDE", ge=0, le=4096)
     vision_ocr_first_call_timeout_seconds: float = Field(
         default=30.0,
         alias="VISION_OCR_FIRST_CALL_TIMEOUT_SECONDS",
